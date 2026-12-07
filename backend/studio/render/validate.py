@@ -1,0 +1,114 @@
+"""Output validation (ffprobe + full decode) and image-similarity helpers for golden tests."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from studio.media.audio_mix import measure_loudness
+from studio.media.ffmpeg import FFmpegError, ffprobe_json, run_ffmpeg
+from studio.media.probe import parse_rate
+
+
+class Check(BaseModel):
+    name: str
+    ok: bool
+    expected: str | None = None
+    actual: str | None = None
+
+
+class ValidationReport(BaseModel):
+    path: str
+    ok: bool
+    checks: list[Check]
+    width: int | None = None
+    height: int | None = None
+    fps: float | None = None
+    duration_ms: int | None = None
+    video_codec: str | None = None
+    audio_codec: str | None = None
+    size_bytes: int | None = None
+    loudness: dict | None = None
+
+
+def validate_output(
+    path: str | Path, *, width: int, height: int, fps: int, duration_ms: int,
+    expect_audio: bool = True, target_lufs: float | None = -14.0,
+    true_peak_db: float | None = -1.0, full_decode: bool = True,
+) -> ValidationReport:
+    path = Path(path)
+    checks: list[Check] = []
+    rep = ValidationReport(path=str(path), ok=False, checks=checks)
+    if not path.is_file():
+        checks.append(Check(name="exists", ok=False))
+        return rep
+    data = json.loads(ffprobe_json(["-print_format", "json", "-show_format", "-show_streams",
+                                    path]))
+    v = next((s for s in data["streams"] if s.get("codec_type") == "video"), None)
+    a = next((s for s in data["streams"] if s.get("codec_type") == "audio"), None)
+    rep.size_bytes = int(data["format"].get("size", 0))
+    rep.duration_ms = round(float(data["format"].get("duration", 0)) * 1000)
+    checks.append(Check(name="has_video", ok=v is not None))
+    if v:
+        rep.width, rep.height = v.get("width"), v.get("height")
+        rep.fps = round(parse_rate(v.get("avg_frame_rate")) or parse_rate(v.get("r_frame_rate")),
+                        3)
+        rep.video_codec = v.get("codec_name")
+        checks.append(Check(name="dimensions", ok=(rep.width, rep.height) == (width, height),
+                            expected=f"{width}x{height}", actual=f"{rep.width}x{rep.height}"))
+        checks.append(Check(name="fps", ok=abs((rep.fps or 0) - fps) < 0.01,
+                            expected=str(fps), actual=str(rep.fps)))
+        checks.append(Check(name="codec", ok=rep.video_codec == "h264", expected="h264",
+                            actual=rep.video_codec))
+        checks.append(Check(name="pix_fmt", ok=v.get("pix_fmt") == "yuv420p",
+                            expected="yuv420p", actual=v.get("pix_fmt")))
+    frame_ms = 1000 / fps
+    checks.append(Check(name="duration", ok=abs(rep.duration_ms - duration_ms) <= frame_ms + 1,
+                        expected=f"{duration_ms}±{frame_ms:.1f} ms",
+                        actual=f"{rep.duration_ms} ms"))
+    if expect_audio:
+        rep.audio_codec = a.get("codec_name") if a else None
+        checks.append(Check(name="has_audio", ok=a is not None, actual=rep.audio_codec))
+        if a and target_lufs is not None:
+            rep.loudness = measure_loudness(path)
+            i, tp = rep.loudness["integrated_lufs"], rep.loudness["true_peak_dbtp"]
+            checks.append(Check(name="loudness", ok=i is not None and abs(i - target_lufs) <= 1.5,
+                                expected=f"{target_lufs}±1.5 LUFS", actual=f"{i} LUFS"))
+            if true_peak_db is not None:
+                # AAC encoding can overshoot the PCM true peak slightly
+                checks.append(Check(name="true_peak", ok=tp is None or tp <= true_peak_db + 0.8,
+                                    expected=f"≤{true_peak_db} dBTP (+0.8 AAC)",
+                                    actual=f"{tp} dBTP"))
+    if full_decode:
+        try:
+            run_ffmpeg(["-v", "error", "-xerror", "-i", path, "-f", "null", "-"])
+            checks.append(Check(name="full_decode", ok=True))
+        except FFmpegError as e:
+            checks.append(Check(name="full_decode", ok=False, actual=e.stderr[-500:]))
+    rep.ok = all(c.ok for c in checks)
+    return rep
+
+
+# ---------------------------------------------------------------- golden-frame helpers
+
+_SSIM = re.compile(r"All:([\d.]+)")
+
+
+def extract_frame(video: str | Path, t_ms: int, out_png: str | Path,
+                  size: tuple[int, int] | None = (270, 480)) -> Path:
+    vf = ["-vf", f"scale={size[0]}:{size[1]}:flags=area"] if size else []
+    run_ffmpeg(["-ss", f"{t_ms / 1000:.3f}", "-i", video, *vf, "-frames:v", "1", "-update", "1",
+                out_png])
+    return Path(out_png)
+
+
+def ssim(a: str | Path, b: str | Path) -> float:
+    err = run_ffmpeg(["-i", a, "-i", b, "-lavfi", "[0:v][1:v]ssim", "-f", "null", "-"],
+                     loglevel="info")
+    m = _SSIM.findall(err)
+    if not m:
+        raise ValueError("ssim: no score in ffmpeg output")
+    return float(m[-1])

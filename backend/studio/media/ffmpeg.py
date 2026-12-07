@@ -66,13 +66,15 @@ def run_ffmpeg(
     *,
     duration_ms: int | None = None,
     on_progress: ProgressCb | None = None,
-) -> None:
+    loglevel: str = "error",
+) -> str:
     """Run `ffmpeg <args>`; stream progress; raise FFmpegError with stderr on failure.
 
     `args` excludes the binary and global flags; we add -hide_banner -nostdin -y and -progress.
+    Returns stderr (use loglevel="info" for filters that report there, e.g. loudnorm, ssim).
     """
     argv = [
-        "ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
+        "ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", loglevel,
         "-progress", "pipe:1", "-nostats", *_str_args(args),
     ]
     log.info("$ %s", shlex.join(argv))
@@ -99,8 +101,10 @@ def run_ffmpeg(
                 proc.kill()
                 proc.wait()
             raise
+        err.seek(0)
+        stderr = err.read()
         if rc != 0:
-            err.seek(0)
-            raise FFmpegError(argv, rc, err.read())
+            raise FFmpegError(argv, rc, stderr)
     if on_progress:
         on_progress(1.0)
+    return stderr
