@@ -29,6 +29,37 @@ def probe(
 
 
 @app.command()
+def ingest(
+    file: Path = typer.Argument(..., exists=True, dir_okay=False),
+    project: str = typer.Option("cli", help="project id (folder under storage/projects)"),
+) -> None:
+    """Copy into storage, probe, build 540p proxy + contact sheet. Prints JSON."""
+    from studio.media.ingest import ingest_file
+
+    res = ingest_file(file, project, on_progress=_print_progress)
+    typer.echo(res.model_dump_json(indent=2))
+
+
+@app.command()
+def extract(
+    file: Path = typer.Argument(..., exists=True, dir_okay=False),
+    in_ms: int = typer.Option(..., "--in-ms"),
+    out_ms: int = typer.Option(..., "--out-ms"),
+    project: str = typer.Option("cli"),
+    asset: str = typer.Option("adhoc", help="asset id used in the output filename"),
+) -> None:
+    """CFR re-encode of [in-2s, out+2s] with all audio streams. Prints JSON."""
+    from studio.media.ingest import extract_range
+
+    res = extract_range(file, project, asset, in_ms, out_ms, on_progress=_print_progress)
+    typer.echo(res.model_dump_json(indent=2))
+
+
+def _print_progress(frac: float, stage: str) -> None:
+    typer.echo(f"\r{stage:>14} {frac:6.1%}", err=True, nl=frac >= 1.0)
+
+
+@app.command()
 def version() -> None:
     """Print the studio version."""
     from importlib.metadata import version as _v

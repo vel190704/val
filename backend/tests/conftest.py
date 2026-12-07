@@ -23,3 +23,15 @@ def fixture_path():
         return p
 
     return _get
+
+
+@pytest.fixture
+def storage(tmp_path, monkeypatch):
+    """Isolated storage dir + fresh settings; low min-free so tests never depend on disk."""
+    from studio.config import get_settings
+
+    monkeypatch.setenv("STUDIO_STORAGE_DIR", str(tmp_path / "storage"))
+    monkeypatch.setenv("STUDIO_MIN_FREE_BYTES", str(64 * 1024**2))
+    get_settings.cache_clear()
+    yield tmp_path / "storage"
+    get_settings.cache_clear()
