@@ -19,10 +19,22 @@ class Settings(BaseSettings):
     extract_pad_ms: int = 2000  # padding around clip in/out for the CFR extract
     proxy_height: int = 540
     worker_poll_s: float = 1.0
+    # Folders the API may read originals from (reference mode) and browse in the file picker.
+    # os.pathsep-separated (":" on Linux/macOS, ";" on Windows). Empty = home directory.
+    # In Docker this is the mounted CLIPS_DIR (/clips).
+    source_roots: str = ""
+    max_upload_bytes: int = 20 * 1024**3
 
     @property
     def db_url(self) -> str:
         return self.database_url or f"sqlite:///{self.storage_dir / 'studio.db'}"
+
+    @property
+    def source_root_paths(self) -> list[Path]:
+        import os
+
+        roots = [Path(r).expanduser() for r in self.source_roots.split(os.pathsep) if r.strip()]
+        return [r.resolve() for r in (roots or [Path.home()])]
 
     def project_dir(self, project_id: str) -> Path:
         return self.storage_dir / "projects" / project_id

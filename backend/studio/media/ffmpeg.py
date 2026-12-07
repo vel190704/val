@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import shlex
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -53,6 +54,13 @@ def parse_progress_line(line: str, duration_ms: int | None) -> float | None:
     return max(0.0, min(1.0, us / 1000 / duration_ms))
 
 
+def _detach_kwargs() -> dict:
+    """Put the child in its own process group/session, per OS."""
+    if sys.platform == "win32":
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    return {"start_new_session": True}
+
+
 def run_ffmpeg(
     args: Sequence[str | Path | int | float],
     *,
@@ -73,7 +81,7 @@ def run_ffmpeg(
         # Own session: a terminal Ctrl-C reaches only Python, which then stops ffmpeg itself.
         # Otherwise ffmpeg could die first and the job would be marked failed, not requeued.
         proc = subprocess.Popen(
-            argv, stdout=subprocess.PIPE, stderr=err, text=True, start_new_session=True
+            argv, stdout=subprocess.PIPE, stderr=err, text=True, **_detach_kwargs()
         )
         assert proc.stdout is not None
         try:

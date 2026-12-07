@@ -171,7 +171,11 @@ def run_forever(poll_s: float | None = None, *, stop_when_idle: bool = False) ->
     poll_s = poll_s or get_settings().worker_poll_s
     wid = worker_id()
     # SIGTERM -> KeyboardInterrupt so `kill`/make dev shutdown requeues like Ctrl-C does
-    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    if hasattr(signal, "SIGTERM"):
+        try:
+            signal.signal(signal.SIGTERM, signal.default_int_handler)
+        except ValueError:  # not in main thread (e.g. tests)
+            pass
     with session_scope() as s:
         n = queue.recover_orphans(s)  # single worker: anything 'running' is ours from a crash
     if n:

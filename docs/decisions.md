@@ -52,3 +52,10 @@ Reference ingest: proxy estimate (~4 Mb/s + 128 kb/s per audio track, ×1.5, + 2
 
 ## D-012 Storage-relative paths in the DB (2026-12-07)
 Files under `storage/` are stored relative to `STUDIO_STORAGE_DIR` so the folder can move. Referenced originals are stored absolute. `services.storage_abs/storage_rel/source_abs_path` are the only converters.
+
+## D-013 API shape (2026-12-07)
+- Primary way in: `POST /api/projects/{id}/media/local {path}` (reference mode). Browser upload (`POST …/media/upload?filename=`, raw octet-stream body streamed to disk, no multipart temp spooling) is the secondary path.
+- Local paths and the `/api/fs` folder browser are restricted to `STUDIO_SOURCE_ROOTS` (os.pathsep-separated; default = home dir; `/clips` in Docker). Paths are resolved before the check, so `..` and symlinks can't escape.
+- Proxy/contact sheet/render files are served with Starlette `FileResponse` (supports Range → 206 for scrubbing).
+- Error mapping: NotFound→404, InsufficientDiskSpace→507, SourceUnavailable→409.
+- Jobs: retry (failed/cancelled → queued with one more attempt), cancel (queued only).
