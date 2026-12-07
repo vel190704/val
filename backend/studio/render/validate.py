@@ -40,8 +40,8 @@ def validate_output(
     true_peak_db: float | None = -1.0, full_decode: bool = True,
 ) -> ValidationReport:
     path = Path(path)
-    checks: list[Check] = []
-    rep = ValidationReport(path=str(path), ok=False, checks=checks)
+    rep = ValidationReport(path=str(path), ok=False, checks=[])
+    checks = rep.checks  # append to the model's own list (pydantic copies inputs)
     if not path.is_file():
         checks.append(Check(name="exists", ok=False))
         return rep
@@ -88,7 +88,7 @@ def validate_output(
             checks.append(Check(name="full_decode", ok=True))
         except FFmpegError as e:
             checks.append(Check(name="full_decode", ok=False, actual=e.stderr[-500:]))
-    rep.ok = all(c.ok for c in checks)
+    rep.ok = bool(checks) and all(c.ok for c in checks)
     return rep
 
 

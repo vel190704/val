@@ -1,0 +1,53 @@
+import type { Composition } from "./types.generated";
+
+/** Default props for Remotion Studio and stills: captions over a black background. */
+export const SAMPLE: Composition = {
+  schema_version: 1,
+  project: { id: "sample", title: "sample" },
+  output: { width: 1080, height: 1920, fps: 30, codec: "h264", crf_or_cq: 20, audio_bitrate_kbps: 256 },
+  sources: [{ id: "src", media_id: null, path: "clip.mkv", role: "my_pov", sync_offset_ms: 0, audio_tracks: [] }],
+  clip: { source_id: "src", in_ms: 0, out_ms: 4000 },
+  layout: {
+    type: "center_crop",
+    crop: { center_x: 0.5, center_y: 0.5, zoom: 1 },
+    blur_fill: { blur: 30, panel_scale: 1, panel_y: 0.5, dim: 0.25 },
+  },
+  audio: {
+    tracks: [],
+    music: null,
+    ducking: { enabled: true, duck_under: ["narration", "voice_chat"], music_gain_ducked: 0.15, music_gain_normal: 0.45, attack_ms: 20, release_ms: 400 },
+    loudness: { enabled: true, target_lufs: -14, true_peak_db: -1 },
+    master_fade_in_ms: 0,
+    master_fade_out_ms: 250,
+  },
+  captions: {
+    enabled: true,
+    source: "manual",
+    style_preset: "gold_omen_clean",
+    style_overrides: {
+      size: null, font_px: null, fill: null, outline: null, outline_px: null, shadow: null,
+      position: null, y_offset_px: null, animation: null, highlight_color: null, uppercase: null,
+    },
+    segments: [
+      {
+        id: "c1", start_ms: 0, end_ms: 2000, text: "BRO WHAT ARE YOU DOING",
+        words: [
+          { w: "BRO", s: 0, e: 300, emph: true, p: null },
+          { w: "WHAT", s: 350, e: 600, emph: false, p: null },
+          { w: "ARE", s: 650, e: 800, emph: false, p: null },
+          { w: "YOU", s: 850, e: 1000, emph: false, p: null },
+          { w: "DOING", s: 1050, e: 1500, emph: false, p: null },
+        ],
+        speaker_player_id: null, uncertain: false,
+      },
+      { id: "c2", start_ms: 2000, end_ms: 4000, text: "he's one shot push him", words: [], speaker_player_id: null, uncertain: false },
+    ],
+    transcript_track_ids: [],
+    language: null,
+  },
+  narration: null,
+  roster: { match_id: null, players: [] },
+  overlays: [],
+  title_bar: { text: null, style: "default" },
+  branding: { logo_asset_id: null, logo_path: null, position: "top_right", opacity: 0.8 },
+};

@@ -53,3 +53,11 @@ fi
 # Speech fixture (offline TTS comms on the voice_chat track) for transcription/e2e tests.
 uv --directory backend run --quiet python -m studio.devtools.speech_fixture \
   "$(cd "$OUT" && pwd)" $FORCE
+
+# Tiny music loop (chord) to exercise music + ducking.
+f="$OUT/music_loop.m4a"
+if need "$f"; then
+  ff -f lavfi -i "aevalsrc=0.15*sin(2*PI*220*t)+0.1*sin(2*PI*277.18*t)+0.1*sin(2*PI*329.63*t):s=48000:d=4" \
+     -ac 2 -c:a aac -b:a 64k "$f"
+  echo "wrote $f"
+fi

@@ -1,2 +1,8 @@
 // Public surface shared by the Remotion renderer (entry.ts) and the web preview.
 export type * from "./types.generated";
+export { ShortComposition } from "./ShortComposition";
+export { durationInFrames, frameToMs, msToFrame } from "./props";
+export type { PreviewAudio, PreviewMedia, ShortProps } from "./props";
+export { PRESETS, resolveCaptionStyle } from "./captions/presets";
+export { blurFillPanel, centerCropRect } from "./layout";
+export { CAPTION_SAFE, UI_ZONES } from "./safeZones";

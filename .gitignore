@@ -3,6 +3,8 @@ storage/
 backend/tests/fixtures/*.mkv
 backend/tests/fixtures/*.mp4
 backend/tests/fixtures/speech_*.json
+backend/tests/fixtures/*.m4a
+backend/tests/fixtures/*.wav
 *.db
 *.db-wal
 *.db-shm
@@ -20,3 +22,4 @@ __pycache__/
 node_modules/
 dist/
 .remotion/
+packages/composition/.remotion/

@@ -110,6 +110,32 @@ def jobs(limit: int = typer.Option(20)) -> None:
 
 
 @app.command()
+def render(
+    project_json: Path = typer.Argument(..., exists=True, dir_okay=False),
+    out: Path = typer.Option(..., "-o", "--out", help="output .mp4"),
+    work: Path | None = typer.Option(None, help="work dir (default: storage/cli/<hash>)"),
+    keep_work: bool = typer.Option(False, help="keep base.mp4 / mix.wav / video.mp4"),
+) -> None:
+    """Headless render of a project.json (paths relative to the JSON). Exits 1 if invalid."""
+    import hashlib
+
+    from studio.config import get_settings
+    from studio.render.pipeline import FileResolver, load_composition, render_composition
+
+    c = load_composition(project_json)
+    key = hashlib.sha1(str(project_json.resolve()).encode()).hexdigest()[:10]
+    root = get_settings().storage_dir / "cli" / key
+    rep = render_composition(c, out.resolve(), FileResolver(project_json.resolve().parent, root),
+                             (work or root / "render").resolve(),
+                             on_progress=_print_progress, keep_work=keep_work)
+    for chk in rep.validation.checks:
+        typer.echo(f"  {'ok ' if chk.ok else 'BAD'} {chk.name:<12} {chk.actual or ''}")
+    typer.echo(f"{'VALID' if rep.ok else 'INVALID'}: {rep.output}  (report: "
+               f"{Path(rep.output).with_suffix('.report.json')})")
+    raise typer.Exit(0 if rep.ok else 1)
+
+
+@app.command()
 def version() -> None:
     """Print the studio version."""
     from importlib.metadata import version as _v

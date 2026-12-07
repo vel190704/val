@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "project": { "id": "fixture-m1", "title": "M1 headless sample" },
+  "output": { "width": 1080, "height": 1920, "fps": 30, "codec": "h264", "crf_or_cq": 20 },
+  "sources": [
+    {
+      "id": "src_main",
+      "path": "speech_720p30_3a.mkv",
+      "role": "my_pov",
+      "audio_tracks": [
+        { "index": 1, "label": "game" },
+        { "index": 2, "label": "my_mic" },
+        { "index": 3, "label": "voice_chat" }
+      ]
+    }
+  ],
+  "clip": { "source_id": "src_main", "in_ms": 500, "out_ms": 10700 },
+  "layout": { "type": "blurred_fill", "blur_fill": { "blur": 30, "panel_scale": 1.25, "panel_y": 0.45, "dim": 0.3 } },
+  "audio": {
+    "tracks": [
+      { "id": "a_game", "source_id": "src_main", "stream_index": 1, "label": "game", "gain_db": -8 },
+      { "id": "a_mic", "source_id": "src_main", "stream_index": 2, "label": "my_mic", "mute": true },
+      { "id": "a_comms", "source_id": "src_main", "stream_index": 3, "label": "voice_chat", "gain_db": 0 }
+    ],
+    "music": { "path": "music_loop.m4a", "loop": true, "licence_note": "generated test tone" },
+    "ducking": { "enabled": true, "duck_under": ["narration", "voice_chat"] },
+    "master_fade_out_ms": 300
+  },
+  "captions": {
+    "source": "transcript",
+    "style_preset": "purple_outline_bold",
+    "style_overrides": { "size": "M" },
+    "transcript_track_ids": ["a_comms"],
+    "segments": [
+      { "id": "c1", "start_ms": 300, "end_ms": 1700, "text": "BRO WHAT ARE YOU DOING",
+        "words": [ { "w": "BRO", "s": 300, "e": 620, "emph": true }, { "w": "WHAT", "s": 640, "e": 900 },
+                   { "w": "ARE", "s": 910, "e": 1050 }, { "w": "YOU", "s": 1060, "e": 1220 },
+                   { "w": "DOING", "s": 1230, "e": 1700 } ] },
+      { "id": "c2", "start_ms": 3700, "end_ms": 5000, "text": "he is one shot" },
+      { "id": "c3", "start_ms": 5000, "end_ms": 6200, "text": "PUSH HIM NOW!",
+        "words": [ { "w": "PUSH", "s": 5000, "e": 5300 }, { "w": "HIM", "s": 5310, "e": 5600 },
+                   { "w": "NOW!", "s": 5610, "e": 6200, "emph": true } ] },
+      { "id": "c4", "start_ms": 7700, "end_ms": 9800, "text": "nice one, that was so clean" }
+    ]
+  },
+  "title_bar": { "text": "when your duo finally listens" }
+}

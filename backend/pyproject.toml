@@ -38,6 +38,7 @@ markers = [
   "ffmpeg: needs ffmpeg/ffprobe on PATH",
   "slow: integration test that encodes video",
   "whisper: downloads + runs a faster-whisper model (tiny.en, ~75 MB once)",
+  "remotion: renders with Remotion (needs pnpm install + headless Chrome)",
 ]
 
 [tool.ruff]

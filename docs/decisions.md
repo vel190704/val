@@ -90,3 +90,12 @@ Remotion 4.0.549 (all `remotion`/`@remotion/*` pinned to the same exact version,
 - Ducking: `sidechaincompress` keyed by the tracks whose kind or label is in `duck_under`. A compressor's reduction depends on the sidechain's level, so `music_gain_ducked` is approximate: the ratio is derived assuming comms around −20 dBFS. Tested: a band-isolated music tone drops > 4 dB under comms.
 - Loudness: two-pass `loudnorm` (measure → linear normalise) to −14 LUFS / −1 dBTP. Silent mixes skip normalisation. Validation tolerates ±1.5 LU and +0.8 dB true-peak overshoot after AAC encoding.
 - Golden frames: 270×480 PNGs in `backend/tests/golden/`, compared with ffmpeg's SSIM (≥ 0.95, so NVENC vs libx264 in CI still passes). Regenerate with `STUDIO_UPDATE_GOLDENS=1`.
+
+## D-019 Render pipeline + Remotion bridge (2026-12-07)
+- `scripts/render.mjs` (Node) uses `@remotion/bundler` + `@remotion/renderer` directly rather than the CLI: the bundle is cached by a hash of `src/` + package.json (`storage/cache/remotion/`), and the render's work dir is served by a tiny local HTTP server with Range support. Props reference files as `asset:<name>`, rewritten to that server's URLs, so one cached bundle serves every render. Progress arrives as JSON lines on stdout.
+- Remotion renders **muted** (`x264 medium`, CRF = min(output.crf_or_cq, 23), bt709, yuv420p). FFmpeg then muxes the loudness-normalised `mix.wav` as AAC (`-c:v copy`), so Remotion never touches the audio.
+- Extracts are reused when an existing `<asset>.<start>-<end>.mkv` window covers the clip.
+- `<output>.report.json` is written next to every render: stage timings, encoder, extract window, loudness measurement, every validation check.
+- Captions are centred in the caption-safe box (x 60…900), which is ~60 px left of the canvas centre. That's deliberate, to clear the Shorts button column.
+- Fonts: Montserrat 800/900 and Anton via @fontsource (OFL), bundled, and awaited with `delayRender` before any frame is captured.
+- Measured on the dev laptop (RTX 4060, 22 threads): 10.2 s 1080×1920@30 Short in ~27 s, of which Remotion is ~20 s.
