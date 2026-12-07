@@ -24,6 +24,15 @@ class Settings(BaseSettings):
     # In Docker this is the mounted CLIPS_DIR (/clips).
     source_roots: str = ""
     max_upload_bytes: int = 20 * 1024**3
+    # faster-whisper: model size (tiny/base/small/medium/large-v3, or *.en), device auto|cuda|cpu
+    whisper_model: str = "small"
+    whisper_device: str = "auto"
+    models_dir: Path | None = None  # default: <storage_dir>/models
+    tts_provider: str = "edge"  # edge (online, en-IN/ta-IN voices) | espeak (offline)
+    tts_voice: str = "en-IN-PrabhatNeural"
+    # path to the Remotion package (renderer); default: <repo>/packages/composition
+    composition_dir: Path = REPO_ROOT / "packages" / "composition"
+    render_concurrency: int = 0  # Remotion browser tabs; 0 = auto (half the CPU cores)
 
     @property
     def db_url(self) -> str:
@@ -35,6 +44,10 @@ class Settings(BaseSettings):
 
         roots = [Path(r).expanduser() for r in self.source_roots.split(os.pathsep) if r.strip()]
         return [r.resolve() for r in (roots or [Path.home()])]
+
+    @property
+    def models_path(self) -> Path:
+        return self.models_dir or (self.storage_dir / "models")
 
     def project_dir(self, project_id: str) -> Path:
         return self.storage_dir / "projects" / project_id

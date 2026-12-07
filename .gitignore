@@ -2,10 +2,12 @@
 storage/
 backend/tests/fixtures/*.mkv
 backend/tests/fixtures/*.mp4
+backend/tests/fixtures/speech_*.json
 *.db
 *.db-wal
 *.db-shm
 .env
+backend/.models-cache/
 
 # python
 __pycache__/

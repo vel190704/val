@@ -10,6 +10,8 @@ dependencies = [
   "pydantic>=2.8",
   "pydantic-settings>=2.4",
   "typer>=0.12",
+  "faster-whisper>=1.1",
+  "edge-tts>=7.0",
 ]
 
 [project.scripts]
@@ -35,6 +37,7 @@ filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
 markers = [
   "ffmpeg: needs ffmpeg/ffprobe on PATH",
   "slow: integration test that encodes video",
+  "whisper: downloads + runs a faster-whisper model (tiny.en, ~75 MB once)",
 ]
 
 [tool.ruff]

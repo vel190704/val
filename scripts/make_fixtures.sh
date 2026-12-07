@@ -49,3 +49,7 @@ if need "$f"; then
      "${VENC[@]}" "${AENC[@]}" "$f"
   echo "wrote $f"
 fi
+
+# Speech fixture (offline TTS comms on the voice_chat track) for transcription/e2e tests.
+uv --directory backend run --quiet python -m studio.devtools.speech_fixture \
+  "$(cd "$OUT" && pwd)" $FORCE
