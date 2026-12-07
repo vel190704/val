@@ -1,0 +1,39 @@
+# VALORANT Shorts Studio — working notes
+
+A local web app that turns recorded VALORANT gameplay into edited, captioned 1080×1920 Shorts.
+The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs/decisions.md`
+(that log wins over the prompt where they differ).
+
+## Commands
+| Command | What it does |
+|---|---|
+| `make setup` | `uv sync` (backend) + `pnpm install` |
+| `make test` | generate fixtures (if ffmpeg present) + pytest |
+| `make lint` | ruff |
+| `make fixtures` | tiny ffmpeg-generated clips into `backend/tests/fixtures/` |
+| `make gen-types` / `make check-types` | Pydantic → JSON Schema → TS types / staleness check |
+| `make dev` | API + worker + web (wired in M0 step 9) |
+| `uv --directory backend run studio …` | CLI (probe, ingest, extract, worker, render …) |
+
+## Architecture (one paragraph)
+`project.json` (Pydantic schema in `backend/studio/schema/`, the source of truth) drives everything.
+FFmpeg builds the base layer (layout + audio mix) → Remotion (`packages/composition`) adds captions/overlays
+and renders the final MP4 → `render/validate.py` checks it with ffprobe. The web app (`web/`) edits
+project.json and previews with the same Remotion components. Jobs run through a SQLite `jobs` table
+polled by one `studio worker` process (no Redis/Celery).
+
+## Media flow
+- **Ingest** = copy original into `storage/projects/<pid>/source/<asset_uuid>.<ext>` + probe + 540p proxy + contact sheet. No re-encode of the full file.
+- **Extract** (when clip in/out is set) = `[in − 2 s, out + 2 s]` re-encoded to CFR (NVENC, libx264 fallback), all audio streams kept → `work/`. Render reads from this extract.
+- Every job checks free disk first and refuses below 2 GB (`STUDIO_MIN_FREE_BYTES`).
+
+## Conventions
+- Time is integer milliseconds on the project timeline. Never floats-in-seconds in the schema.
+- Assets keyed by UUID; original filenames are metadata only.
+- FFmpeg: build args as lists with small pure functions (unit-testable); never `shell=True`; log the full command; surface stderr on failure.
+- Stream files; never read a video into Python memory.
+- Python 3.12 via uv (system python is 3.14 — don't use it). JS via pnpm workspaces.
+- Tests: `@pytest.mark.ffmpeg` for anything needing ffmpeg; they skip if it's absent.
+
+## Gotchas
+- Disk on the dev laptop is tight (~3.6 GB free at project start). Keep fixtures tiny; clean `storage/` freely.

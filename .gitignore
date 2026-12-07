@@ -1,0 +1,20 @@
+# media + runtime state
+storage/
+backend/tests/fixtures/*.mkv
+backend/tests/fixtures/*.mp4
+*.db
+*.db-wal
+*.db-shm
+.env
+
+# python
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# js
+node_modules/
+dist/
+.remotion/

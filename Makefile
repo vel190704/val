@@ -1,0 +1,38 @@
+# VALORANT Shorts Studio — dev commands. Run `make help`.
+SHELL := /bin/bash
+UV := uv --directory backend
+FIXTURES := backend/tests/fixtures
+
+.PHONY: help setup dev test lint fixtures gen-types check-types render-sample check-tools
+
+help:  ## list targets
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
+
+check-tools:  ## verify ffmpeg/ffprobe/uv/pnpm are installed
+	@for t in ffmpeg ffprobe uv pnpm; do command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done; echo "tools ok"
+
+setup:  ## install python + js deps
+	$(UV) sync
+	pnpm install
+
+dev:  ## run API, worker and web together (Ctrl-C stops all)
+	@echo "make dev is wired up in M0 step 9"; exit 1
+
+test:  ## run backend tests (generates fixtures first if ffmpeg exists)
+	@if command -v ffmpeg >/dev/null; then $(MAKE) --no-print-directory fixtures; fi
+	$(UV) run pytest -q
+
+lint:  ## ruff
+	$(UV) run ruff check studio tests
+
+fixtures:  ## generate tiny test clips into backend/tests/fixtures
+	@bash scripts/make_fixtures.sh $(FIXTURES)
+
+gen-types:  ## pydantic -> JSON Schema -> TS types
+	@bash scripts/gen_types.sh
+
+check-types:  ## fail if generated TS types are stale
+	@bash scripts/gen_types.sh --check
+
+render-sample:  ## headless render of the M1 sample project
+	$(UV) run studio render tests/fixtures/project_m1.json -o ../storage/renders/sample.mp4
