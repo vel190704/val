@@ -1,6 +1,26 @@
 {
   "name": "@studio/web",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p . && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@remotion/player": "4.0.549",
+    "@studio/composition": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.549"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.1"
+  }
 }

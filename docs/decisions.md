@@ -59,3 +59,17 @@ Files under `storage/` are stored relative to `STUDIO_STORAGE_DIR` so the folder
 - Proxy/contact sheet/render files are served with Starlette `FileResponse` (supports Range → 206 for scrubbing).
 - Error mapping: NotFound→404, InsufficientDiskSpace→507, SourceUnavailable→409.
 - Jobs: retry (failed/cancelled → queued with one more attempt), cancel (queued only).
+
+## D-014 Composition schema conventions (2026-12-07)
+- Timeline: integer ms, 0 == `clip.in_ms`. Captions, narration, overlays and asset audio tracks are positioned on it. Source-relative times only appear in `clip` and source audio stream refs.
+- Every schema object is `extra="forbid"` so typos in project.json fail loudly.
+- `sources[].path` / `audio.tracks[].path` / `music.path` exist for headless `studio render` (paths relative to project.json). The app uses `media_id` / `asset_id`.
+- Audio: one `AudioTrack` model with `kind` (source | narration | sfx | speaker) rather than a union, which keeps the spec's example shape (source tracks omit `kind`).
+- `narration` block stores the TTS text/provider/voice/rate (product rule: store voice, rate and text with every generated file).
+- Overlays: discriminated union on `type` with all M2–M4 types stubbed; M1 renders none.
+
+## D-015 TS types from Pydantic serialization schema (2026-12-07)
+`scripts/gen_types.sh` exports `Composition.model_json_schema(mode="serialization")` with `json_schema_serialization_defaults_required`, so TS fields are required: the renderer and preview always receive a fully populated, backend-validated document. Field-level titles are stripped so json2ts doesn't emit alias types. Committed: `packages/composition/schema/project.schema.json` + `src/types.generated.ts`; `make check-types` (CI) fails if stale.
+
+## D-016 JS toolchain pins (2026-12-07)
+Remotion 4.0.549 (all `remotion`/`@remotion/*` pinned to the same exact version, as Remotion requires), React 19.3, Vite 8, TypeScript 5.9.3. TS 7 (native) exists but 5.9 is the safe choice for Remotion's bundler and json2ts. CI uses `--frozen-lockfile`.

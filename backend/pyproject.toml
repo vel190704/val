@@ -31,7 +31,7 @@ packages = ["studio"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`:DeprecationWarning"]
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
 markers = [
   "ffmpeg: needs ffmpeg/ffprobe on PATH",
   "slow: integration test that encodes video",

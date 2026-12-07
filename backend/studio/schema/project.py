@@ -1,0 +1,147 @@
+"""Composition schema v1 — the single source of truth (`project.json`).
+
+The UI edits it, the LLM (M5) proposes JSON Patches to it, the renderer executes it.
+Timeline: integer ms, 0 == clip.in_ms on the clip's source. Captions, narration, overlays and
+asset audio tracks are all positioned on this timeline.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import Field, model_validator
+
+from studio.schema.audio import AudioMix
+from studio.schema.base import AudioLabel, Id, Ms, Strict
+from studio.schema.captions import Captions
+from studio.schema.layout import Layout
+from studio.schema.overlays import Overlay
+from studio.schema.roster import Roster
+
+SCHEMA_VERSION = 1
+
+
+class ProjectMeta(Strict):
+    id: Id
+    title: str = ""
+
+
+class Output(Strict):
+    width: Literal[1080] = 1080
+    height: Literal[1920] = 1920
+    fps: int = Field(30, ge=1, le=120, description="= source fps (30 or 60)")
+    codec: Literal["h264"] = "h264"
+    crf_or_cq: int = Field(20, ge=0, le=51)
+    audio_bitrate_kbps: int = Field(256, ge=64, le=512)
+
+
+class SourceAudioTrackLabel(Strict):
+    index: int = Field(ge=0, description="absolute container stream index")
+    label: AudioLabel
+
+
+class Source(Strict):
+    id: Id
+    media_id: Id | None = None
+    path: str | None = Field(None, description="headless: video path relative to project.json")
+    role: Literal["my_pov", "teammate_pov"] = "my_pov"
+    sync_offset_ms: int = Field(0, description="M3: explicit offset vs. the main POV")
+    audio_tracks: list[SourceAudioTrackLabel] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _ref(self) -> Source:
+        if self.media_id is None and self.path is None:
+            raise ValueError(f"source {self.id}: needs media_id or path")
+        return self
+
+
+class Clip(Strict):
+    source_id: Id
+    in_ms: Ms
+    out_ms: Ms
+
+    @property
+    def duration_ms(self) -> int:
+        return self.out_ms - self.in_ms
+
+    @model_validator(mode="after")
+    def _order(self) -> Clip:
+        if self.out_ms <= self.in_ms:
+            raise ValueError("clip.out_ms must be > clip.in_ms")
+        return self
+
+
+class Narration(Strict):
+    """The TTS narration that produced audio track `track_id` (rule: store voice/rate/text)."""
+
+    text: str
+    provider: str = "edge"
+    voice: str = "en-IN-PrabhatNeural"
+    rate: str = Field("+0%", pattern=r"^[+-]\d{1,3}%$")
+    track_id: Id | None = None
+    duration_ms: Ms | None = None
+
+
+class TitleBar(Strict):
+    text: str | None = None
+    style: Literal["default"] = "default"
+
+
+class Branding(Strict):
+    logo_asset_id: Id | None = None
+    logo_path: str | None = None
+    position: Literal["top_left", "top_right", "bottom_left", "bottom_right"] = "top_right"
+    opacity: float = Field(0.8, ge=0, le=1)
+
+
+class Composition(Strict):
+    schema_version: Literal[1] = SCHEMA_VERSION
+    project: ProjectMeta
+    output: Output = Output()
+    sources: list[Source] = Field(min_length=1)
+    clip: Clip
+    layout: Layout = Layout()
+    audio: AudioMix = AudioMix()
+    captions: Captions = Captions()
+    narration: Narration | None = None
+    roster: Roster = Roster()
+    overlays: list[Overlay] = Field(default_factory=list)
+    title_bar: TitleBar = TitleBar()
+    branding: Branding = Branding()
+
+    @model_validator(mode="after")
+    def _cross_refs(self) -> Composition:
+        src_ids = [s.id for s in self.sources]
+        if len(set(src_ids)) != len(src_ids):
+            raise ValueError("duplicate source ids")
+        if self.clip.source_id not in src_ids:
+            raise ValueError(f"clip.source_id {self.clip.source_id!r} is not a source")
+        track_ids = [t.id for t in self.audio.tracks]
+        if len(set(track_ids)) != len(track_ids):
+            raise ValueError("duplicate audio track ids")
+        for t in self.audio.tracks:
+            if t.source_id is not None and t.source_id not in src_ids:
+                raise ValueError(f"audio track {t.id}: unknown source {t.source_id!r}")
+        players = {p.player_id for p in self.roster.players}
+        dur = self.clip.duration_ms
+        for seg in self.captions.segments:
+            if seg.speaker_player_id and seg.speaker_player_id not in players:
+                raise ValueError(f"caption {seg.id}: speaker not in roster")
+            if seg.start_ms >= dur:
+                raise ValueError(f"caption {seg.id} starts after the clip ends ({dur} ms)")
+        for tid in self.captions.transcript_track_ids:
+            if tid not in track_ids:
+                raise ValueError(f"captions.transcript_track_ids: unknown track {tid!r}")
+        if self.narration and self.narration.track_id and self.narration.track_id not in track_ids:
+            raise ValueError("narration.track_id is not an audio track")
+        for o in self.overlays:
+            if getattr(o, "player_id", None) and o.player_id not in players:
+                raise ValueError(f"overlay {o.id}: player not in roster")
+        return self
+
+    def source(self, source_id: str) -> Source:
+        return next(s for s in self.sources if s.id == source_id)
+
+    @property
+    def duration_ms(self) -> int:
+        return self.clip.duration_ms

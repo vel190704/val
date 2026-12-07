@@ -1,0 +1,1784 @@
+{
+  "$defs": {
+    "AudioMix": {
+      "additionalProperties": false,
+      "properties": {
+        "ducking": {
+          "$ref": "#/$defs/Ducking",
+          "default": {
+            "attack_ms": 20,
+            "duck_under": [
+              "narration",
+              "voice_chat"
+            ],
+            "enabled": true,
+            "music_gain_ducked": 0.15,
+            "music_gain_normal": 0.45,
+            "release_ms": 400
+          }
+        },
+        "loudness": {
+          "$ref": "#/$defs/Loudness",
+          "default": {
+            "enabled": true,
+            "target_lufs": -14.0,
+            "true_peak_db": -1.0
+          }
+        },
+        "master_fade_in_ms": {
+          "default": 0,
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "master_fade_out_ms": {
+          "default": 250,
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "music": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Music"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tracks": {
+          "items": {
+            "$ref": "#/$defs/AudioTrack"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tracks",
+        "music",
+        "ducking",
+        "loudness",
+        "master_fade_in_ms",
+        "master_fade_out_ms"
+      ],
+      "title": "AudioMix",
+      "type": "object"
+    },
+    "AudioTrack": {
+      "additionalProperties": false,
+      "description": "`source`: an audio stream of a video source (needs source_id + stream_index).\nOther kinds reference an audio asset (asset_id, or path for headless renders).",
+      "properties": {
+        "asset_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fade_in_ms": {
+          "default": 0,
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fade_out_ms": {
+          "default": 0,
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gain_db": {
+          "default": 0.0,
+          "maximum": 24,
+          "minimum": -60,
+          "type": "number"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "default": "source",
+          "enum": [
+            "source",
+            "narration",
+            "sfx",
+            "speaker"
+          ],
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "pattern": "^(game|my_mic|voice_chat|music|ignore|player:[A-Za-z0-9_-]{1,64})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "what this track is; drives ducking"
+        },
+        "mute": {
+          "default": false,
+          "type": "boolean"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "headless: file path relative to project.json"
+        },
+        "source_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "start_ms": {
+          "default": 0,
+          "description": "timeline position (asset tracks)",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stream_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "absolute container stream index"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "source_id",
+        "stream_index",
+        "asset_id",
+        "path",
+        "label",
+        "start_ms",
+        "gain_db",
+        "mute",
+        "fade_in_ms",
+        "fade_out_ms"
+      ],
+      "title": "AudioTrack",
+      "type": "object"
+    },
+    "BlurFillParams": {
+      "additionalProperties": false,
+      "properties": {
+        "blur": {
+          "default": 30,
+          "description": "background blur sigma at 1080 wide",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        "dim": {
+          "default": 0.25,
+          "description": "darken the blurred background (0 = none)",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "panel_scale": {
+          "default": 1.0,
+          "description": "1.0 = source fits 1080 wide",
+          "maximum": 2.5,
+          "minimum": 0.5,
+          "type": "number"
+        },
+        "panel_y": {
+          "default": 0.5,
+          "description": "vertical centre of the gameplay panel",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "blur",
+        "panel_scale",
+        "panel_y",
+        "dim"
+      ],
+      "title": "BlurFillParams",
+      "type": "object"
+    },
+    "Branding": {
+      "additionalProperties": false,
+      "properties": {
+        "logo_asset_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "logo_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "opacity": {
+          "default": 0.8,
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "position": {
+          "default": "top_right",
+          "enum": [
+            "top_left",
+            "top_right",
+            "bottom_left",
+            "bottom_right"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "logo_asset_id",
+        "logo_path",
+        "position",
+        "opacity"
+      ],
+      "title": "Branding",
+      "type": "object"
+    },
+    "CaptionSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "end_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "speaker_player_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "start_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "uncertain": {
+          "default": false,
+          "description": "low ASR confidence: creator should check",
+          "type": "boolean"
+        },
+        "words": {
+          "items": {
+            "$ref": "#/$defs/Word"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "start_ms",
+        "end_ms",
+        "text",
+        "words",
+        "speaker_player_id",
+        "uncertain"
+      ],
+      "title": "CaptionSegment",
+      "type": "object"
+    },
+    "Captions": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "segments": {
+          "items": {
+            "$ref": "#/$defs/CaptionSegment"
+          },
+          "type": "array"
+        },
+        "source": {
+          "default": "transcript",
+          "enum": [
+            "transcript",
+            "tts_script",
+            "manual"
+          ],
+          "type": "string"
+        },
+        "style_overrides": {
+          "$ref": "#/$defs/StyleOverrides",
+          "default": {
+            "animation": null,
+            "fill": null,
+            "font_px": null,
+            "highlight_color": null,
+            "outline": null,
+            "outline_px": null,
+            "position": null,
+            "shadow": null,
+            "size": null,
+            "uppercase": null,
+            "y_offset_px": null
+          }
+        },
+        "style_preset": {
+          "default": "gold_omen_clean",
+          "enum": [
+            "gold_omen_clean",
+            "purple_outline_bold"
+          ],
+          "type": "string"
+        },
+        "transcript_track_ids": {
+          "description": "audio track ids the transcript was made from",
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "enabled",
+        "source",
+        "style_preset",
+        "style_overrides",
+        "segments",
+        "transcript_track_ids",
+        "language"
+      ],
+      "title": "Captions",
+      "type": "object"
+    },
+    "ChatCard": {
+      "additionalProperties": false,
+      "properties": {
+        "channel": {
+          "default": "team",
+          "enum": [
+            "team",
+            "all",
+            "party"
+          ],
+          "type": "string"
+        },
+        "end_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "highlight": {
+          "default": true,
+          "type": "boolean"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "sender_username": {
+          "type": "string"
+        },
+        "start_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "chat_card",
+          "default": "chat_card",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "start_ms",
+        "end_ms",
+        "type",
+        "sender_username",
+        "message",
+        "channel",
+        "highlight"
+      ],
+      "title": "ChatCard",
+      "type": "object"
+    },
+    "Clip": {
+      "additionalProperties": false,
+      "properties": {
+        "in_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "out_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "in_ms",
+        "out_ms"
+      ],
+      "title": "Clip",
+      "type": "object"
+    },
+    "CropParams": {
+      "additionalProperties": false,
+      "properties": {
+        "center_x": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "center_y": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "zoom": {
+          "default": 1.0,
+          "description": "1.0 = full source height",
+          "maximum": 4.0,
+          "minimum": 1.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "center_x",
+        "center_y",
+        "zoom"
+      ],
+      "title": "CropParams",
+      "type": "object"
+    },
+    "Ducking": {
+      "additionalProperties": false,
+      "properties": {
+        "attack_ms": {
+          "default": 20,
+          "maximum": 2000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "duck_under": {
+          "description": "track kinds or labels whose signal ducks the music",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "music_gain_ducked": {
+          "default": 0.15,
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "music_gain_normal": {
+          "default": 0.45,
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "release_ms": {
+          "default": 400,
+          "maximum": 5000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "enabled",
+        "duck_under",
+        "music_gain_ducked",
+        "music_gain_normal",
+        "attack_ms",
+        "release_ms"
+      ],
+      "title": "Ducking",
+      "type": "object"
+    },
+    "FreezeFrame": {
+      "additionalProperties": false,
+      "properties": {
+        "end_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "e.g. \"wait for it\u2026\""
+        },
+        "start_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "freeze_frame",
+          "default": "freeze_frame",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "start_ms",
+        "end_ms",
+        "type",
+        "label"
+      ],
+      "title": "FreezeFrame",
+      "type": "object"
+    },
+    "Layout": {
+      "additionalProperties": false,
+      "properties": {
+        "blur_fill": {
+          "$ref": "#/$defs/BlurFillParams",
+          "default": {
+            "blur": 30.0,
+            "dim": 0.25,
+            "panel_scale": 1.0,
+            "panel_y": 0.5
+          }
+        },
+        "crop": {
+          "$ref": "#/$defs/CropParams",
+          "default": {
+            "center_x": 0.5,
+            "center_y": 0.5,
+            "zoom": 1.0
+          }
+        },
+        "type": {
+          "default": "center_crop",
+          "enum": [
+            "center_crop",
+            "blurred_fill"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "crop",
+        "blur_fill"
+      ],
+      "title": "Layout",
+      "type": "object"
+    },
+    "Loudness": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "target_lufs": {
+          "default": -14.0,
+          "maximum": -5,
+          "minimum": -40,
+          "type": "number"
+        },
+        "true_peak_db": {
+          "default": -1.0,
+          "maximum": 0,
+          "minimum": -9,
+          "type": "number"
+        }
+      },
+      "required": [
+        "enabled",
+        "target_lufs",
+        "true_peak_db"
+      ],
+      "title": "Loudness",
+      "type": "object"
+    },
+    "Meme": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "end_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "scale": {
+          "default": 0.6,
+          "exclusiveMinimum": 0,
+          "maximum": 2,
+          "type": "number"
+        },
+        "start_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "meme",
+          "default": "meme",
+          "type": "string"
+        },
+        "x": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "y": {
+          "default": 0.35,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "start_ms",
+        "end_ms",
+        "type",
+        "asset_id",
+        "x",
+        "y",
+        "scale"
+      ],
+      "title": "Meme",
+      "type": "object"
+    },
+    "Music": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fade_in_ms": {
+          "default": 500,
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fade_out_ms": {
+          "default": 1500,
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "licence_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "loop": {
+          "default": true,
+          "type": "boolean"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "source_offset_ms": {
+          "default": 0,
+          "description": "skip this much of the music file",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start_ms": {
+          "default": 0,
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "asset_id",
+        "path",
+        "start_ms",
+        "source_offset_ms",
+        "loop",
+        "fade_in_ms",
+        "fade_out_ms",
+        "licence_note"
+      ],
+      "title": "Music",
+      "type": "object"
+    },
+    "Narration": {
+      "additionalProperties": false,
+      "description": "The TTS narration that produced audio track `track_id` (rule: store voice/rate/text).",
+      "properties": {
+        "duration_ms": {
+          "anyOf": [
+            {
+              "description": "integer milliseconds",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provider": {
+          "default": "edge",
+          "type": "string"
+        },
+        "rate": {
+          "default": "+0%",
+          "pattern": "^[+-]\\d{1,3}%$",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "track_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "voice": {
+          "default": "en-IN-PrabhatNeural",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "provider",
+        "voice",
+        "rate",
+        "track_id",
+        "duration_ms"
+      ],
+      "title": "Narration",
+      "type": "object"
+    },
+    "Output": {
+      "additionalProperties": false,
+      "properties": {
+        "audio_bitrate_kbps": {
+          "default": 256,
+          "maximum": 512,
+          "minimum": 64,
+          "type": "integer"
+        },
+        "codec": {
+          "const": "h264",
+          "default": "h264",
+          "type": "string"
+        },
+        "crf_or_cq": {
+          "default": 20,
+          "maximum": 51,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fps": {
+          "default": 30,
+          "description": "= source fps (30 or 60)",
+          "maximum": 120,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "height": {
+          "const": 1920,
+          "default": 1920,
+          "type": "integer"
+        },
+        "width": {
+          "const": 1080,
+          "default": 1080,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "fps",
+        "codec",
+        "crf_or_cq",
+        "audio_bitrate_kbps"
+      ],
+      "title": "Output",
+      "type": "object"
+    },
+    "PlayerDialogue": {
+      "additionalProperties": false,
+      "description": "Agent portrait + in-game username + the line (never a real photo, rule 2).",
+      "properties": {
+        "caption_segment_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "end_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "player_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "position": {
+          "default": "top",
+          "enum": [
+            "top",
+            "middle",
+            "bottom"
+          ],
+          "type": "string"
+        },
+        "start_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "type": {
+          "const": "player_dialogue",
+          "default": "player_dialogue",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "start_ms",
+        "end_ms",
+        "type",
+        "player_id",
+        "text",
+        "caption_segment_id",
+        "position"
+      ],
+      "title": "PlayerDialogue",
+      "type": "object"
+    },
+    "ProjectMeta": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "title": "ProjectMeta",
+      "type": "object"
+    },
+    "Replay": {
+      "additionalProperties": false,
+      "properties": {
+        "end_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "from_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "speed": {
+          "default": 0.5,
+          "exclusiveMinimum": 0,
+          "maximum": 4,
+          "type": "number"
+        },
+        "start_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "to_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "replay",
+          "default": "replay",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "start_ms",
+        "end_ms",
+        "type",
+        "from_ms",
+        "to_ms",
+        "speed"
+      ],
+      "title": "Replay",
+      "type": "object"
+    },
+    "Roster": {
+      "additionalProperties": false,
+      "properties": {
+        "match_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "players": {
+          "items": {
+            "$ref": "#/$defs/RosterPlayer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "match_id",
+        "players"
+      ],
+      "title": "Roster",
+      "type": "object"
+    },
+    "RosterPlayer": {
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "description": "agent slug, e.g. jett, kayo",
+          "pattern": "^[a-z0-9_]+$",
+          "type": "string"
+        },
+        "is_friend": {
+          "default": true,
+          "type": "boolean"
+        },
+        "player_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "team": {
+          "default": "ally",
+          "enum": [
+            "ally",
+            "enemy"
+          ],
+          "type": "string"
+        },
+        "username": {
+          "description": "in-game name, e.g. Name#TAG",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "player_id",
+        "username",
+        "agent_id",
+        "is_friend",
+        "team"
+      ],
+      "title": "RosterPlayer",
+      "type": "object"
+    },
+    "Sfx": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "end_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gain_db": {
+          "default": 0.0,
+          "maximum": 24,
+          "minimum": -60,
+          "type": "number"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "start_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "sfx",
+          "default": "sfx",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "start_ms",
+        "end_ms",
+        "type",
+        "asset_id",
+        "gain_db"
+      ],
+      "title": "Sfx",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "audio_tracks": {
+          "items": {
+            "$ref": "#/$defs/SourceAudioTrackLabel"
+          },
+          "type": "array"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "media_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "headless: video path relative to project.json"
+        },
+        "role": {
+          "default": "my_pov",
+          "enum": [
+            "my_pov",
+            "teammate_pov"
+          ],
+          "type": "string"
+        },
+        "sync_offset_ms": {
+          "default": 0,
+          "description": "M3: explicit offset vs. the main POV",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "media_id",
+        "path",
+        "role",
+        "sync_offset_ms",
+        "audio_tracks"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "SourceAudioTrackLabel": {
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "description": "absolute container stream index",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "label": {
+          "pattern": "^(game|my_mic|voice_chat|music|ignore|player:[A-Za-z0-9_-]{1,64})$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "label"
+      ],
+      "title": "SourceAudioTrackLabel",
+      "type": "object"
+    },
+    "StyleOverrides": {
+      "additionalProperties": false,
+      "description": "Every field is optional: None means \"use the preset's value\".",
+      "properties": {
+        "animation": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "pop",
+                "bounce",
+                "fade"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fill": {
+          "anyOf": [
+            {
+              "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "font_px": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 20,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "highlight_color": {
+          "anyOf": [
+            {
+              "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outline": {
+          "anyOf": [
+            {
+              "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outline_px": {
+          "anyOf": [
+            {
+              "maximum": 30,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "position": {
+          "anyOf": [
+            {
+              "enum": [
+                "lower_third",
+                "center",
+                "upper_third"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "shadow": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "size": {
+          "anyOf": [
+            {
+              "enum": [
+                "S",
+                "M",
+                "L"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "uppercase": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "y_offset_px": {
+          "anyOf": [
+            {
+              "maximum": 800,
+              "minimum": -800,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "size",
+        "font_px",
+        "fill",
+        "outline",
+        "outline_px",
+        "shadow",
+        "position",
+        "y_offset_px",
+        "animation",
+        "highlight_color",
+        "uppercase"
+      ],
+      "title": "StyleOverrides",
+      "type": "object"
+    },
+    "TitleBar": {
+      "additionalProperties": false,
+      "properties": {
+        "style": {
+          "const": "default",
+          "default": "default",
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text",
+        "style"
+      ],
+      "title": "TitleBar",
+      "type": "object"
+    },
+    "Word": {
+      "additionalProperties": false,
+      "properties": {
+        "e": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "emph": {
+          "default": false,
+          "type": "boolean"
+        },
+        "p": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ASR confidence, if known"
+        },
+        "s": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "w": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "w",
+        "s",
+        "e",
+        "emph",
+        "p"
+      ],
+      "title": "Word",
+      "type": "object"
+    },
+    "ZoomPunch": {
+      "additionalProperties": false,
+      "properties": {
+        "center_x": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "center_y": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "ease_ms": {
+          "default": 120,
+          "maximum": 2000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "end_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "start_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "zoom_punch",
+          "default": "zoom_punch",
+          "type": "string"
+        },
+        "zoom": {
+          "default": 1.4,
+          "maximum": 4,
+          "minimum": 1,
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "start_ms",
+        "end_ms",
+        "type",
+        "center_x",
+        "center_y",
+        "zoom",
+        "ease_ms"
+      ],
+      "title": "ZoomPunch",
+      "type": "object"
+    }
+  },
+  "$id": "https://valorant-shorts-studio.local/schema/project.v1.json",
+  "additionalProperties": false,
+  "properties": {
+    "audio": {
+      "$ref": "#/$defs/AudioMix",
+      "default": {
+        "ducking": {
+          "attack_ms": 20,
+          "duck_under": [
+            "narration",
+            "voice_chat"
+          ],
+          "enabled": true,
+          "music_gain_ducked": 0.15,
+          "music_gain_normal": 0.45,
+          "release_ms": 400
+        },
+        "loudness": {
+          "enabled": true,
+          "target_lufs": -14.0,
+          "true_peak_db": -1.0
+        },
+        "master_fade_in_ms": 0,
+        "master_fade_out_ms": 250,
+        "music": null,
+        "tracks": []
+      }
+    },
+    "branding": {
+      "$ref": "#/$defs/Branding",
+      "default": {
+        "logo_asset_id": null,
+        "logo_path": null,
+        "opacity": 0.8,
+        "position": "top_right"
+      }
+    },
+    "captions": {
+      "$ref": "#/$defs/Captions",
+      "default": {
+        "enabled": true,
+        "language": null,
+        "segments": [],
+        "source": "transcript",
+        "style_overrides": {
+          "animation": null,
+          "fill": null,
+          "font_px": null,
+          "highlight_color": null,
+          "outline": null,
+          "outline_px": null,
+          "position": null,
+          "shadow": null,
+          "size": null,
+          "uppercase": null,
+          "y_offset_px": null
+        },
+        "style_preset": "gold_omen_clean",
+        "transcript_track_ids": []
+      }
+    },
+    "clip": {
+      "$ref": "#/$defs/Clip"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout",
+      "default": {
+        "blur_fill": {
+          "blur": 30.0,
+          "dim": 0.25,
+          "panel_scale": 1.0,
+          "panel_y": 0.5
+        },
+        "crop": {
+          "center_x": 0.5,
+          "center_y": 0.5,
+          "zoom": 1.0
+        },
+        "type": "center_crop"
+      }
+    },
+    "narration": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Narration"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "output": {
+      "$ref": "#/$defs/Output",
+      "default": {
+        "audio_bitrate_kbps": 256,
+        "codec": "h264",
+        "crf_or_cq": 20,
+        "fps": 30,
+        "height": 1920,
+        "width": 1080
+      }
+    },
+    "overlays": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "chat_card": "#/$defs/ChatCard",
+            "freeze_frame": "#/$defs/FreezeFrame",
+            "meme": "#/$defs/Meme",
+            "player_dialogue": "#/$defs/PlayerDialogue",
+            "replay": "#/$defs/Replay",
+            "sfx": "#/$defs/Sfx",
+            "zoom_punch": "#/$defs/ZoomPunch"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/PlayerDialogue"
+          },
+          {
+            "$ref": "#/$defs/ChatCard"
+          },
+          {
+            "$ref": "#/$defs/Meme"
+          },
+          {
+            "$ref": "#/$defs/Sfx"
+          },
+          {
+            "$ref": "#/$defs/FreezeFrame"
+          },
+          {
+            "$ref": "#/$defs/ZoomPunch"
+          },
+          {
+            "$ref": "#/$defs/Replay"
+          }
+        ]
+      },
+      "type": "array"
+    },
+    "project": {
+      "$ref": "#/$defs/ProjectMeta"
+    },
+    "roster": {
+      "$ref": "#/$defs/Roster",
+      "default": {
+        "match_id": null,
+        "players": []
+      }
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "type": "integer"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "title_bar": {
+      "$ref": "#/$defs/TitleBar",
+      "default": {
+        "style": "default",
+        "text": null
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "project",
+    "output",
+    "sources",
+    "clip",
+    "layout",
+    "audio",
+    "captions",
+    "narration",
+    "roster",
+    "overlays",
+    "title_bar",
+    "branding"
+  ],
+  "title": "Composition",
+  "type": "object"
+}

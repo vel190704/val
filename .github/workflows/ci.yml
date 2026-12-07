@@ -1,0 +1,30 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: system packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng
+      - run: uv --directory backend sync
+      - run: pnpm install --frozen-lockfile
+      - name: lint
+        run: make lint
+      - name: generated types up to date
+        run: make check-types
+      - name: typecheck TS
+        run: pnpm -r typecheck
+      - name: tests
+        run: make test
+        env:
+          STUDIO_FORCE_ENCODER: libx264
