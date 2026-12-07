@@ -1,0 +1,85 @@
+"""Thin, logged subprocess wrappers for ffmpeg/ffprobe. Never uses a shell.
+
+Every invocation logs its full argv. On failure an FFmpegError carries the command and the
+stderr tail so it can be written to the job row and shown to the creator.
+"""
+
+from __future__ import annotations
+
+import logging
+import shlex
+import subprocess
+import tempfile
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+log = logging.getLogger("studio.ffmpeg")
+
+ProgressCb = Callable[[float], None]  # fraction 0..1
+
+
+class FFmpegError(RuntimeError):
+    def __init__(self, argv: Sequence[str], returncode: int, stderr: str):
+        self.argv = list(argv)
+        self.returncode = returncode
+        self.stderr = stderr
+        tail = "\n".join(stderr.strip().splitlines()[-25:])
+        super().__init__(f"{argv[0]} exited with {returncode}\n$ {shlex.join(argv)}\n{tail}")
+
+
+def _str_args(args: Sequence[str | Path | int | float]) -> list[str]:
+    return [str(a) for a in args]
+
+
+def ffprobe_json(args: Sequence[str | Path]) -> str:
+    """Run ffprobe with the given args (no binary name); return stdout."""
+    argv = ["ffprobe", "-v", "error", *_str_args(args)]
+    log.debug("$ %s", shlex.join(argv))
+    proc = subprocess.run(argv, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise FFmpegError(argv, proc.returncode, proc.stderr)
+    return proc.stdout
+
+
+def parse_progress_line(line: str, duration_ms: int | None) -> float | None:
+    """Parse one `-progress` line; return a fraction if it is an out_time line."""
+    key, _, value = line.strip().partition("=")
+    if key not in ("out_time_us", "out_time_ms") or not duration_ms:  # out_time_ms is µs too
+        return None
+    try:
+        us = int(value)
+    except ValueError:  # "N/A" early in the run
+        return None
+    return max(0.0, min(1.0, us / 1000 / duration_ms))
+
+
+def run_ffmpeg(
+    args: Sequence[str | Path | int | float],
+    *,
+    duration_ms: int | None = None,
+    on_progress: ProgressCb | None = None,
+) -> None:
+    """Run `ffmpeg <args>`; stream progress; raise FFmpegError with stderr on failure.
+
+    `args` excludes the binary and global flags; we add -hide_banner -nostdin -y and -progress.
+    """
+    argv = [
+        "ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
+        "-progress", "pipe:1", "-nostats", *_str_args(args),
+    ]
+    log.info("$ %s", shlex.join(argv))
+    # stderr goes to a temp file so a chatty ffmpeg can never block on a full pipe.
+    with tempfile.TemporaryFile(mode="w+") as err:
+        proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=err, text=True)
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            if on_progress:
+                frac = parse_progress_line(line, duration_ms)
+                if frac is not None:
+                    on_progress(frac)
+        rc = proc.wait()
+        if rc != 0:
+            err.seek(0)
+            raise FFmpegError(argv, rc, err.read())
+    if on_progress:
+        on_progress(1.0)

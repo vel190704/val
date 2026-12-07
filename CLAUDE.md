@@ -37,3 +37,5 @@ polled by one `studio worker` process (no Redis/Celery).
 
 ## Gotchas
 - Disk on the dev laptop is tight (~3.6 GB free at project start). Keep fixtures tiny; clean `storage/` freely.
+- MKV headers lie about VFR: `avg_frame_rate` equals `r_frame_rate` even when frame gaps vary. `probe.py` samples packet pts from the first 10 s instead. MKV pts are ms-rounded (60 fps → 16/17 ms gaps), hence the tolerance in `detect_vfr`.
+- NVENC verified working on the RTX 4060 with Ubuntu ffmpeg 8.0.1; `STUDIO_FORCE_ENCODER=libx264` forces the fallback.
