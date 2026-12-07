@@ -23,9 +23,10 @@ project.json and previews with the same Remotion components. Jobs run through a 
 polled by one `studio worker` process (no Redis/Celery).
 
 ## Media flow
-- **Ingest** = copy original into `storage/projects/<pid>/source/<asset_uuid>.<ext>` + probe + 540p proxy + contact sheet. No re-encode of the full file.
+- **Ingest** (default `reference`) = fingerprint the original in place (path, size, mtime_ns, partial hash) + probe + 540p proxy + contact sheet. `--copy` copies into `storage/projects/<pid>/source/<asset_uuid>.<ext>` instead. No re-encode of the full file. Never write next to a referenced source.
+- Before any job reads a referenced source: `require_source(ref)` (stat + partial hash) → `missing`/`changed` errors with a clear message.
 - **Extract** (when clip in/out is set) = `[in − 2 s, out + 2 s]` re-encoded to CFR (NVENC, libx264 fallback), all audio streams kept → `work/`. Render reads from this extract.
-- Every job checks free disk first and refuses below 2 GB (`STUDIO_MIN_FREE_BYTES`).
+- Every job checks free disk first and refuses below 2 GB (`STUDIO_MIN_FREE_BYTES`). Count only bytes the job writes (never a referenced source's size).
 
 ## Conventions
 - Time is integer milliseconds on the project timeline. Never floats-in-seconds in the schema.
@@ -42,3 +43,4 @@ polled by one `studio worker` process (no Redis/Celery).
 - Never use `-avoid_negative_ts make_zero` on re-encodes to MKV: it zeroes the first DTS, so B-frame delay makes every stream start at ~50 ms and breaks "extract t=0 == window.start_ms". Tests assert `start_time == 0`.
 - Contact sheet = 16 sequential single-frame seeks + one tile pass. A single process with 16 seeked inputs used ~750 MB at 1080p; keyframe-only decode repeated frames.
 - `get_settings()` is cached: tests must use the `storage` fixture (sets env + clears cache).
+- Windows NTFS partition mounts read-only if Windows hibernated / Fast Startup is on. Reference mode copes; nothing should ever try to write there.

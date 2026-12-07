@@ -32,11 +32,13 @@ def probe(
 def ingest(
     file: Path = typer.Argument(..., exists=True, dir_okay=False),
     project: str = typer.Option("cli", help="project id (folder under storage/projects)"),
+    copy: bool = typer.Option(False, "--copy", help="copy the original into storage"),
 ) -> None:
-    """Copy into storage, probe, build 540p proxy + contact sheet. Prints JSON."""
+    """Reference the original in place (default) or --copy it; build proxy + contact sheet."""
     from studio.media.ingest import ingest_file
 
-    res = ingest_file(file, project, on_progress=_print_progress)
+    mode = "copy" if copy else "reference"
+    res = ingest_file(file, project, mode=mode, on_progress=_print_progress)
     typer.echo(res.model_dump_json(indent=2))
 
 

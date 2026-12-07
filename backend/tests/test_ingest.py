@@ -57,13 +57,14 @@ def test_ingest_obs_mkv(storage, fixture_path):
     from studio.media.ingest import ingest_file
 
     stages = []
-    res = ingest_file(fixture_path("cfr_720p30_2a.mkv"), "p1",
+    res = ingest_file(fixture_path("cfr_720p30_2a.mkv"), "p1", mode="copy",
                       on_progress=lambda f, s: stages.append(s))
     src, proxy, sheet = Path(res.source_path), Path(res.proxy_path), Path(res.contact_sheet_path)
     assert src.parent == storage / "projects" / "p1" / "source"
     assert src.name == f"{res.asset_id}.mkv"
     assert [a.title for a in res.probe.audio] == ["game", "voice_chat"]
-    assert stages[0] == "copy" and stages[-1] == "done"
+    assert "copy" in stages and stages[-1] == "done"
+    assert res.source_mode == "copy" and res.source.path == str(src)
 
     info = _streams(proxy)
     v = [s for s in info["streams"] if s["codec_type"] == "video"][0]

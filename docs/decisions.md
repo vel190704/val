@@ -29,3 +29,12 @@ Well-maintained, typed, small. Entry point `studio = studio.cli:app`.
 
 ## D-007 No Alembic in M0 (2026-12-07)
 Tables via `SQLModel.metadata.create_all`. Add Alembic once there is data worth migrating.
+
+## D-008 Reference ingest is the default (2026-12-07) — amends D-002/D-004
+**Context:** Recording happens on Windows (VALORANT is Windows-only); clips live on the NTFS partition mounted under Linux. Copying would fill the tight Linux disk.
+**Decision:** `ingest` references the original in place by default and stores absolute path + size + mtime_ns + partial hash (BLAKE2b of size + 3×1 MiB samples: head/middle/tail). `--copy` (`mode="copy"`) keeps the old behaviour. Proxy, contact sheet, extracts and renders always go to `storage/`. Nothing is ever written next to a referenced source, so read-only mounts work.
+**Source status:** `ok | missing | changed`. Stat-only check for listings; stat + partial hash before any job reads the source (`require_source`).
+**Consequence:** if the mount point changes (e.g. udisks `/media/<user>/<label>` vs `/mnt/win`), sources show `missing`. A "relink" action (new path, same fingerprint) is planned when needed.
+
+## D-009 Free-space estimate counts only bytes the job writes (2026-12-07) — amends D-003
+Reference ingest: proxy estimate (~4 Mb/s + 128 kb/s per audio track, ×1.5, + 2 MB). Copy ingest: that + source size. Extract: unchanged estimate (bitrate × window × 2 + PCM audio).

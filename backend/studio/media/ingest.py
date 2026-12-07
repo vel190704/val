@@ -8,6 +8,7 @@ import tempfile
 import uuid
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -18,6 +19,7 @@ from studio.media.ffmpeg import run_ffmpeg
 from studio.media.normalize import extract_args, extract_window
 from studio.media.probe import ProbeResult, probe
 from studio.media.proxy import proxy_args
+from studio.media.source_ref import SourceFingerprint, fingerprint, require_source
 from studio.storage import ProjectPaths, ensure_free_space
 
 log = logging.getLogger("studio.ingest")
@@ -28,9 +30,15 @@ def _noop(_f: float, _s: str) -> None:
     pass
 
 
+SourceMode = Literal["reference", "copy"]
+
+
 class IngestResult(BaseModel):
     asset_id: str
-    source_path: str
+    source_mode: SourceMode
+    source_path: str  # absolute; the original (reference) or the storage copy (copy)
+    source: SourceFingerprint
+    original_filename: str
     proxy_path: str
     contact_sheet_path: str
     probe: ProbeResult
@@ -44,49 +52,70 @@ class ExtractResult(BaseModel):
     encoder: str
 
 
+def estimate_proxy_bytes(info: ProbeResult) -> int:
+    """Upper-ish bound for the 540p proxy: ~4 Mb/s video + 128 kb/s per audio track, ×1.5."""
+    bps = 4_000_000 + 128_000 * len(info.audio)
+    return int(bps / 8 * info.duration_ms / 1000 * 1.5) + 2 * 1024**2  # + contact sheet/thumbs
+
+
 def ingest_file(
     src: Path,
     project_id: str,
     asset_id: str | None = None,
+    mode: SourceMode = "reference",
     on_progress: Progress = _noop,
 ) -> IngestResult:
-    """Copy into storage (unless already there) → probe → proxy → contact sheet."""
-    src = Path(src)
+    """(copy into storage, or reference in place) → probe → proxy → contact sheet.
+
+    Reference mode never writes anywhere near the original, so read-only mounts are fine.
+    The free-space check counts only bytes this job writes (proxy, plus the copy in copy mode).
+    """
+    src = Path(src).expanduser().resolve(strict=True)
     asset_id = asset_id or str(uuid.uuid4())
     paths = ProjectPaths.for_project(project_id).ensure()
-    dst = paths.source(asset_id, src.suffix)
 
-    if src.resolve() != dst.resolve():
-        size = src.stat().st_size
-        ensure_free_space(paths.root, needed_bytes=size + size // 2)  # copy + proxy headroom
-        on_progress(0.0, "copy")
-        tmp = dst.with_suffix(dst.suffix + ".part")
-        shutil.copyfile(src, tmp)  # streams via sendfile; never loads into memory
-        tmp.rename(dst)
-    else:
-        ensure_free_space(paths.root, needed_bytes=dst.stat().st_size // 2)
-
-    on_progress(0.05, "probe")
-    info = probe(dst)
+    on_progress(0.0, "probe")
+    info = probe(src)
     if info.video is None:
         raise ValueError(f"{src.name} has no video stream")
+    needed = estimate_proxy_bytes(info)
+
+    if mode == "copy":
+        dst = paths.source(asset_id, src.suffix)
+        if src != dst.resolve():
+            ensure_free_space(paths.root, needed_bytes=needed + src.stat().st_size)
+            on_progress(0.02, "copy")
+            tmp = dst.with_suffix(dst.suffix + ".part")
+            shutil.copyfile(src, tmp)  # streams via sendfile; never loads into memory
+            tmp.rename(dst)
+        else:
+            ensure_free_space(paths.root, needed_bytes=needed)
+        media = dst
+    else:
+        ensure_free_space(paths.root, needed_bytes=needed)
+        media = src
+    on_progress(0.05, "fingerprint")
+    ref = fingerprint(media)
 
     encoder = detect_h264_encoder()
     proxy = paths.proxy(asset_id)
     run_ffmpeg(
-        proxy_args(dst, proxy, info, encoder, get_settings().proxy_height),
+        proxy_args(media, proxy, info, encoder, get_settings().proxy_height),
         duration_ms=info.duration_ms,
         on_progress=lambda f: on_progress(0.1 + 0.8 * f, "proxy"),
     )
     sheet = paths.contact_sheet(asset_id)
     on_progress(0.9, "contact_sheet")
     with tempfile.TemporaryDirectory(dir=paths.root / "work") as td:
-        for args in contact_sheet_commands(dst, sheet, info, Path(td)):
+        for args in contact_sheet_commands(media, sheet, info, Path(td)):
             run_ffmpeg(args)
     on_progress(1.0, "done")
     return IngestResult(
         asset_id=asset_id,
-        source_path=str(dst),
+        source_mode=mode,
+        source_path=str(media),
+        source=ref,
+        original_filename=src.name,
         proxy_path=str(proxy),
         contact_sheet_path=str(sheet),
         probe=info,
@@ -100,9 +129,15 @@ def extract_range(
     in_ms: int,
     out_ms: int,
     info: ProbeResult | None = None,
+    ref: SourceFingerprint | None = None,
     on_progress: Progress = _noop,
 ) -> ExtractResult:
-    """CFR re-encode of [in − pad, out + pad] with all audio streams (decision D-002)."""
+    """CFR re-encode of [in − pad, out + pad] with all audio streams (decision D-002).
+
+    If `ref` is given the source is verified (stat + partial hash) before reading.
+    """
+    if ref is not None:
+        require_source(ref)
     info = info or probe(src)
     if info.video is None:
         raise ValueError("source has no video stream")
