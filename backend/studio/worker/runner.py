@@ -189,4 +189,8 @@ def run_forever(poll_s: float | None = None, *, stop_when_idle: bool = False) ->
                     return
                 time.sleep(poll_s)
     except KeyboardInterrupt:
+        # ignore the duplicate SIGINT/SIGTERM that a process-group shutdown delivers
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        if hasattr(signal, "SIGTERM"):
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
         log.info("worker stopping")

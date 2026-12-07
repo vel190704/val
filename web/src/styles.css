@@ -1,0 +1,64 @@
+:root {
+  --bg: #0f1116;
+  --panel: #181b22;
+  --line: #2a2f3a;
+  --text: #e8e9ec;
+  --muted: #8b90a0;
+  --accent: #ff4655; /* red accent */
+  --ok: #3ecf8e;
+  --warn: #f5b942;
+  color-scheme: dark;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+a { color: var(--text); }
+code { font-size: 12px; color: var(--muted); }
+h1 { font-size: 20px; margin: 0 0 12px; }
+h3 { font-size: 15px; margin: 0 0 8px; overflow-wrap: anywhere; }
+.topbar { padding: 10px 20px; border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; text-decoration: none; letter-spacing: .02em; }
+.brand::before { content: "▲ "; color: var(--accent); }
+main { padding: 20px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+.narrow { max-width: 640px; }
+.row { display: flex; gap: 8px; }
+.row > input { flex: 1; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+input, select, textarea, button {
+  font: inherit; color: var(--text); background: #0c0e12; border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 10px;
+}
+button { background: var(--accent); border-color: var(--accent); color: white; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button.secondary { background: transparent; border-color: var(--line); color: var(--text); }
+button.link { background: none; border: 0; padding: 2px 0; color: var(--text); text-align: left; }
+button.link:hover { text-decoration: underline; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.error { color: #ff7a85; white-space: pre-wrap; }
+.warn { color: var(--warn); }
+.list { list-style: none; padding: 0; }
+.list li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.proxy { width: 100%; max-height: 60vh; background: black; border-radius: 6px; }
+.placeholder { aspect-ratio: 16/9; display: grid; place-items: center; background: #0c0e12;
+  border-radius: 6px; color: var(--muted); }
+.jobbar { margin-top: 10px; font-size: 12px; }
+.jobbar-head { display: flex; justify-content: space-between; }
+.jobbar.failed b { color: #ff7a85; } .jobbar.succeeded b { color: var(--ok); }
+.progress { height: 6px; background: #0c0e12; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+.progress > div { height: 100%; background: var(--accent); transition: width .3s; }
+.picker { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.fs { border: 1px solid var(--line); border-radius: 6px; max-height: 260px; overflow: auto; margin: 8px 0; }
+.fs-path { padding: 6px 8px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; }
+.fs ul { list-style: none; margin: 0; padding: 4px 8px; }
+.upload { margin-top: 8px; }
+.kv { display: grid; grid-template-columns: 80px 1fr; gap: 4px 8px; margin: 8px 0; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; }
+.tracks { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.tracks th, .tracks td { text-align: left; padding: 4px; border-bottom: 1px solid var(--line); }
+.tracks th { color: var(--muted); font-weight: 500; font-size: 12px; }
+.sheet { width: 100%; margin-top: 6px; border-radius: 4px; }
+pre.small { font-size: 11px; max-height: 200px; overflow: auto; }

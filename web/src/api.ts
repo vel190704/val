@@ -1,0 +1,191 @@
+// Thin typed client for the FastAPI backend. All paths are relative (/api via Vite proxy).
+
+export interface Project {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  has_composition: boolean;
+}
+
+export interface AudioStream {
+  id: string;
+  stream_index: number;
+  audio_index: number;
+  codec: string;
+  channels: number;
+  sample_rate: number;
+  title: string | null;
+  language: string | null;
+  label: string | null;
+}
+
+export interface Media {
+  id: string;
+  project_id: string;
+  kind: string;
+  status: "pending" | "ingesting" | "ready" | "error";
+  error: string | null;
+  original_filename: string;
+  source_mode: "reference" | "copy";
+  source_path: string | null;
+  source_status: "ok" | "missing" | "changed";
+  duration_ms: number | null;
+  width: number | null;
+  height: number | null;
+  fps: number | null;
+  cfr_fps: number | null;
+  is_vfr: boolean | null;
+  proxy_url: string | null;
+  contact_sheet_url: string | null;
+  audio_streams: AudioStream[];
+  probe?: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface Job {
+  id: string;
+  type: string;
+  status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  project_id: string | null;
+  payload: Record<string, unknown>;
+  result: Record<string, unknown> | null;
+  progress: number;
+  stage: string | null;
+  error: string | null;
+  attempts: number;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface FsEntry {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  size_bytes: number | null;
+}
+
+export interface FsListing {
+  path: string | null;
+  parent: string | null;
+  entries: FsEntry[];
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const j = await res.json();
+      detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+    } catch {
+      /* not json */
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+export const api = {
+  get: <T>(p: string) => req<T>("GET", p),
+  post: <T>(p: string, b?: unknown) => req<T>("POST", p, b ?? {}),
+  put: <T>(p: string, b: unknown) => req<T>("PUT", p, b),
+  patch: <T>(p: string, b: unknown) => req<T>("PATCH", p, b),
+
+  projects: () => req<Project[]>("GET", "/projects"),
+  project: (id: string) => req<Project>("GET", `/projects/${id}`),
+  createProject: (title: string) => req<Project>("POST", "/projects", { title }),
+  media: (projectId: string) => req<Media[]>("GET", `/projects/${projectId}/media`),
+  mediaOne: (id: string) => req<Media>("GET", `/media/${id}`),
+  addLocal: (projectId: string, path: string, copy = false) =>
+    req<Media & { job: Job }>("POST", `/projects/${projectId}/media/local`, {
+      path,
+      copy_into_storage: copy,
+    }),
+  labelAudio: (mediaId: string, streamId: string, label: string | null) =>
+    req<Media>("PATCH", `/media/${mediaId}/audio/${streamId}`, { label }),
+  job: (id: string) => req<Job>("GET", `/jobs/${id}`),
+  jobs: (projectId: string) => req<Job[]>("GET", `/jobs?project_id=${projectId}&limit=30`),
+  retryJob: (id: string) => req<Job>("POST", `/jobs/${id}/retry`),
+  fs: (path?: string) =>
+    req<FsListing>("GET", path ? `/fs?path=${encodeURIComponent(path)}` : "/fs"),
+};
+
+/** Raw-body streaming upload with progress (XHR: fetch has no upload progress). */
+export function uploadFile(
+  projectId: string,
+  file: File,
+  onProgress: (frac: number) => void,
+): Promise<Media & { job: Job }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      "POST",
+      `/api/projects/${projectId}/media/upload?filename=${encodeURIComponent(file.name)}`,
+    );
+    xhr.setRequestHeader("content-type", "application/octet-stream");
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText));
+      else {
+        let msg = xhr.statusText;
+        try {
+          msg = JSON.parse(xhr.responseText).detail ?? msg;
+        } catch {
+          /* ignore */
+        }
+        reject(new ApiError(xhr.status, msg));
+      }
+    };
+    xhr.onerror = () => reject(new ApiError(0, "network error"));
+    xhr.send(file);
+  });
+}
+
+export function fmtMs(ms: number | null | undefined): string {
+  if (ms == null) return "–";
+  const neg = ms < 0;
+  const t = Math.abs(Math.round(ms));
+  const m = Math.floor(t / 60000);
+  const s = Math.floor((t % 60000) / 1000);
+  const r = t % 1000;
+  return `${neg ? "-" : ""}${m}:${String(s).padStart(2, "0")}.${String(r).padStart(3, "0")}`;
+}
+
+/** Parse "m:ss.mmm", "ss.mmm", "ss" or plain ms ("12345ms") into integer ms. */
+export function parseTime(s: string): number | null {
+  const t = s.trim();
+  if (/^\d+ms$/.test(t)) return parseInt(t, 10);
+  const m = t.match(/^(?:(\d+):)?(\d+)(?:\.(\d{1,3}))?$/);
+  if (!m) return null;
+  const min = m[1] ? parseInt(m[1], 10) : 0;
+  const sec = parseInt(m[2]!, 10);
+  const frac = m[3] ? parseInt(m[3].padEnd(3, "0"), 10) : 0;
+  return min * 60000 + sec * 1000 + frac;
+}
+
+export function fmtBytes(n: number | null | undefined): string {
+  if (n == null) return "";
+  const u = ["B", "KB", "MB", "GB"];
+  let i = 0;
+  let v = n;
+  while (v >= 1024 && i < u.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toFixed(i ? 1 : 0)} ${u[i]}`;
+}

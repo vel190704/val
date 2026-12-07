@@ -1,0 +1,15 @@
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+// STUDIO_API_URL: where the FastAPI server is (Docker: http://api:8000).
+const api = process.env.STUDIO_API_URL ?? "http://127.0.0.1:8000";
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    host: process.env.VITE_HOST ?? "127.0.0.1",
+    port: 5173,
+    proxy: { "/api": { target: api, changeOrigin: false } },
+  },
+  preview: { port: 4173, proxy: { "/api": { target: api } } },
+});

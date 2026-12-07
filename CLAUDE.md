@@ -9,10 +9,10 @@ The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs
 |---|---|
 | `make setup` | `uv sync` (backend) + `pnpm install` |
 | `make test` | generate fixtures (if ffmpeg present) + pytest |
-| `make lint` | ruff |
+| `make lint` | ruff + `pnpm -r typecheck` |
 | `make fixtures` | tiny ffmpeg-generated clips into `backend/tests/fixtures/` |
 | `make gen-types` / `make check-types` | Pydantic → JSON Schema → TS types / staleness check |
-| `make dev` | API + worker + web (wired in M0 step 9) |
+| `make dev` | API :8000 + worker + Vite web :5173 (proxies /api), Ctrl-C stops all (`scripts/dev.sh`) |
 | `studio probe FILE` | stream/fps/VFR/audio metadata as JSON (no DB) |
 | `studio ingest FILE [--copy]` | reference (default) or copy + proxy + contact sheet (no DB) |
 | `studio extract FILE --in-ms --out-ms` | CFR window extract (no DB) |
@@ -57,3 +57,4 @@ polled by one `studio worker` process (no Redis/Celery).
 - Contact sheet = 16 sequential single-frame seeks + one tile pass. A single process with 16 seeked inputs used ~750 MB at 1080p; keyframe-only decode repeated frames.
 - `get_settings()` is cached: tests must use the `storage` fixture (sets env + clears cache).
 - Windows NTFS partition mounts read-only if Windows hibernated / Fast Startup is on. Reference mode copes; nothing should ever try to write there.
+- Web dev talks to the API only through Vite's `/api` proxy (`STUDIO_API_URL`), so there's no CORS setup. Keep it that way.

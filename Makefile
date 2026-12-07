@@ -16,14 +16,15 @@ setup:  ## install python + js deps
 	pnpm install
 
 dev:  ## run API, worker and web together (Ctrl-C stops all)
-	@echo "make dev is wired up in M0 step 9"; exit 1
+	@bash scripts/dev.sh
 
 test:  ## run backend tests (generates fixtures first if ffmpeg exists)
 	@if command -v ffmpeg >/dev/null; then $(MAKE) --no-print-directory fixtures; fi
 	$(UV) run pytest -q
 
-lint:  ## ruff
+lint:  ## ruff + TS typecheck
 	$(UV) run ruff check studio tests
+	pnpm -r --silent typecheck
 
 fixtures:  ## generate tiny test clips into backend/tests/fixtures
 	@bash scripts/make_fixtures.sh $(FIXTURES)
