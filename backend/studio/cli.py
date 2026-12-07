@@ -62,6 +62,54 @@ def _print_progress(frac: float, stage: str) -> None:
 
 
 @app.command()
+def add(
+    file: Path = typer.Argument(..., exists=True, dir_okay=False),
+    project: str | None = typer.Option(None, help="existing project id"),
+    title: str | None = typer.Option(None, help="create a new project with this title"),
+    copy: bool = typer.Option(False, "--copy", help="copy into storage instead of referencing"),
+) -> None:
+    """Register a file with a project (DB) and queue an ingest job for the worker."""
+    from studio import services
+    from studio.db.session import session_scope
+
+    with session_scope() as s:
+        if project is None:
+            project = services.create_project(s, title or file.stem).id
+        asset, job = services.add_local_media(s, project, file, "copy" if copy else "reference")
+    typer.echo(f"project {project}\nasset   {asset.id}\njob     {job.id} (queued)")
+
+
+@app.command()
+def worker(
+    once: bool = typer.Option(False, "--once", help="run at most one job, then exit"),
+    until_idle: bool = typer.Option(False, "--until-idle", help="exit when the queue is empty"),
+) -> None:
+    """Run the job worker (one job at a time)."""
+    from studio.worker.runner import run_forever, run_once
+
+    if once:
+        ran = run_once()
+        raise typer.Exit(0 if ran in (None, True) else 1)
+    run_forever(stop_when_idle=until_idle)
+
+
+@app.command()
+def jobs(limit: int = typer.Option(20)) -> None:
+    """List recent jobs."""
+    from sqlmodel import select
+
+    from studio.db.models import Job
+    from studio.db.session import session_scope
+
+    with session_scope() as s:
+        rows = s.exec(select(Job).order_by(Job.created_at.desc()).limit(limit)).all()
+    for j in rows:
+        err = (j.error or "").strip().splitlines()[:1]
+        typer.echo(f"{j.id}  {j.type:<8} {j.status:<9} {j.progress:6.1%} {j.stage or '':<14} "
+                   f"{err[0][:80] if err else ''}")
+
+
+@app.command()
 def version() -> None:
     """Print the studio version."""
     from importlib.metadata import version as _v

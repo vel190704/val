@@ -1,0 +1,157 @@
+"""SQLModel tables. Portable to Postgres: UUID-string PKs, JSON columns via SQLAlchemy JSON,
+BigInteger for ns timestamps, no SQLite-only SQL outside db/session.py.
+
+Path convention: files we own (proxy, sheet, extracts, renders, copied sources) are stored
+RELATIVE to settings.storage_dir; referenced originals (D-008) are stored ABSOLUTE.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any
+
+from sqlalchemy import JSON, BigInteger, Column, DateTime, UniqueConstraint
+from sqlmodel import Field, SQLModel
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def new_id() -> str:
+    return str(uuid.uuid4())
+
+
+def _ts(**kw: Any) -> Any:
+    return Field(default_factory=utcnow, sa_type=DateTime(timezone=True), **kw)
+
+
+def _ts_opt(**kw: Any) -> Any:
+    return Field(default=None, sa_type=DateTime(timezone=True), **kw)
+
+
+class AssetStatus(StrEnum):
+    pending = "pending"  # row created, upload/ingest not done
+    ingesting = "ingesting"
+    ready = "ready"
+    error = "error"
+
+
+class JobStatus(StrEnum):
+    queued = "queued"
+    running = "running"
+    succeeded = "succeeded"
+    failed = "failed"
+    cancelled = "cancelled"
+
+
+class JobType(StrEnum):
+    ingest = "ingest"
+    extract = "extract"
+    render = "render"
+
+
+# game | my_mic | voice_chat | music | ignore | player:<id>
+AUDIO_LABEL_RE = re.compile(r"^(game|my_mic|voice_chat|music|ignore|player:[A-Za-z0-9_-]{1,64})$")
+_TITLE_TO_LABEL = {
+    "game": "game", "game audio": "game", "desktop audio": "game",
+    "mic": "my_mic", "my mic": "my_mic", "my_mic": "my_mic", "microphone": "my_mic",
+    "mic/aux": "my_mic", "voice": "voice_chat", "voice chat": "voice_chat",
+    "voice_chat": "voice_chat", "comms": "voice_chat", "discord": "voice_chat",
+}
+
+
+def guess_audio_label(title: str | None) -> str | None:
+    """Pre-fill a label from an OBS track title; the creator confirms/edits it in the UI."""
+    return _TITLE_TO_LABEL.get((title or "").strip().lower())
+
+
+class Project(SQLModel, table=True):
+    __tablename__ = "projects"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    title: str
+    composition: dict | None = Field(default=None, sa_column=Column(JSON))  # project.json
+    created_at: datetime = _ts()
+    updated_at: datetime = _ts()
+
+
+class MediaAsset(SQLModel, table=True):
+    __tablename__ = "media_assets"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="projects.id", index=True)
+    kind: str = "video"  # video | audio (later: per-speaker audio, music, meme…)
+    status: AssetStatus = AssetStatus.pending
+    error: str | None = None
+    original_filename: str
+
+    source_mode: str = "reference"  # reference | copy
+    source_path: str | None = None  # absolute (reference) or storage-relative (copy)
+    source_size_bytes: int | None = Field(default=None, sa_type=BigInteger)
+    source_mtime_ns: int | None = Field(default=None, sa_type=BigInteger)
+    source_partial_hash: str | None = None
+    source_status: str = "ok"  # ok | missing | changed
+    source_checked_at: datetime | None = _ts_opt()
+
+    proxy_path: str | None = None  # storage-relative
+    contact_sheet_path: str | None = None  # storage-relative
+
+    duration_ms: int | None = None
+    width: int | None = None
+    height: int | None = None
+    fps: float | None = None
+    cfr_fps: int | None = None
+    is_vfr: bool | None = None
+    probe: dict | None = Field(default=None, sa_column=Column(JSON))
+
+    created_at: datetime = _ts()
+    updated_at: datetime = _ts()
+
+
+class AudioStream(SQLModel, table=True):
+    __tablename__ = "audio_streams"
+    __table_args__ = (UniqueConstraint("asset_id", "stream_index"),)
+    id: str = Field(default_factory=new_id, primary_key=True)
+    asset_id: str = Field(foreign_key="media_assets.id", index=True)
+    stream_index: int  # absolute index in the container (-map 0:<i>)
+    audio_index: int  # n-th audio stream (-map 0:a:<n>)
+    codec: str
+    channels: int
+    sample_rate: int
+    title: str | None = None
+    language: str | None = None
+    label: str | None = None  # see AUDIO_LABEL_RE; None = not labelled yet
+
+
+class Job(SQLModel, table=True):
+    __tablename__ = "jobs"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    type: JobType = Field(index=True)
+    status: JobStatus = Field(default=JobStatus.queued, index=True)
+    project_id: str | None = Field(default=None, foreign_key="projects.id", index=True)
+    payload: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    result: dict | None = Field(default=None, sa_column=Column(JSON))
+    progress: float = 0.0
+    stage: str | None = None
+    error: str | None = None
+    attempts: int = 0
+    max_attempts: int = 1
+    worker_id: str | None = None
+    created_at: datetime = _ts(index=True)
+    started_at: datetime | None = _ts_opt()
+    heartbeat_at: datetime | None = _ts_opt()
+    finished_at: datetime | None = _ts_opt()
+
+
+class Render(SQLModel, table=True):
+    __tablename__ = "renders"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="projects.id", index=True)
+    job_id: str | None = Field(default=None, foreign_key="jobs.id")
+    status: JobStatus = JobStatus.queued
+    output_path: str | None = None  # storage-relative
+    report: dict | None = Field(default=None, sa_column=Column(JSON))
+    created_at: datetime = _ts()
+    finished_at: datetime | None = _ts_opt()

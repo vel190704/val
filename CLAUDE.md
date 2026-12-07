@@ -13,7 +13,14 @@ The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs
 | `make fixtures` | tiny ffmpeg-generated clips into `backend/tests/fixtures/` |
 | `make gen-types` / `make check-types` | Pydantic → JSON Schema → TS types / staleness check |
 | `make dev` | API + worker + web (wired in M0 step 9) |
-| `uv --directory backend run studio …` | CLI (probe, ingest, extract, worker, render …) |
+| `studio probe FILE` | stream/fps/VFR/audio metadata as JSON (no DB) |
+| `studio ingest FILE [--copy]` | reference (default) or copy + proxy + contact sheet (no DB) |
+| `studio extract FILE --in-ms --out-ms` | CFR window extract (no DB) |
+| `studio add FILE [--title T \| --project ID] [--copy]` | register in DB + queue ingest job |
+| `studio worker [--once \| --until-idle]` | job worker (one job at a time) |
+| `studio jobs` | recent jobs with status/progress/first error line |
+
+Run the CLI as `uv --directory backend run studio …`. Every command honours `STUDIO_STORAGE_DIR`.
 
 ## Architecture (one paragraph)
 `project.json` (Pydantic schema in `backend/studio/schema/`, the source of truth) drives everything.
@@ -21,6 +28,12 @@ FFmpeg builds the base layer (layout + audio mix) → Remotion (`packages/compos
 and renders the final MP4 → `render/validate.py` checks it with ffprobe. The web app (`web/`) edits
 project.json and previews with the same Remotion components. Jobs run through a SQLite `jobs` table
 polled by one `studio worker` process (no Redis/Celery).
+
+## Code map
+- `studio/services.py`: use-cases shared by API + CLI (create project, add media, apply ingest result, path conversion). FastAPI stays out of it.
+- `studio/worker/queue.py`: enqueue / claim / progress / finish / fail / requeue / recover_orphans.
+- `studio/worker/runner.py`: `@handler(JobType.x)` functions + the poll loop.
+- `studio/db/models.py`: Project, MediaAsset, AudioStream, Job, Render. Audio labels: `game|my_mic|voice_chat|music|ignore|player:<id>`. OBS track titles pre-fill labels via `guess_audio_label`.
 
 ## Media flow
 - **Ingest** (default `reference`) = fingerprint the original in place (path, size, mtime_ns, partial hash) + probe + 540p proxy + contact sheet. `--copy` copies into `storage/projects/<pid>/source/<asset_uuid>.<ext>` instead. No re-encode of the full file. Never write next to a referenced source.

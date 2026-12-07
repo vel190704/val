@@ -38,3 +38,17 @@ Tables via `SQLModel.metadata.create_all`. Add Alembic once there is data worth 
 
 ## D-009 Free-space estimate counts only bytes the job writes (2026-12-07) — amends D-003
 Reference ingest: proxy estimate (~4 Mb/s + 128 kb/s per audio track, ×1.5, + 2 MB). Copy ingest: that + source size. Extract: unchanged estimate (bitrate × window × 2 + PCM audio).
+
+## D-010 Job queue semantics (2026-12-07)
+- Claim = select oldest `queued` id, then `UPDATE … WHERE id=? AND status='queued'`, success iff rowcount==1. Portable to Postgres (could become `FOR UPDATE SKIP LOCKED` later).
+- `max_attempts` defaults to 1: media jobs fail deterministically, so automatic retries mostly waste time. The creator re-queues from the UI.
+- Single worker ⇒ at startup every `running` job is an orphan and is recovered (requeued if attempts remain, else failed with "worker died").
+- Ctrl-C/SIGTERM requeues the current job without counting the attempt. ffmpeg runs in its own session so the signal reaches Python first; Python then terminates ffmpeg.
+- Progress writes are throttled to 2/s and double as the heartbeat.
+- Every job runs `ensure_free_space` before its handler.
+
+## D-011 Job types in M0: ingest, extract (real), render (placeholder) (2026-12-07)
+`extract` (clip window → CFR work file) is its own job type because M1's render, transcription and preview all need it. `render` exists with its Render-row lifecycle but fails with "arrives in M1" until the pipeline is built.
+
+## D-012 Storage-relative paths in the DB (2026-12-07)
+Files under `storage/` are stored relative to `STUDIO_STORAGE_DIR` so the folder can move. Referenced originals are stored absolute. `services.storage_abs/storage_rel/source_abs_path` are the only converters.

@@ -29,9 +29,12 @@ def fixture_path():
 def storage(tmp_path, monkeypatch):
     """Isolated storage dir + fresh settings; low min-free so tests never depend on disk."""
     from studio.config import get_settings
+    from studio.db.session import dispose_engines
 
     monkeypatch.setenv("STUDIO_STORAGE_DIR", str(tmp_path / "storage"))
     monkeypatch.setenv("STUDIO_MIN_FREE_BYTES", str(64 * 1024**2))
     get_settings.cache_clear()
+    dispose_engines()
     yield tmp_path / "storage"
+    dispose_engines()
     get_settings.cache_clear()

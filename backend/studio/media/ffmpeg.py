@@ -70,14 +70,27 @@ def run_ffmpeg(
     log.info("$ %s", shlex.join(argv))
     # stderr goes to a temp file so a chatty ffmpeg can never block on a full pipe.
     with tempfile.TemporaryFile(mode="w+") as err:
-        proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=err, text=True)
+        # Own session: a terminal Ctrl-C reaches only Python, which then stops ffmpeg itself.
+        # Otherwise ffmpeg could die first and the job would be marked failed, not requeued.
+        proc = subprocess.Popen(
+            argv, stdout=subprocess.PIPE, stderr=err, text=True, start_new_session=True
+        )
         assert proc.stdout is not None
-        for line in proc.stdout:
-            if on_progress:
-                frac = parse_progress_line(line, duration_ms)
-                if frac is not None:
-                    on_progress(frac)
-        rc = proc.wait()
+        try:
+            for line in proc.stdout:
+                if on_progress:
+                    frac = parse_progress_line(line, duration_ms)
+                    if frac is not None:
+                        on_progress(frac)
+            rc = proc.wait()
+        except BaseException:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+            raise
         if rc != 0:
             err.seek(0)
             raise FFmpegError(argv, rc, err.read())
