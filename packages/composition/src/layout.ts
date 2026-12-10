@@ -46,3 +46,31 @@ export function blurFillPanel(
   const y = Math.round(clamp(p.panel_y * outH - visH / 2, 0, outH - visH));
   return { sw, sh, vis: { x, y, w: visW, h: visH } };
 }
+
+export interface HudPanelGeom {
+  /** source rect (px of the original source) */
+  src: Rect;
+  /** panel rect on the 1080x1920 canvas, border included */
+  dst: Rect;
+  border: number;
+}
+
+/** Mirrors hud_panel_geom() in layout_ffmpeg.py. */
+export function hudPanelGeom(
+  srcW: number,
+  srcH: number,
+  p: { src_x: number; src_y: number; src_w: number; src_h: number; dst_x: number; dst_y: number; dst_w: number; border_px: number },
+  outW = 1080,
+  outH = 1920,
+): HudPanelGeom {
+  const sw = Math.min(even(p.src_w * srcW), srcW - (srcW % 2));
+  const sh = Math.min(even(p.src_h * srcH), srcH - (srcH % 2));
+  const sx = Math.round(clamp(p.src_x * srcW, 0, srcW - sw));
+  const sy = Math.round(clamp(p.src_y * srcH, 0, srcH - sh));
+  const dw = even(p.dst_w * outW);
+  const dh = Math.min(even((dw * sh) / sw), outH);
+  const dx = Math.round(clamp(p.dst_x * outW - dw / 2, 0, outW - dw));
+  const dy = Math.round(clamp(p.dst_y * outH - dh / 2, 0, outH - dh));
+  const border = Math.min(p.border_px, Math.floor(Math.min(dw, dh) / 4));
+  return { src: { x: sx, y: sy, w: sw, h: sh }, dst: { x: dx, y: dy, w: dw, h: dh }, border };
+}

@@ -50,6 +50,28 @@ def test_graphs_have_labels():
     assert cc == "[0:0]crop=608:1080:656:0,scale=1080:1920:flags=lanczos,setsar=1[v]"
 
 
+def test_hud_panel_geometry_and_graph():
+    from studio.media.layout_ffmpeg import hud_panel_geom
+    from studio.schema.layout import HudPanel, HudRemix
+
+    p = HudPanel(id="k", src_x=0.70, src_y=0.08, src_w=0.29, src_h=0.22, dst_x=0.5, dst_y=0.17,
+                 dst_w=0.86, border_px=4)
+    s, d, b = hud_panel_geom(1920, 1080, p)
+    assert s == Rect(1344, 86, 556, 238) and b == 4
+    assert d.w == 928 and d.h == 398 and d.x == 76 and d.y == 127
+    # source rect is clamped inside the frame
+    s2, _, _ = hud_panel_geom(1920, 1080, HudPanel(id="x", src_x=0.95, src_y=0.95, src_w=0.2,
+                                                    src_h=0.2))
+    assert s2.x + s2.w <= 1920 and s2.y + s2.h <= 1080
+    lay = Layout(type="hud_remix", hud=HudRemix(panels=[p, p.model_copy(update={"id": "m"})]))
+    g = layout_graph(lay, "[0:0]", 1920, 1080)
+    assert g.startswith("[0:0]split=3[hbg][hp0][hp1]") and g.endswith("[v]")
+    assert "pad=928:398:4:4:color=0xFFFFFF" in g and g.count("overlay=") == 2
+    # no enabled panels -> just the background
+    off = Layout(type="hud_remix", hud=HudRemix(panels=[p.model_copy(update={"enabled": False})]))
+    assert layout_graph(off, "[0:0]", 1920, 1080) == layout_graph(Layout(), "[0:0]", 1920, 1080)
+
+
 def test_base_video_args():
     a = [str(x) for x in base_video_args(
         "e.mkv", "b.mp4", video_index=0, src_w=1920, src_h=1080, layout=Layout(), fps=60,
@@ -64,6 +86,7 @@ def test_base_video_args():
     (Layout(type="center_crop"), "layout_center_crop"),
     (Layout(type="center_crop", crop=CropParams(center_x=0.3, zoom=1.6)), "layout_crop_zoom"),
     (Layout(type="blurred_fill"), "layout_blurred_fill"),
+    (Layout(type="hud_remix"), "layout_hud_remix"),
 ])
 def test_layout_golden(tmp_path, fixture_path, layout, name):
     from golden_util import assert_matches_golden

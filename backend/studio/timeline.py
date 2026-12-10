@@ -1,0 +1,145 @@
+"""Edit list: clip timeline (authoring) -> output timeline (what the viewer sees).
+
+Pure and deterministic. Mirrored by packages/composition/src/timeline.ts (preview + Remotion);
+both are checked against packages/composition/src/timeline.cases.json.
+
+Output = [teaser] + main pass, where the main pass plays the clip front to back and
+  - speed ramps change the speed of their range,
+  - freeze frames insert a held frame at `at_ms`,
+  - replays insert a (slowed) repeat of [from_ms, to_ms] right after to_ms.
+At one cut point, freezes come before replays (in list order).
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from typing import Literal
+
+from studio.schema.hooks import FreezeFrame, Replay
+from studio.schema.project import Composition
+
+PieceKind = Literal["teaser", "main", "freeze", "replay"]
+
+
+@dataclass(frozen=True)
+class Piece:
+    kind: PieceKind
+    src_start_ms: int  # clip time
+    src_end_ms: int
+    speed: float  # 0 = frozen frame at src_start_ms
+    out_start_ms: int
+    out_end_ms: int
+    label: str | None = None
+
+    @property
+    def out_ms(self) -> int:
+        return self.out_end_ms - self.out_start_ms
+
+
+@dataclass
+class EditList:
+    pieces: list[Piece] = field(default_factory=list)
+    flash_at_ms: int | None = None
+
+    @property
+    def duration_ms(self) -> int:
+        return self.pieces[-1].out_end_ms if self.pieces else 0
+
+    @property
+    def is_identity(self) -> bool:
+        return len(self.pieces) == 1 and self.pieces[0].speed == 1
+
+    def map(self, t: int, side: Literal["start", "end"] = "start") -> int:
+        """Clip time -> output time through the main pass. `side` decides which side of an
+        insert (freeze/replay) a boundary lands on: starts after it, ends before it."""
+        main = [p for p in self.pieces if p.kind == "main"]
+        if not main:
+            return 0
+        for p in main:
+            inside = (p.src_start_ms <= t < p.src_end_ms) if side == "start" else (
+                p.src_start_ms < t <= p.src_end_ms)
+            if inside:
+                return p.out_start_ms + round((t - p.src_start_ms) / p.speed)
+        if t <= main[0].src_start_ms:
+            return main[0].out_start_ms
+        return main[-1].out_end_ms
+
+    def to_json(self) -> dict:
+        return {"pieces": [asdict(p) for p in self.pieces], "duration_ms": self.duration_ms,
+                "flash_at_ms": self.flash_at_ms}
+
+
+def build_edit_list(c: Composition) -> EditList:
+    h = c.hooks
+    dur = c.clip.duration_ms
+    el = EditList()
+    out = 0
+
+    def add(kind: PieceKind, a: int, b: int, speed: float, label: str | None = None,
+            hold: int | None = None) -> None:
+        nonlocal out
+        length = hold if speed == 0 else round((b - a) / speed)
+        if not length or length <= 0:
+            return
+        el.pieces.append(Piece(kind, a, b, speed, out, out + length, label))
+        out += length
+
+    if h.cold_open:
+        co = h.cold_open
+        add("teaser", co.from_ms, min(co.to_ms, dur), co.speed, co.label)
+        el.flash_at_ms = out if h.flash_ms else None
+
+    cuts = {0, dur}
+    for r in h.speed_ramps:
+        cuts |= {min(r.from_ms, dur), min(r.to_ms, dur)}
+    inserts: dict[int, list[FreezeFrame | Replay]] = {}
+    for f in h.freeze_frames:
+        cuts.add(f.at_ms)
+        inserts.setdefault(f.at_ms, []).append(f)
+    for rp in h.replays:
+        cuts.add(rp.to_ms)
+        inserts.setdefault(rp.to_ms, []).append(rp)
+
+    def emit_inserts(t: int) -> None:
+        items = inserts.get(t, [])
+        for f in (i for i in items if isinstance(i, FreezeFrame)):
+            add("freeze", t, t, 0, f.label, hold=f.hold_ms)
+        for rp in (i for i in items if isinstance(i, Replay)):
+            add("replay", rp.from_ms, rp.to_ms, rp.speed, rp.label)
+
+    def speed_at(t: int) -> float:
+        for r in h.speed_ramps:
+            if r.from_ms <= t < r.to_ms:
+                return r.speed
+        return 1.0
+
+    pts = sorted(cuts)
+    for a, b in zip(pts, pts[1:], strict=False):
+        emit_inserts(a)
+        add("main", a, b, speed_at(a))
+    emit_inserts(dur)
+    return el
+
+
+def mapped_composition(c: Composition, el: EditList | None = None) -> dict:
+    """The composition as JSON with captions, overlays and asset-track starts moved to output
+    time (what the FFmpeg mix and debugging tools need). Remotion maps on its own (timeline.ts)."""
+    el = el or build_edit_list(c)
+    d = c.model_dump(mode="json")
+    if el.is_identity:
+        return d
+
+    def span(o: dict, s: str = "start_ms", e: str = "end_ms") -> None:
+        a, b = el.map(o[s], "start"), el.map(o[e], "end")
+        o[s], o[e] = a, max(b, a + 1)
+
+    for seg in d["captions"]["segments"]:
+        span(seg)
+        for w in seg["words"]:
+            span(w, "s", "e")
+    for o in d["overlays"]:
+        span(o)
+    for t in d["audio"]["tracks"]:
+        if t["kind"] != "source":
+            t["start_ms"] = el.map(t["start_ms"])
+    return d

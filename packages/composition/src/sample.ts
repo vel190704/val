@@ -11,6 +11,10 @@ export const SAMPLE: Composition = {
     type: "center_crop",
     crop: { center_x: 0.5, center_y: 0.5, zoom: 1 },
     blur_fill: { blur: 30, panel_scale: 1, panel_y: 0.5, dim: 0.25 },
+    hud: {
+      background: "center_crop",
+      panels: [{ id: "killfeed", name: "Killfeed", src_x: 0.7, src_y: 0.08, src_w: 0.29, src_h: 0.22, dst_x: 0.5, dst_y: 0.17, dst_w: 0.86, border_px: 4, border_color: "#FFFFFF", enabled: true }],
+    },
   },
   audio: {
     tracks: [],
@@ -48,6 +52,7 @@ export const SAMPLE: Composition = {
   narration: null,
   roster: { match_id: null, players: [] },
   overlays: [],
+  hooks: { cold_open: null, freeze_frames: [], replays: [], speed_ramps: [], loop_ending: { enabled: false, crossfade_ms: 400 }, flash_ms: 120 },
   title_bar: { text: null, style: "default" },
-  branding: { logo_asset_id: null, logo_path: null, position: "top_right", opacity: 0.8 },
+  branding: { logo_asset_id: null, logo_path: null, position: "top_right", opacity: 0.8, size_px: 140, handle: null },
 };

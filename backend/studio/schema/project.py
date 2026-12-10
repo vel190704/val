@@ -14,6 +14,7 @@ from pydantic import Field, model_validator
 from studio.schema.audio import AudioMix
 from studio.schema.base import AudioLabel, Id, Ms, Strict
 from studio.schema.captions import Captions
+from studio.schema.hooks import Hooks
 from studio.schema.layout import Layout
 from studio.schema.overlays import Overlay
 from studio.schema.roster import Roster
@@ -92,6 +93,8 @@ class Branding(Strict):
     logo_path: str | None = None
     position: Literal["top_left", "top_right", "bottom_left", "bottom_right"] = "top_right"
     opacity: float = Field(0.8, ge=0, le=1)
+    size_px: int = Field(140, ge=40, le=400, description="logo width on the 1080 canvas")
+    handle: str | None = Field(None, max_length=40, description="@channel shown under the logo")
 
 
 class Composition(Strict):
@@ -106,6 +109,7 @@ class Composition(Strict):
     narration: Narration | None = None
     roster: Roster = Roster()
     overlays: list[Overlay] = Field(default_factory=list)
+    hooks: Hooks = Hooks()
     title_bar: TitleBar = TitleBar()
     branding: Branding = Branding()
 
@@ -137,6 +141,12 @@ class Composition(Strict):
         for o in self.overlays:
             if getattr(o, "player_id", None) and o.player_id not in players:
                 raise ValueError(f"overlay {o.id}: player not in roster")
+            if o.start_ms >= dur:
+                raise ValueError(f"overlay {o.id} starts after the clip ends ({dur} ms)")
+        ov_ids = [o.id for o in self.overlays]
+        if len(set(ov_ids)) != len(ov_ids):
+            raise ValueError("duplicate overlay ids")
+        self.hooks.check_within(dur)
         return self
 
     def source(self, source_id: str) -> Source:
@@ -144,4 +154,7 @@ class Composition(Strict):
 
     @property
     def duration_ms(self) -> int:
-        return self.clip.duration_ms
+        """Output duration (after cold open, freezes, replays, speed ramps)."""
+        from studio.timeline import build_edit_list
+
+        return build_edit_list(self).duration_ms

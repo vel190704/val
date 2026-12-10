@@ -239,6 +239,19 @@
     "Branding": {
       "additionalProperties": false,
       "properties": {
+        "handle": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "@channel shown under the logo"
+        },
         "logo_asset_id": {
           "anyOf": [
             {
@@ -278,13 +291,22 @@
             "bottom_right"
           ],
           "type": "string"
+        },
+        "size_px": {
+          "default": 140,
+          "description": "logo width on the 1080 canvas",
+          "maximum": 400,
+          "minimum": 40,
+          "type": "integer"
         }
       },
       "required": [
         "logo_asset_id",
         "logo_path",
         "position",
-        "opacity"
+        "opacity",
+        "size_px",
+        "handle"
       ],
       "title": "Branding",
       "type": "object"
@@ -509,6 +531,49 @@
       "title": "Clip",
       "type": "object"
     },
+    "ColdOpen": {
+      "additionalProperties": false,
+      "description": "Show the payoff first (a short teaser), flash, then play the clip from the start.",
+      "properties": {
+        "from_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "e.g. \"wait for it\u2026\""
+        },
+        "speed": {
+          "default": 1.0,
+          "maximum": 2,
+          "minimum": 0.25,
+          "type": "number"
+        },
+        "to_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from_ms",
+        "to_ms",
+        "speed",
+        "label"
+      ],
+      "title": "ColdOpen",
+      "type": "object"
+    },
     "CropParams": {
       "additionalProperties": false,
       "properties": {
@@ -592,10 +657,17 @@
     },
     "FreezeFrame": {
       "additionalProperties": false,
+      "description": "Hold the frame at `at_ms` for `hold_ms` (source audio silent while frozen).",
       "properties": {
-        "end_ms": {
+        "at_ms": {
           "description": "integer milliseconds",
           "minimum": 0,
+          "type": "integer"
+        },
+        "hold_ms": {
+          "default": 1200,
+          "maximum": 5000,
+          "minimum": 200,
           "type": "integer"
         },
         "id": {
@@ -606,34 +678,190 @@
         "label": {
           "anyOf": [
             {
+              "maxLength": 40,
               "type": "string"
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
-          "description": "e.g. \"wait for it\u2026\""
-        },
-        "start_ms": {
-          "description": "integer milliseconds",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "type": {
-          "const": "freeze_frame",
-          "default": "freeze_frame",
-          "type": "string"
+          "default": "wait for it\u2026"
         }
       },
       "required": [
         "id",
-        "start_ms",
-        "end_ms",
-        "type",
+        "at_ms",
+        "hold_ms",
         "label"
       ],
       "title": "FreezeFrame",
+      "type": "object"
+    },
+    "Hooks": {
+      "additionalProperties": false,
+      "properties": {
+        "cold_open": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColdOpen"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "flash_ms": {
+          "default": 120,
+          "description": "white flash after the cold open",
+          "maximum": 500,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "freeze_frames": {
+          "items": {
+            "$ref": "#/$defs/FreezeFrame"
+          },
+          "type": "array"
+        },
+        "loop_ending": {
+          "$ref": "#/$defs/LoopEnding",
+          "default": {
+            "crossfade_ms": 400,
+            "enabled": false
+          }
+        },
+        "replays": {
+          "items": {
+            "$ref": "#/$defs/Replay"
+          },
+          "type": "array"
+        },
+        "speed_ramps": {
+          "items": {
+            "$ref": "#/$defs/SpeedRamp"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "cold_open",
+        "freeze_frames",
+        "replays",
+        "speed_ramps",
+        "loop_ending",
+        "flash_ms"
+      ],
+      "title": "Hooks",
+      "type": "object"
+    },
+    "HudPanel": {
+      "additionalProperties": false,
+      "description": "A rectangle of the source frame (e.g. the killfeed) floated onto the 9:16 canvas.\nsrc_*: fraction of the source frame. dst_x/dst_y: panel centre as a fraction of the canvas;\ndst_w: panel width as a fraction of the canvas width (height follows the source aspect).",
+      "properties": {
+        "border_color": {
+          "default": "#FFFFFF",
+          "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$",
+          "type": "string"
+        },
+        "border_px": {
+          "default": 4,
+          "maximum": 20,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dst_w": {
+          "default": 0.8,
+          "maximum": 1,
+          "minimum": 0.1,
+          "type": "number"
+        },
+        "dst_x": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "dst_y": {
+          "default": 0.2,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "type": "string"
+        },
+        "src_h": {
+          "exclusiveMinimum": 0.01,
+          "maximum": 1,
+          "type": "number"
+        },
+        "src_w": {
+          "exclusiveMinimum": 0.01,
+          "maximum": 1,
+          "type": "number"
+        },
+        "src_x": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "src_y": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "src_x",
+        "src_y",
+        "src_w",
+        "src_h",
+        "dst_x",
+        "dst_y",
+        "dst_w",
+        "border_px",
+        "border_color",
+        "enabled"
+      ],
+      "title": "HudPanel",
+      "type": "object"
+    },
+    "HudRemix": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "default": "center_crop",
+          "enum": [
+            "center_crop",
+            "blurred_fill"
+          ],
+          "type": "string"
+        },
+        "panels": {
+          "items": {
+            "$ref": "#/$defs/HudPanel"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "background",
+        "panels"
+      ],
+      "title": "HudRemix",
       "type": "object"
     },
     "Layout": {
@@ -656,11 +884,34 @@
             "zoom": 1.0
           }
         },
+        "hud": {
+          "$ref": "#/$defs/HudRemix",
+          "default": {
+            "background": "center_crop",
+            "panels": [
+              {
+                "border_color": "#FFFFFF",
+                "border_px": 4,
+                "dst_w": 0.86,
+                "dst_x": 0.5,
+                "dst_y": 0.17,
+                "enabled": true,
+                "id": "killfeed",
+                "name": "Killfeed",
+                "src_h": 0.22,
+                "src_w": 0.29,
+                "src_x": 0.7,
+                "src_y": 0.08
+              }
+            ]
+          }
+        },
         "type": {
           "default": "center_crop",
           "enum": [
             "center_crop",
-            "blurred_fill"
+            "blurred_fill",
+            "hud_remix"
           ],
           "type": "string"
         }
@@ -668,9 +919,32 @@
       "required": [
         "type",
         "crop",
-        "blur_fill"
+        "blur_fill",
+        "hud"
       ],
       "title": "Layout",
+      "type": "object"
+    },
+    "LoopEnding": {
+      "additionalProperties": false,
+      "description": "Cross-fade the last moment into the first frame so the Short loops seamlessly.",
+      "properties": {
+        "crossfade_ms": {
+          "default": 400,
+          "maximum": 1500,
+          "minimum": 100,
+          "type": "integer"
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled",
+        "crossfade_ms"
+      ],
+      "title": "LoopEnding",
       "type": "object"
     },
     "Loudness": {
@@ -703,21 +977,63 @@
     },
     "Meme": {
       "additionalProperties": false,
+      "description": "An image/GIF/short video on top of the gameplay (x/y = centre, scale = width / canvas).",
       "properties": {
         "asset_id": {
-          "maxLength": 128,
-          "minLength": 1,
-          "type": "string"
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "end_ms": {
           "description": "integer milliseconds",
           "minimum": 0,
           "type": "integer"
         },
+        "enter": {
+          "default": "pop",
+          "enum": [
+            "none",
+            "pop",
+            "fade",
+            "slide_up"
+          ],
+          "type": "string"
+        },
         "id": {
           "maxLength": 128,
           "minLength": 1,
           "type": "string"
+        },
+        "muted": {
+          "default": true,
+          "description": "video memes: play their own audio? (mixed by FFmpeg)",
+          "type": "boolean"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "headless: file path relative to project.json"
+        },
+        "rotation_deg": {
+          "default": 0,
+          "maximum": 45,
+          "minimum": -45,
+          "type": "number"
         },
         "scale": {
           "default": 0.6,
@@ -752,11 +1068,15 @@
         "id",
         "start_ms",
         "end_ms",
-        "type",
         "asset_id",
+        "path",
+        "type",
         "x",
         "y",
-        "scale"
+        "scale",
+        "rotation_deg",
+        "enter",
+        "muted"
       ],
       "title": "Meme",
       "type": "object"
@@ -1038,12 +1358,8 @@
     },
     "Replay": {
       "additionalProperties": false,
+      "description": "Right after `to_ms`, play [from_ms, to_ms] again (slowed by default).",
       "properties": {
-        "end_ms": {
-          "description": "integer milliseconds",
-          "minimum": 0,
-          "type": "integer"
-        },
         "from_ms": {
           "description": "integer milliseconds",
           "minimum": 0,
@@ -1054,36 +1370,36 @@
           "minLength": 1,
           "type": "string"
         },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "REPLAY"
+        },
         "speed": {
           "default": 0.5,
-          "exclusiveMinimum": 0,
-          "maximum": 4,
+          "maximum": 1,
+          "minimum": 0.25,
           "type": "number"
-        },
-        "start_ms": {
-          "description": "integer milliseconds",
-          "minimum": 0,
-          "type": "integer"
         },
         "to_ms": {
           "description": "integer milliseconds",
           "minimum": 0,
           "type": "integer"
-        },
-        "type": {
-          "const": "replay",
-          "default": "replay",
-          "type": "string"
         }
       },
       "required": [
         "id",
-        "start_ms",
-        "end_ms",
-        "type",
         "from_ms",
         "to_ms",
-        "speed"
+        "speed",
+        "label"
       ],
       "title": "Replay",
       "type": "object"
@@ -1162,11 +1478,20 @@
     },
     "Sfx": {
       "additionalProperties": false,
+      "description": "A sound effect starting at start_ms (end_ms bounds it; shorter files just end).",
       "properties": {
         "asset_id": {
-          "maxLength": 128,
-          "minLength": 1,
-          "type": "string"
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "end_ms": {
           "description": "integer milliseconds",
@@ -1184,6 +1509,18 @@
           "minLength": 1,
           "type": "string"
         },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "headless: file path relative to project.json"
+        },
         "start_ms": {
           "description": "integer milliseconds",
           "minimum": 0,
@@ -1199,8 +1536,9 @@
         "id",
         "start_ms",
         "end_ms",
-        "type",
         "asset_id",
+        "path",
+        "type",
         "gain_db"
       ],
       "title": "Sfx",
@@ -1288,6 +1626,41 @@
         "label"
       ],
       "title": "SourceAudioTrackLabel",
+      "type": "object"
+    },
+    "SpeedRamp": {
+      "additionalProperties": false,
+      "description": "Play [from_ms, to_ms] at `speed` (0.25 = slow motion, 2 = fast forward).",
+      "properties": {
+        "from_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "speed": {
+          "default": 0.5,
+          "maximum": 4,
+          "minimum": 0.25,
+          "type": "number"
+        },
+        "to_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "from_ms",
+        "to_ms",
+        "speed"
+      ],
+      "title": "SpeedRamp",
       "type": "object"
     },
     "StyleOverrides": {
@@ -1622,10 +1995,12 @@
     "branding": {
       "$ref": "#/$defs/Branding",
       "default": {
+        "handle": null,
         "logo_asset_id": null,
         "logo_path": null,
         "opacity": 0.8,
-        "position": "top_right"
+        "position": "top_right",
+        "size_px": 140
       }
     },
     "captions": {
@@ -1655,6 +2030,20 @@
     "clip": {
       "$ref": "#/$defs/Clip"
     },
+    "hooks": {
+      "$ref": "#/$defs/Hooks",
+      "default": {
+        "cold_open": null,
+        "flash_ms": 120,
+        "freeze_frames": [],
+        "loop_ending": {
+          "crossfade_ms": 400,
+          "enabled": false
+        },
+        "replays": [],
+        "speed_ramps": []
+      }
+    },
     "layout": {
       "$ref": "#/$defs/Layout",
       "default": {
@@ -1668,6 +2057,25 @@
           "center_x": 0.5,
           "center_y": 0.5,
           "zoom": 1.0
+        },
+        "hud": {
+          "background": "center_crop",
+          "panels": [
+            {
+              "border_color": "#FFFFFF",
+              "border_px": 4,
+              "dst_w": 0.86,
+              "dst_x": 0.5,
+              "dst_y": 0.17,
+              "enabled": true,
+              "id": "killfeed",
+              "name": "Killfeed",
+              "src_h": 0.22,
+              "src_w": 0.29,
+              "src_x": 0.7,
+              "src_y": 0.08
+            }
+          ]
         },
         "type": "center_crop"
       }
@@ -1699,10 +2107,8 @@
         "discriminator": {
           "mapping": {
             "chat_card": "#/$defs/ChatCard",
-            "freeze_frame": "#/$defs/FreezeFrame",
             "meme": "#/$defs/Meme",
             "player_dialogue": "#/$defs/PlayerDialogue",
-            "replay": "#/$defs/Replay",
             "sfx": "#/$defs/Sfx",
             "zoom_punch": "#/$defs/ZoomPunch"
           },
@@ -1722,13 +2128,7 @@
             "$ref": "#/$defs/Sfx"
           },
           {
-            "$ref": "#/$defs/FreezeFrame"
-          },
-          {
             "$ref": "#/$defs/ZoomPunch"
-          },
-          {
-            "$ref": "#/$defs/Replay"
           }
         ]
       },
@@ -1776,6 +2176,7 @@
     "narration",
     "roster",
     "overlays",
+    "hooks",
     "title_bar",
     "branding"
   ],

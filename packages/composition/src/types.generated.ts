@@ -5,10 +5,11 @@ export interface Composition {
   branding: Branding;
   captions: Captions;
   clip: Clip;
+  hooks: Hooks;
   layout: Layout;
   narration: Narration | null;
   output: Output;
-  overlays: (PlayerDialogue | ChatCard | Meme | Sfx | FreezeFrame | ZoomPunch | Replay)[];
+  overlays: (PlayerDialogue | ChatCard | Meme | Sfx | ZoomPunch)[];
   project: ProjectMeta;
   roster: Roster;
   schema_version: 1;
@@ -114,10 +115,18 @@ export interface AudioTrack {
   stream_index: number | null;
 }
 export interface Branding {
+  /**
+   * @channel shown under the logo
+   */
+  handle: string | null;
   logo_asset_id: string | null;
   logo_path: string | null;
   opacity: number;
   position: "top_left" | "top_right" | "bottom_left" | "bottom_right";
+  /**
+   * logo width on the 1080 canvas
+   */
+  size_px: number;
 }
 export interface Captions {
   enabled: boolean;
@@ -204,10 +213,102 @@ export interface Clip {
   out_ms: number;
   source_id: string;
 }
+export interface Hooks {
+  cold_open: ColdOpen | null;
+  /**
+   * white flash after the cold open
+   */
+  flash_ms: number;
+  freeze_frames: FreezeFrame[];
+  loop_ending: LoopEnding;
+  replays: Replay[];
+  speed_ramps: SpeedRamp[];
+}
+/**
+ * Show the payoff first (a short teaser), flash, then play the clip from the start.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "ColdOpen".
+ */
+export interface ColdOpen {
+  /**
+   * integer milliseconds
+   */
+  from_ms: number;
+  /**
+   * e.g. "wait for it…"
+   */
+  label: string | null;
+  speed: number;
+  /**
+   * integer milliseconds
+   */
+  to_ms: number;
+}
+/**
+ * Hold the frame at `at_ms` for `hold_ms` (source audio silent while frozen).
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "FreezeFrame".
+ */
+export interface FreezeFrame {
+  /**
+   * integer milliseconds
+   */
+  at_ms: number;
+  hold_ms: number;
+  id: string;
+  label: string | null;
+}
+/**
+ * Cross-fade the last moment into the first frame so the Short loops seamlessly.
+ */
+export interface LoopEnding {
+  crossfade_ms: number;
+  enabled: boolean;
+}
+/**
+ * Right after `to_ms`, play [from_ms, to_ms] again (slowed by default).
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "Replay".
+ */
+export interface Replay {
+  /**
+   * integer milliseconds
+   */
+  from_ms: number;
+  id: string;
+  label: string | null;
+  speed: number;
+  /**
+   * integer milliseconds
+   */
+  to_ms: number;
+}
+/**
+ * Play [from_ms, to_ms] at `speed` (0.25 = slow motion, 2 = fast forward).
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "SpeedRamp".
+ */
+export interface SpeedRamp {
+  /**
+   * integer milliseconds
+   */
+  from_ms: number;
+  id: string;
+  speed: number;
+  /**
+   * integer milliseconds
+   */
+  to_ms: number;
+}
 export interface Layout {
   blur_fill: BlurFillParams;
   crop: CropParams;
-  type: "center_crop" | "blurred_fill";
+  hud: HudRemix;
+  type: "center_crop" | "blurred_fill" | "hud_remix";
 }
 export interface BlurFillParams {
   /**
@@ -234,6 +335,32 @@ export interface CropParams {
    * 1.0 = full source height
    */
   zoom: number;
+}
+export interface HudRemix {
+  background: "center_crop" | "blurred_fill";
+  panels: HudPanel[];
+}
+/**
+ * A rectangle of the source frame (e.g. the killfeed) floated onto the 9:16 canvas.
+ * src_*: fraction of the source frame. dst_x/dst_y: panel centre as a fraction of the canvas;
+ * dst_w: panel width as a fraction of the canvas width (height follows the source aspect).
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "HudPanel".
+ */
+export interface HudPanel {
+  border_color: string;
+  border_px: number;
+  dst_w: number;
+  dst_x: number;
+  dst_y: number;
+  enabled: boolean;
+  id: string;
+  name: string;
+  src_h: number;
+  src_w: number;
+  src_x: number;
+  src_y: number;
 }
 /**
  * The TTS narration that produced audio track `track_id` (rule: store voice/rate/text).
@@ -303,16 +430,28 @@ export interface ChatCard {
   type: "chat_card";
 }
 /**
+ * An image/GIF/short video on top of the gameplay (x/y = centre, scale = width / canvas).
+ *
  * This interface was referenced by `Composition`'s JSON-Schema
  * via the `definition` "Meme".
  */
 export interface Meme {
-  asset_id: string;
+  asset_id: string | null;
   /**
    * integer milliseconds
    */
   end_ms: number;
+  enter: "none" | "pop" | "fade" | "slide_up";
   id: string;
+  /**
+   * video memes: play their own audio? (mixed by FFmpeg)
+   */
+  muted: boolean;
+  /**
+   * headless: file path relative to project.json
+   */
+  path: string | null;
+  rotation_deg: number;
   scale: number;
   /**
    * integer milliseconds
@@ -323,11 +462,13 @@ export interface Meme {
   y: number;
 }
 /**
+ * A sound effect starting at start_ms (end_ms bounds it; shorter files just end).
+ *
  * This interface was referenced by `Composition`'s JSON-Schema
  * via the `definition` "Sfx".
  */
 export interface Sfx {
-  asset_id: string;
+  asset_id: string | null;
   /**
    * integer milliseconds
    */
@@ -335,30 +476,14 @@ export interface Sfx {
   gain_db: number;
   id: string;
   /**
+   * headless: file path relative to project.json
+   */
+  path: string | null;
+  /**
    * integer milliseconds
    */
   start_ms: number;
   type: "sfx";
-}
-/**
- * This interface was referenced by `Composition`'s JSON-Schema
- * via the `definition` "FreezeFrame".
- */
-export interface FreezeFrame {
-  /**
-   * integer milliseconds
-   */
-  end_ms: number;
-  id: string;
-  /**
-   * e.g. "wait for it…"
-   */
-  label: string | null;
-  /**
-   * integer milliseconds
-   */
-  start_ms: number;
-  type: "freeze_frame";
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema
@@ -379,31 +504,6 @@ export interface ZoomPunch {
   start_ms: number;
   type: "zoom_punch";
   zoom: number;
-}
-/**
- * This interface was referenced by `Composition`'s JSON-Schema
- * via the `definition` "Replay".
- */
-export interface Replay {
-  /**
-   * integer milliseconds
-   */
-  end_ms: number;
-  /**
-   * integer milliseconds
-   */
-  from_ms: number;
-  id: string;
-  speed: number;
-  /**
-   * integer milliseconds
-   */
-  start_ms: number;
-  /**
-   * integer milliseconds
-   */
-  to_ms: number;
-  type: "replay";
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema
@@ -512,10 +612,18 @@ export interface BlurFillParams1 {
  * via the `definition` "Branding".
  */
 export interface Branding1 {
+  /**
+   * @channel shown under the logo
+   */
+  handle: string | null;
   logo_asset_id: string | null;
   logo_path: string | null;
   opacity: number;
   position: "top_left" | "top_right" | "bottom_left" | "bottom_right";
+  /**
+   * logo width on the 1080 canvas
+   */
+  size_px: number;
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema
@@ -562,12 +670,46 @@ export interface Ducking1 {
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "Hooks".
+ */
+export interface Hooks1 {
+  cold_open: ColdOpen | null;
+  /**
+   * white flash after the cold open
+   */
+  flash_ms: number;
+  freeze_frames: FreezeFrame[];
+  loop_ending: LoopEnding;
+  replays: Replay[];
+  speed_ramps: SpeedRamp[];
+}
+/**
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "HudRemix".
+ */
+export interface HudRemix1 {
+  background: "center_crop" | "blurred_fill";
+  panels: HudPanel[];
+}
+/**
+ * This interface was referenced by `Composition`'s JSON-Schema
  * via the `definition` "Layout".
  */
 export interface Layout1 {
   blur_fill: BlurFillParams;
   crop: CropParams;
-  type: "center_crop" | "blurred_fill";
+  hud: HudRemix;
+  type: "center_crop" | "blurred_fill" | "hud_remix";
+}
+/**
+ * Cross-fade the last moment into the first frame so the Short loops seamlessly.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "LoopEnding".
+ */
+export interface LoopEnding1 {
+  crossfade_ms: number;
+  enabled: boolean;
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema

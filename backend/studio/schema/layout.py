@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from studio.schema.base import Strict, Unit
+from studio.schema.base import Color, Id, Strict, Unit
 
 
 class CropParams(Strict):
@@ -22,8 +22,39 @@ class BlurFillParams(Strict):
     dim: Unit = Field(0.25, description="darken the blurred background (0 = none)")
 
 
+class HudPanel(Strict):
+    """A rectangle of the source frame (e.g. the killfeed) floated onto the 9:16 canvas.
+    src_*: fraction of the source frame. dst_x/dst_y: panel centre as a fraction of the canvas;
+    dst_w: panel width as a fraction of the canvas width (height follows the source aspect)."""
+
+    id: Id
+    name: str = ""
+    src_x: Unit
+    src_y: Unit
+    src_w: float = Field(gt=0.01, le=1)
+    src_h: float = Field(gt=0.01, le=1)
+    dst_x: Unit = 0.5
+    dst_y: Unit = 0.2
+    dst_w: float = Field(0.8, ge=0.1, le=1)
+    border_px: int = Field(4, ge=0, le=20)
+    border_color: Color = "#FFFFFF"
+    enabled: bool = True
+
+
+def _default_panels() -> list[HudPanel]:
+    # VALORANT 16:9 HUD at default settings: killfeed top-right, minimap top-left
+    return [HudPanel(id="killfeed", name="Killfeed", src_x=0.70, src_y=0.08, src_w=0.29,
+                     src_h=0.22, dst_x=0.5, dst_y=0.17, dst_w=0.86)]
+
+
+class HudRemix(Strict):
+    background: Literal["center_crop", "blurred_fill"] = "center_crop"
+    panels: list[HudPanel] = Field(default_factory=_default_panels)
+
+
 class Layout(Strict):
     # M2 adds "hud_remix", M3 adds "dual_stack" / "pip"
-    type: Literal["center_crop", "blurred_fill"] = "center_crop"
+    type: Literal["center_crop", "blurred_fill", "hud_remix"] = "center_crop"
     crop: CropParams = CropParams()
     blur_fill: BlurFillParams = BlurFillParams()
+    hud: HudRemix = HudRemix()

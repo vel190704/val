@@ -1,5 +1,6 @@
-"""Timeline overlays, a discriminated union on `type`. M1 renders none of these; the types are
-defined now so M2–M4 extend behaviour without changing the schema shape."""
+"""Timeline overlays, a discriminated union on `type`, positioned on the clip timeline and
+mapped to output time through the edit list. M2 renders meme, sfx and zoom_punch; player_dialogue
+and chat_card arrive in M3/M4. Time-changing hooks (freeze, replay) live in `hooks.py`."""
 
 from __future__ import annotations
 
@@ -40,23 +41,34 @@ class ChatCard(_Timed):
     highlight: bool = True
 
 
-class Meme(_Timed):
+class _AssetRef(Strict):
+    asset_id: Id | None = None
+    path: str | None = Field(None, description="headless: file path relative to project.json")
+
+    @model_validator(mode="after")
+    def _ref(self):  # noqa: ANN202
+        if self.asset_id is None and self.path is None:
+            raise ValueError("needs asset_id or path")
+        return self
+
+
+class Meme(_AssetRef, _Timed):
+    """An image/GIF/short video on top of the gameplay (x/y = centre, scale = width / canvas)."""
+
     type: Literal["meme"] = "meme"
-    asset_id: Id
     x: Unit = 0.5
     y: Unit = 0.35
     scale: float = Field(0.6, gt=0, le=2)
+    rotation_deg: float = Field(0, ge=-45, le=45)
+    enter: Literal["none", "pop", "fade", "slide_up"] = "pop"
+    muted: bool = Field(True, description="video memes: play their own audio? (mixed by FFmpeg)")
 
 
-class Sfx(_Timed):
+class Sfx(_AssetRef, _Timed):
+    """A sound effect starting at start_ms (end_ms bounds it; shorter files just end)."""
+
     type: Literal["sfx"] = "sfx"
-    asset_id: Id
     gain_db: float = Field(0.0, ge=-60, le=24)
-
-
-class FreezeFrame(_Timed):
-    type: Literal["freeze_frame"] = "freeze_frame"
-    label: str | None = Field(None, description='e.g. "wait for it…"')
 
 
 class ZoomPunch(_Timed):
@@ -67,14 +79,7 @@ class ZoomPunch(_Timed):
     ease_ms: int = Field(120, ge=0, le=2000)
 
 
-class Replay(_Timed):
-    type: Literal["replay"] = "replay"
-    from_ms: Ms
-    to_ms: Ms
-    speed: float = Field(0.5, gt=0, le=4)
-
-
 Overlay = Annotated[
-    PlayerDialogue | ChatCard | Meme | Sfx | FreezeFrame | ZoomPunch | Replay,
+    PlayerDialogue | ChatCard | Meme | Sfx | ZoomPunch,
     Field(discriminator="type"),
 ]
