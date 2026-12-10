@@ -1,0 +1,15 @@
+.git
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/dist
+**/.remotion
+storage
+backend/.models-cache
+backend/tests/fixtures/*.mkv
+backend/tests/fixtures/*.mp4
+backend/tests/fixtures/*.m4a
+backend/tests/fixtures/*.wav
+.env

@@ -4,7 +4,7 @@ A local app that turns recorded VALORANT gameplay into edited, captioned, vertic
 
 Everything runs on your own machine. Nothing is uploaded, and nothing is published automatically.
 
-> **Status:** M0 (foundation) is done. The M1 pipeline (clip → captions/narration → render) works end to end from the **CLI and the API**. The M1 editing screens in the web app (range picker, caption editor, style, live preview) are in progress. The web app currently covers adding clips, metadata, audio-track labels and proxy playback.
+> **Status:** M1 is done: add a clip → pick the moment → captions from the real comms / typed narration → audio mix → style → render a validated 1080×1920 MP4, all from the web app (or the CLI). Next: M2 (HUD remix, hook tools, memes/SFX/music library, brand kit) and M3 (dual POV, roster, speaker overlays).
 
 ## What it does
 
@@ -42,6 +42,24 @@ The same Remotion components drive the in-browser preview, so the preview matche
 
 Repository layout: `backend/` (Python package `studio`), `packages/composition/` (Remotion), `web/` (Vite app), `scripts/`, `docs/`.
 
+## Quick start (Docker: Linux, or Windows with Docker Desktop)
+
+```bash
+cp .env.example .env        # set CLIPS_DIR to the folder with your OBS recordings
+docker compose up --build   # first build takes a while (Chrome, ffmpeg, Python deps)
+```
+
+Open http://localhost:5173. Your recordings appear under `/clips` in the file picker, and they're read in place (mounted read-only).
+Everything the app writes (DB, proxies, extracts, renders, Whisper models) goes into `./storage/docker`.
+
+With an **NVIDIA GPU** (NVIDIA Container Toolkit on Linux; Docker Desktop with the WSL2 backend on Windows):
+
+```bash
+docker compose -f compose.yaml -f compose.gpu.yaml up --build
+```
+
+This gives NVENC encoding and CUDA Whisper. Without a usable GPU, the same containers fall back to libx264 and CPU Whisper automatically.
+
 ## Setup (native Linux)
 
 Requirements: **ffmpeg**, **Node 20+**, **pnpm 10**, **uv**. Optional: an NVIDIA GPU (NVENC encoding; CUDA Whisper needs the CUDA 12 runtime libraries) and `espeak-ng` (offline TTS; the tests also use it).
@@ -55,7 +73,7 @@ make dev                            # API :8000 + worker + web :5173
 
 Then open http://127.0.0.1:5173.
 
-Configuration comes from environment variables or a `.env` file in the repo root. The most useful ones:
+Configuration comes from environment variables or a `.env` file in the repo root ([.env.example](.env.example) documents every setting). The most useful ones:
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -67,7 +85,18 @@ Configuration comes from environment variables or a `.env` file in the repo root
 | `STUDIO_TTS_PROVIDER` | `edge` | `edge` (online) or `espeak` (offline) |
 | `STUDIO_FORCE_ENCODER` | – | `libx264` to skip NVENC |
 
-A Docker Compose setup (CPU by default, optional NVIDIA GPU) and a full `.env.example` are coming with the M1 handoff.
+## Make a Short in the web app
+
+1. **New project** → **Add clip**: browse to a recording (or upload one). Ingest makes a 540p preview, a contact sheet and one preview track per audio stream. Check the audio labels under *Recording & audio tracks* (`game`, `my_mic`, `voice_chat`, `music`, `ignore`).
+2. **Clip**: scrub the preview, then set in/out (buttons take the playhead) or type times. 10–40 s works best.
+3. **Layout**: *center crop* (move the centre and zoom; the crosshair is in the middle) or *blurred fill* (whole frame over a blurred copy).
+4. **Captions**: choose the tracks to transcribe (voice chat is preselected) and press **Transcribe**. Review the draft: fix words, delete lines, adjust times, click words to emphasise. Lines marked ⚠ are ones Whisper was unsure about. Press **Use these captions**.
+5. **Narration** (optional): type the exact script, pick a voice, **Generate**, listen, then **Use this narration**. The captions come from your text, not from speech recognition.
+6. **Audio**: per-track volume and mute, add music, ducking under comms and narration.
+7. **Style**: caption preset, size, colours and position, plus an optional title bar. (Logo: set `branding.logo_path` in project.json for now; the brand kit UI is M2.) Keep *safe-zone guide* on to see what YouTube's UI covers.
+8. **Render**: produces the MP4 plus a checklist (size, fps, loudness, full decode) and a download link. Nothing is uploaded anywhere.
+
+Try it without any footage: `make e2e` generates a synthetic clip with spoken comms and runs the whole pipeline (ingest → extract → transcribe → captions → render → validate) into `storage/e2e/short.mp4`.
 
 ## Make a Short from the command line
 
@@ -96,11 +125,13 @@ uv run studio render tests/fixtures/project_m1.json -o /tmp/short.mp4
 
 | Command | What it does |
 |---|---|
+| `make e2e` | whole pipeline on a generated speech clip → `storage/e2e/short.mp4` |
 | `make test` | backend tests (unit, ffmpeg integration, golden-frame SSIM, Whisper tiny.en, Remotion renders) |
 | `make lint` | ruff + TypeScript typecheck |
 | `make gen-types` | regenerate TS types from the Pydantic schema (`make check-types` in CI) |
 | `make fixtures` | regenerate the tiny synthetic test clips (never committed) |
 
+- Testing with real footage / reporting bugs: [docs/TESTING.md](docs/TESTING.md).
 - Architecture decisions: [docs/decisions.md](docs/decisions.md).
 - Conventions and gotchas: [CLAUDE.md](CLAUDE.md).
 

@@ -6,7 +6,7 @@ import { JobBar } from "../components/JobBar";
 interface Check { name: string; ok: boolean; expected: string | null; actual: string | null }
 interface Render {
   id: string; status: string; output_url: string | null; created_at: string;
-  report: { ok?: boolean; error?: string; timings_s?: Record<string, number>;
+  report: { ok?: boolean; error?: string; encoder?: string; timings_s?: Record<string, number>;
     validation?: { checks: Check[] } } | null;
 }
 
@@ -53,6 +53,7 @@ export function RenderPanel({ projectId, flush }: { projectId: string; flush: ()
           )}
           {latest.report?.timings_s && (
             <p className="muted small">
+              {latest.report.encoder && `encoder ${latest.report.encoder} · `}
               {Object.entries(latest.report.timings_s).map(([k, v]) => `${k} ${v}s`).join(" · ")}
             </p>
           )}

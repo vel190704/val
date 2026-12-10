@@ -1,0 +1,22 @@
+# NVIDIA override: needs the NVIDIA Container Toolkit (Linux) or Docker Desktop + WSL2 GPU support (Windows).
+#   docker compose -f compose.yaml -f compose.gpu.yaml up --build
+# Builds the image with CUDA cuBLAS/cuDNN and gives the worker the GPU (NVENC encode + CUDA whisper).
+# If the GPU is not usable at runtime the worker still falls back to libx264 / CPU whisper.
+services:
+  api:
+    build:
+      args:
+        WITH_CUDA: "1"
+  worker:
+    build:
+      args:
+        WITH_CUDA: "1"
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

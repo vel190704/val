@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     # path to the Remotion package (renderer); default: <repo>/packages/composition
     composition_dir: Path = REPO_ROOT / "packages" / "composition"
     render_concurrency: int = 0  # Remotion browser tabs; 0 = auto (half the CPU cores)
+    force_encoder: str = ""  # h264_nvenc | libx264; empty = detect (NVENC test encode)
+    node_bin: str = ""  # empty = node on PATH
 
     @property
     def db_url(self) -> str:

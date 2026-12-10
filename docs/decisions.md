@@ -107,3 +107,20 @@ Remotion 4.0.549 (all `remotion`/`@remotion/*` pinned to the same exact version,
 - Preview audio: ingest writes one small AAC file per audio stream (`proxy/<asset>.a<idx>.m4a`) in the same pass as the video proxy, so the browser can mix tracks with their gain and mute. The preview doesn't simulate ducking or loudness normalisation; the export does both.
 - Music is an audio asset (`kind=music`, reference or copy). TTS narration is an asset (`kind=narration`) stored under `assets/`, with its text, voice and rate in `MediaAsset.meta` and a sidecar JSON.
 - New nullable columns are added to existing SQLite databases automatically at startup (`_add_missing_columns`), so testers don't lose their DB across updates. Non-additive changes still need Alembic.
+
+## D-021 Web editor (2026-12-10)
+- One page per project: Remotion `<Player>` preview (same `ShortComposition` as the renderer, fed the 540p proxy + per-track preview audio) on the left, step tabs on the right: Clip → Layout → Captions → Narration → Audio → Style → Render.
+- Edits mutate a local copy of project.json and are saved with a debounced (600 ms) `PUT`; 422 errors from the backend are shown inline. The backend stays the single validator.
+- Transcription and TTS results appear as drafts with an explicit "Use these captions" step; uncertain lines are outlined and marked ⚠. Clicking a word toggles emphasis.
+- Verified headlessly: every tab renders with no console errors, and a render started from the UI finishes with all validation checks green.
+
+## D-022 `make e2e` (2026-12-10)
+`python -m studio.devtools.e2e` drives the real FastAPI app in-process (TestClient) and runs jobs inline, so it needs no server or worker. It uses its own `storage/e2e/` (wiped each run) and leaves `storage/e2e/short.mp4` + `short.report.json`. Defaults to whisper `tiny.en` and a 500 MB free-space floor so it runs on small disks. The source filename contains a space on purpose.
+
+## D-023 Docker Compose (2026-12-10)
+- `compose.yaml`: `api` (uvicorn), `worker` (`studio worker`), `web` (built app served by `vite preview`, which proxies `/api` to `api:8000`, the same single path as native dev, so still no CORS). Only the web port is published.
+- One backend image for api + worker: `node:22-bookworm-slim` + uv-managed Python 3.12 + Debian ffmpeg + espeak-ng + Remotion's pinned headless Chrome (`remotion browser ensure` at build time).
+- GPU: `compose.gpu.yaml` builds with `WITH_CUDA=1` (pip `nvidia-cublas-cu12` + `nvidia-cudnn-cu12`, on `LD_LIBRARY_PATH`, the approach faster-whisper documents) and reserves the NVIDIA GPU for the worker with the `video` capability for NVENC. CPU fallback is the code's own: the NVENC test encode fails → libx264; CUDA whisper fails → CPU int8.
+- `CLIPS_DIR` (required, from `.env`) is mounted **read-only** at `/clips` and is the only source root; storage is a bind mount (`STORAGE_DIR`, default `./storage/docker`, separate from native storage because the DB holds container paths).
+- `STUDIO_FORCE_ENCODER` and `STUDIO_NODE_BIN` now go through Settings, so `.env` works for them too.
+- **Not built locally** (the dev laptop has ~2 GB free). Validated with `docker compose config` only. Debian's ffmpeg is 5.1 vs 8.0 natively; all filters used exist in 5.1. The first real build is part of the tester checklist.

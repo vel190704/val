@@ -12,5 +12,5 @@ export default defineConfig({
     port: 5173,
     proxy: { "/api": { target: api, changeOrigin: false } },
   },
-  preview: { port: 4173, proxy: { "/api": { target: api } } },
+  preview: { host: process.env.VITE_HOST ?? "127.0.0.1", port: 4173, proxy: { "/api": { target: api } } },
 });

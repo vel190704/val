@@ -1,0 +1,53 @@
+# "Just run it": docker compose up --build  ->  http://localhost:5173
+# Needs CLIPS_DIR in .env (the folder with your OBS recordings; mounted read-only at /clips).
+# NVIDIA GPU (NVENC + CUDA whisper): docker compose -f compose.yaml -f compose.gpu.yaml up --build
+name: shorts-studio
+
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: docker/backend.Dockerfile
+    args:
+      WITH_CUDA: "${WITH_CUDA:-0}"
+  image: shorts-studio-backend
+  init: true
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    STUDIO_STORAGE_DIR: /data
+    STUDIO_SOURCE_ROOTS: /clips
+  volumes:
+    - ${STORAGE_DIR:-./storage/docker}:/data
+    - ${CLIPS_DIR:?set CLIPS_DIR in .env to the folder with your recordings}:/clips:ro
+
+services:
+  api:
+    <<: *backend
+    command: ["uvicorn", "studio.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  worker:
+    <<: *backend
+    command: ["studio", "worker"]
+    stop_grace_period: 30s  # SIGTERM -> running job is requeued, ffmpeg/Remotion stopped
+    depends_on:
+      api:
+        condition: service_healthy  # api creates/migrates the DB first
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    image: shorts-studio-web
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+    depends_on:
+      api:
+        condition: service_healthy

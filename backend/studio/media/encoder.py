@@ -20,7 +20,9 @@ Speed = Literal["fast", "quality"]
 
 @functools.cache
 def detect_h264_encoder() -> Encoder:
-    forced = os.environ.get("STUDIO_FORCE_ENCODER")
+    from studio.config import get_settings
+
+    forced = os.environ.get("STUDIO_FORCE_ENCODER") or get_settings().force_encoder
     if forced in ("h264_nvenc", "libx264"):
         return forced  # type: ignore[return-value]
     argv = [

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import shlex
 import shutil
 import subprocess
@@ -23,7 +22,9 @@ class RemotionError(RuntimeError):
 
 
 def node_bin() -> str:
-    exe = os.environ.get("STUDIO_NODE_BIN") or shutil.which("node")
+    from studio.config import get_settings
+
+    exe = get_settings().node_bin or shutil.which("node")
     if not exe:
         raise RemotionError("node not found on PATH (Node 20+ is required for rendering)")
     return exe

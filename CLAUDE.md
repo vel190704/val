@@ -12,6 +12,8 @@ The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs
 | `make lint` | ruff + `pnpm -r typecheck` |
 | `make fixtures` | tiny ffmpeg-generated clips into `backend/tests/fixtures/` |
 | `make gen-types` / `make check-types` | Pydantic → JSON Schema → TS types / staleness check |
+| `make e2e` | whole M1 pipeline on a generated speech clip → `storage/e2e/short.mp4` (in-process API, no server) |
+| `docker compose up --build` | api + worker + web (:5173); needs `CLIPS_DIR` in `.env`; GPU: add `-f compose.gpu.yaml` |
 | `make dev` | API :8000 + worker + Vite web :5173 (proxies /api), Ctrl-C stops all (`scripts/dev.sh`) |
 | `studio probe FILE` | stream/fps/VFR/audio metadata as JSON (no DB) |
 | `studio ingest FILE [--copy]` | reference (default) or copy + proxy + contact sheet (no DB) |
@@ -19,6 +21,7 @@ The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs
 | `studio add FILE [--title T \| --project ID] [--copy]` | register in DB + queue ingest job |
 | `studio worker [--once \| --until-idle]` | job worker (one job at a time) |
 | `studio jobs` | recent jobs with status/progress/first error line |
+| `studio render PROJECT.json -o OUT.mp4` | headless render of a project.json (paths relative to the JSON) |
 
 Run the CLI as `uv --directory backend run studio …`. Every command honours `STUDIO_STORAGE_DIR`.
 
@@ -33,6 +36,9 @@ polled by one `studio worker` process (no Redis/Celery).
 - `studio/services.py`: use-cases shared by API + CLI (create project, add media, apply ingest result, path conversion). FastAPI stays out of it.
 - `studio/worker/queue.py`: enqueue / claim / progress / finish / fail / requeue / recover_orphans.
 - `studio/worker/runner.py`: `@handler(JobType.x)` functions + the poll loop.
+- `studio/compose.py`: project.json ↔ DB (default composition from an ingested clip, project-aware validation, preview payload). `studio/render/pipeline.py`: extract → base → mix → Remotion overlay → mux → validate → report.
+- `web/src/editor/`: the per-project editor (Remotion `<Player>` preview + step panels); `useComposition` does debounced PUTs.
+- `docker/`, `compose.yaml`, `compose.gpu.yaml`: untested build (no disk locally); see D-023.
 - `studio/db/models.py`: Project, MediaAsset, AudioStream, Job, Render. Audio labels: `game|my_mic|voice_chat|music|ignore|player:<id>`. OBS track titles pre-fill labels via `guess_audio_label`.
 
 ## Media flow
