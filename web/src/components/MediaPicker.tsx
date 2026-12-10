@@ -4,6 +4,9 @@ import { useLoad } from "../hooks";
 
 type Added = Media & { job: Job };
 
+const VIDEO_EXTS = [".mkv", ".mp4", ".mov", ".webm", ".avi", ".m4v", ".ts", ".flv"];
+const isVideo = (n: string) => VIDEO_EXTS.some((e) => n.toLowerCase().endsWith(e));
+
 /** Pick a clip: browse local folders (reference mode, default) or upload (copy mode). */
 export function MediaPicker({
   projectId,
@@ -58,7 +61,7 @@ export function MediaPicker({
         </div>
         {error && <p className="error">{error}</p>}
         <ul>
-          {data?.entries.map((e) => (
+          {data?.entries.filter((e) => e.is_dir || isVideo(e.name)).map((e) => (
             <li key={e.path}>
               {e.is_dir ? (
                 <button className="link" onClick={() => setPath(e.path)}>

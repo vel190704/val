@@ -11,7 +11,8 @@ from studio.config import get_settings
 
 router = APIRouter(tags=["fs"])
 
-MEDIA_EXTS = {".mkv", ".mp4", ".mov", ".webm", ".avi", ".m4v", ".ts", ".flv"}
+MEDIA_EXTS = {".mkv", ".mp4", ".mov", ".webm", ".avi", ".m4v", ".ts", ".flv",
+              ".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
 
 
 def ensure_under_roots(path: str | Path) -> Path:
