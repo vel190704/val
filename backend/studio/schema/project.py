@@ -46,7 +46,8 @@ class Source(Strict):
     media_id: Id | None = None
     path: str | None = Field(None, description="headless: video path relative to project.json")
     role: Literal["my_pov", "teammate_pov"] = "my_pov"
-    sync_offset_ms: int = Field(0, description="M3: explicit offset vs. the main POV")
+    sync_offset_ms: int = Field(
+        0, description="this source's time - the main (clip) source's time at the same moment")
     audio_tracks: list[SourceAudioTrackLabel] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -138,6 +139,12 @@ class Composition(Strict):
                 raise ValueError(f"captions.transcript_track_ids: unknown track {tid!r}")
         if self.narration and self.narration.track_id and self.narration.track_id not in track_ids:
             raise ValueError("narration.track_id is not an audio track")
+        if self.layout.type == "dual_pov":
+            sid = self.layout.dual.second_source_id
+            if sid is None or sid not in src_ids:
+                raise ValueError("dual_pov: choose the second POV (layout.dual.second_source_id)")
+            if sid == self.clip.source_id:
+                raise ValueError("dual_pov: the second POV must be a different source")
         for o in self.overlays:
             if getattr(o, "player_id", None) and o.player_id not in players:
                 raise ValueError(f"overlay {o.id}: player not in roster")

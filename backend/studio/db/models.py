@@ -54,6 +54,7 @@ class JobType(StrEnum):
     transcribe = "transcribe"
     tts = "tts"
     render = "render"
+    sync = "sync"
 
 
 # game | my_mic | voice_chat | music | ignore | player:<id>
@@ -167,7 +168,7 @@ class LibraryItem(SQLModel, table=True):
 
     __tablename__ = "library_items"
     id: str = Field(default_factory=new_id, primary_key=True)
-    kind: str = Field(index=True)  # meme_image | meme_video | sfx | music | logo
+    kind: str = Field(index=True)  # meme_image | meme_video | sfx | music | logo | agent_portrait
     name: str
     original_filename: str
     path: str  # storage-relative
@@ -181,6 +182,7 @@ class LibraryItem(SQLModel, table=True):
     source_url: str | None = None
     attribution: str | None = None  # credit line if the licence needs one
     notes: str | None = None
+    agent_id: str | None = None  # agent_portrait: which agent (e.g. "jett")
     created_at: datetime = _ts()
 
 
@@ -191,3 +193,16 @@ class AppSetting(SQLModel, table=True):
     key: str = Field(primary_key=True)
     value: dict | None = Field(default=None, sa_column=Column(JSON))
     updated_at: datetime = _ts()
+
+
+class Player(SQLModel, table=True):
+    """A person you play with (or against), reusable across matches. Which agent they played
+    belongs to a match roster (project.json), not here (rule 1)."""
+
+    __tablename__ = "players"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    username: str = Field(index=True)  # in-game name, e.g. JettMain#123
+    is_friend: bool = True
+    main_agent_id: str | None = None  # just a default for new rosters
+    notes: str | None = None
+    created_at: datetime = _ts()

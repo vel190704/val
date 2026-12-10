@@ -74,3 +74,22 @@ export function hudPanelGeom(
   const border = Math.min(p.border_px, Math.floor(Math.min(dw, dh) / 4));
   return { src: { x: sx, y: sy, w: sw, h: sh }, dst: { x: dx, y: dy, w: dw, h: dh }, border };
 }
+
+/** Mirrors dual_top_height / pip_inset_rect in layout_ffmpeg.py. */
+export function dualTopHeight(split: number, outH = 1920): number {
+  return even(outH * split);
+}
+
+export function pipInsetRect(
+  pip: { x: number; y: number; w: number; border_px: number },
+  srcW: number,
+  srcH: number,
+  outW = 1080,
+  outH = 1920,
+): { rect: Rect; border: number } {
+  const w = even(outW * pip.w);
+  const h = Math.min(even((w * srcH) / srcW), outH);
+  const x = Math.round(clamp(pip.x * outW - w / 2, 0, outW - w));
+  const y = Math.round(clamp(pip.y * outH - h / 2, 0, outH - h));
+  return { rect: { x, y, w, h }, border: Math.min(pip.border_px, Math.floor(Math.min(w, h) / 4)) };
+}

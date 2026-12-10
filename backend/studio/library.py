@@ -22,7 +22,7 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 GIF_EXTS = {".gif"}
 VIDEO_EXTS = {".mp4", ".webm", ".mov"}
 AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
-KINDS = ("meme_image", "meme_video", "sfx", "music", "logo")
+KINDS = ("meme_image", "meme_video", "sfx", "music", "logo", "agent_portrait")
 MAX_LIBRARY_BYTES = 200 * 1024**2
 BRAND_KEY = "brand_kit"
 
@@ -50,7 +50,8 @@ def guess_kind(path: Path, duration_ms: int | None = None) -> str:
 
 def _check_kind(kind: str, ext: str) -> None:
     ok = {
-        "meme_image": IMAGE_EXTS, "logo": IMAGE_EXTS, "meme_video": VIDEO_EXTS | GIF_EXTS,
+        "meme_image": IMAGE_EXTS, "logo": IMAGE_EXTS, "agent_portrait": IMAGE_EXTS,
+        "meme_video": VIDEO_EXTS | GIF_EXTS,
         "sfx": AUDIO_EXTS, "music": AUDIO_EXTS,
     }.get(kind)
     if ok is None:
@@ -62,7 +63,8 @@ def _check_kind(kind: str, ext: str) -> None:
 def import_file(s: Session, src: Path, *, licence: str, kind: str | None = None,
                 name: str | None = None, source_url: str | None = None,
                 attribution: str | None = None, notes: str | None = None,
-                tags: str = "", original_filename: str | None = None) -> LibraryItem:
+                tags: str = "", original_filename: str | None = None,
+                agent_id: str | None = None) -> LibraryItem:
     """Copy (or convert) `src` into the library. `src` is never modified."""
     if not licence.strip():
         raise LibraryError("licence is required (e.g. CC0, own work, unknown)")
@@ -73,12 +75,14 @@ def import_file(s: Session, src: Path, *, licence: str, kind: str | None = None,
     info = probe(src) if ext not in IMAGE_EXTS else None
     kind = kind or guess_kind(src, info.duration_ms if info else None)
     _check_kind(kind, ext)
+    if kind == "agent_portrait" and not agent_id:
+        raise LibraryError("agent portraits need the agent (e.g. jett)")
     ensure_free_space(library_dir(), needed_bytes=size * 2)
     item = LibraryItem(kind=kind, name=(name or Path(original_filename or src.name).stem)[:120],
                        original_filename=original_filename or src.name, path="",
                        licence=licence.strip(), source_url=source_url, attribution=attribution,
-                       notes=notes, tags=",".join(t.strip().lower() for t in tags.split(",")
-                                                  if t.strip()))
+                       notes=notes, agent_id=agent_id,
+                       tags=",".join(t.strip().lower() for t in tags.split(",") if t.strip()))
     if ext in GIF_EXTS:
         dst = library_dir() / f"{item.id}.mp4"
         run_ffmpeg(["-i", src, "-movflags", "+faststart", "-pix_fmt", "yuv420p",
@@ -215,3 +219,16 @@ def apply_brand_kit(doc: dict, kit: BrandKit) -> dict:
         audio["music"] = {"asset_id": kit.music_asset_id}
     d["audio"] = audio
     return d
+
+
+def portrait_items(s: Session, agent_ids: list[str]) -> dict[str, LibraryItem]:
+    """Newest library portrait per agent (agent art is the user's own: nothing ships with us)."""
+    out: dict[str, LibraryItem] = {}
+    for it in list_items(s, "agent_portrait"):
+        if it.agent_id in agent_ids and it.agent_id not in out and item_path(it).is_file():
+            out[it.agent_id] = it
+    return out
+
+
+def portraits(s: Session, agent_ids: list[str]) -> dict[str, Path]:
+    return {a: item_path(it) for a, it in portrait_items(s, agent_ids).items()}

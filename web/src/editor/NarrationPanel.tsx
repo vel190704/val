@@ -58,7 +58,7 @@ export function NarrationPanel({
       c.audio.tracks.push({
         id: "a_narr", kind: "narration", source_id: null, stream_index: null,
         asset_id: r.asset_id, path: null, label: null, start_ms: startMs, gain_db: 0,
-        mute: false, fade_in_ms: 0, fade_out_ms: 0,
+        mute: false, fade_in_ms: 0, fade_out_ms: 0, sync_offset_ms: 0,
       });
       c.narration = { text: r.text, provider: r.provider, voice: r.voice, rate: r.rate,
         track_id: "a_narr", duration_ms: r.duration_ms };

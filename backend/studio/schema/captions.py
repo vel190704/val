@@ -60,3 +60,5 @@ class Captions(Strict):
     transcript_track_ids: list[Id] = Field(
         default_factory=list, description="audio track ids the transcript was made from")
     language: str | None = None
+    speaker_labels: bool = Field(
+        True, description="show agent portrait + username above lines that have a speaker")

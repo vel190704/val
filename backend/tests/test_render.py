@@ -94,3 +94,85 @@ def test_headless_render_project_m2_hooks(storage, fixture_path, tmp_path):
     assert ssim(a, b) > 0.98
     # source audio is silent during the freeze, so loudness there is far below the mix
     assert measure_loudness(out)["integrated_lufs"] == pytest.approx(-14, abs=1.5)
+
+
+def _speaker_file(fixture_path, dst, lead_s=1.0):
+    """voice_chat of the speech fixture with `lead_s` of silence: file time = main time + lead."""
+    from studio.media.ffmpeg import run_ffmpeg
+
+    run_ffmpeg(["-i", fixture_path("speech_720p30_3a.mkv"), "-map", "0:3",
+                "-af", f"adelay={int(lead_s * 1000)}:all=1", "-c:a", "aac", dst])
+    return dst
+
+
+def test_speaker_and_teammate_track_alignment(tmp_path):
+    """Pure arithmetic: where each clip-timeline track is read from."""
+    from studio.render.pipeline import SyncedSource, _mix_tracks
+    from studio.schema import Composition
+    from studio.timeline import build_edit_list
+
+    c = Composition.model_validate({
+        "project": {"id": "p"},
+        "sources": [{"id": "a", "path": "a.mkv"},
+                    {"id": "b", "path": "b.mkv", "role": "teammate_pov", "sync_offset_ms": -800}],
+        "clip": {"source_id": "a", "in_ms": 500, "out_ms": 5500},
+        "roster": {"players": [{"player_id": "p1", "username": "JettMain#123",
+                                "agent_id": "jett"}]},
+        "audio": {"tracks": [
+            {"id": "tb", "source_id": "b", "stream_index": 1},
+            {"id": "sp", "kind": "speaker", "path": "s.m4a", "label": "player:p1",
+             "sync_offset_ms": -1200},
+            {"id": "sp2", "kind": "speaker", "path": "s.m4a", "sync_offset_ms": 300}]}})
+
+    class R:
+        def asset(self, aid, path):
+            return tmp_path / path
+
+    class Info:
+        audio = [type("A", (), {"index": 1})()]
+    rs_b = type("RS", (), {"info": Info})()
+    ex_b = type("EX", (), {"path": str(tmp_path / "b.mkv")})()
+    synced = {"b": SyncedSource(rs=rs_b, ex=ex_b, seek_ms=0, lead_ms=300)}
+    tracks, _ = _mix_tracks(c, synced, R(), build_edit_list(c))
+    by = {t.id: t for t in tracks}
+    assert (by["tb"].seek_ms, by["tb"].start_ms) == (0, 300)  # b starts 300 ms into the clip
+    assert (by["sp"].seek_ms, by["sp"].start_ms) == (0, 700)  # file starts 0.7 s in
+    assert (by["sp2"].seek_ms, by["sp2"].start_ms) == (800, 0)
+    assert by["sp"].kind == "speaker"
+
+
+@pytest.mark.ffmpeg
+@pytest.mark.slow
+@pytest.mark.remotion
+@needs_remotion
+def test_headless_render_dual_pov_with_speaker(storage, fixture_path, tmp_path):
+    from studio.render.pipeline import FileResolver, render_composition
+    from studio.schema import Composition
+
+    d = fixture_path("speech_720p30_3a.mkv").parent
+    fixture_path("cfr_720p30_2a.mkv")
+    spk = _speaker_file(fixture_path, tmp_path / "jett.m4a")
+    c = Composition.model_validate({
+        "project": {"id": "dual"},
+        "sources": [{"id": "me", "path": "speech_720p30_3a.mkv"},
+                    {"id": "mate", "path": "cfr_720p30_2a.mkv", "role": "teammate_pov",
+                     "sync_offset_ms": -300}],
+        "clip": {"source_id": "me", "in_ms": 500, "out_ms": 4500},
+        "layout": {"type": "dual_pov", "dual": {"second_source_id": "mate",
+                                                "arrangement": "pip"}},
+        "roster": {"players": [{"player_id": "p1", "username": "JettMain#123",
+                                "agent_id": "jett"}]},
+        "audio": {"tracks": [
+            {"id": "g", "source_id": "me", "stream_index": 1, "label": "game", "gain_db": -8},
+            {"id": "mg", "source_id": "mate", "stream_index": 1, "gain_db": -20},
+            {"id": "sp", "kind": "speaker", "path": str(spk), "label": "player:p1",
+             "sync_offset_ms": 1000}]},
+        "captions": {"segments": [{"id": "c1", "start_ms": 300, "end_ms": 1700,
+                                   "text": "bro what are you doing",
+                                   "speaker_player_id": "p1"}]},
+        "hooks": {"replays": [{"id": "r", "from_ms": 300, "to_ms": 1700}]},
+    })
+    rep = render_composition(c, tmp_path / "dual.mp4", FileResolver(d, tmp_path / "root"),
+                             tmp_path / "w")
+    assert rep.ok, [ch for ch in rep.validation.checks if not ch.ok]
+    assert rep.duration_ms == 4000 + 2800

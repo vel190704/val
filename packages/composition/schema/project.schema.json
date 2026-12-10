@@ -68,7 +68,7 @@
     },
     "AudioTrack": {
       "additionalProperties": false,
-      "description": "`source`: an audio stream of a video source (needs source_id + stream_index).\nOther kinds reference an audio asset (asset_id, or path for headless renders).",
+      "description": "`source`: an audio stream of a video source (needs source_id + stream_index).\n`speaker`: one person's comms file (e.g. a Discord recorder bot), label `player:<id>`;\nsynced like a POV: file time = main source time + sync_offset_ms. It follows the edit list\n(teasers/replays) like source audio.\nOther kinds (narration, sfx) reference an audio asset placed at `start_ms` (clip time).",
       "properties": {
         "asset_id": {
           "anyOf": [
@@ -160,7 +160,7 @@
         },
         "start_ms": {
           "default": 0,
-          "description": "timeline position (asset tracks)",
+          "description": "timeline position (narration/sfx tracks)",
           "minimum": 0,
           "type": "integer"
         },
@@ -176,6 +176,11 @@
           ],
           "default": null,
           "description": "absolute container stream index"
+        },
+        "sync_offset_ms": {
+          "default": 0,
+          "description": "speaker tracks: file time - main source time",
+          "type": "integer"
         }
       },
       "required": [
@@ -187,6 +192,7 @@
         "path",
         "label",
         "start_ms",
+        "sync_offset_ms",
         "gain_db",
         "mute",
         "fade_in_ms",
@@ -402,6 +408,11 @@
           ],
           "type": "string"
         },
+        "speaker_labels": {
+          "default": true,
+          "description": "show agent portrait + username above lines that have a speaker",
+          "type": "boolean"
+        },
         "style_overrides": {
           "$ref": "#/$defs/StyleOverrides",
           "default": {
@@ -443,7 +454,8 @@
         "style_overrides",
         "segments",
         "transcript_track_ids",
-        "language"
+        "language",
+        "speaker_labels"
       ],
       "title": "Captions",
       "type": "object"
@@ -603,6 +615,82 @@
         "zoom"
       ],
       "title": "CropParams",
+      "type": "object"
+    },
+    "DualPov": {
+      "additionalProperties": false,
+      "description": "Two POVs on one canvas. `second_source_id` must be another source (role teammate_pov);\nits picture is synced through that source's `sync_offset_ms`.",
+      "properties": {
+        "arrangement": {
+          "default": "top_bottom",
+          "enum": [
+            "top_bottom",
+            "pip"
+          ],
+          "type": "string"
+        },
+        "main_crop": {
+          "$ref": "#/$defs/CropParams",
+          "default": {
+            "center_x": 0.5,
+            "center_y": 0.5,
+            "zoom": 1.0
+          }
+        },
+        "pip": {
+          "$ref": "#/$defs/PipBox",
+          "default": {
+            "border_color": "#FFFFFF",
+            "border_px": 6,
+            "w": 0.42,
+            "x": 0.72,
+            "y": 0.24
+          }
+        },
+        "second_crop": {
+          "$ref": "#/$defs/CropParams",
+          "default": {
+            "center_x": 0.5,
+            "center_y": 0.5,
+            "zoom": 1.0
+          }
+        },
+        "second_source_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "split": {
+          "default": 0.5,
+          "description": "top_bottom: height share of the top",
+          "maximum": 0.75,
+          "minimum": 0.25,
+          "type": "number"
+        },
+        "swap": {
+          "default": false,
+          "description": "top_bottom: teammate on top; pip: teammate full",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "arrangement",
+        "second_source_id",
+        "swap",
+        "split",
+        "main_crop",
+        "second_crop",
+        "pip"
+      ],
+      "title": "DualPov",
       "type": "object"
     },
     "Ducking": {
@@ -884,6 +972,32 @@
             "zoom": 1.0
           }
         },
+        "dual": {
+          "$ref": "#/$defs/DualPov",
+          "default": {
+            "arrangement": "top_bottom",
+            "main_crop": {
+              "center_x": 0.5,
+              "center_y": 0.5,
+              "zoom": 1.0
+            },
+            "pip": {
+              "border_color": "#FFFFFF",
+              "border_px": 6,
+              "w": 0.42,
+              "x": 0.72,
+              "y": 0.24
+            },
+            "second_crop": {
+              "center_x": 0.5,
+              "center_y": 0.5,
+              "zoom": 1.0
+            },
+            "second_source_id": null,
+            "split": 0.5,
+            "swap": false
+          }
+        },
         "hud": {
           "$ref": "#/$defs/HudRemix",
           "default": {
@@ -911,7 +1025,8 @@
           "enum": [
             "center_crop",
             "blurred_fill",
-            "hud_remix"
+            "hud_remix",
+            "dual_pov"
           ],
           "type": "string"
         }
@@ -920,7 +1035,8 @@
         "type",
         "crop",
         "blur_fill",
-        "hud"
+        "hud",
+        "dual"
       ],
       "title": "Layout",
       "type": "object"
@@ -1268,6 +1384,51 @@
       "title": "Output",
       "type": "object"
     },
+    "PipBox": {
+      "additionalProperties": false,
+      "description": "The inset POV in picture-in-picture: centre (fractions of the canvas) + width.",
+      "properties": {
+        "border_color": {
+          "default": "#FFFFFF",
+          "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$",
+          "type": "string"
+        },
+        "border_px": {
+          "default": 6,
+          "maximum": 20,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "w": {
+          "default": 0.42,
+          "description": "inset width / canvas width",
+          "maximum": 0.9,
+          "minimum": 0.15,
+          "type": "number"
+        },
+        "x": {
+          "default": 0.72,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "y": {
+          "default": 0.24,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "border_px",
+        "border_color"
+      ],
+      "title": "PipBox",
+      "type": "object"
+    },
     "PlayerDialogue": {
       "additionalProperties": false,
       "description": "Agent portrait + in-game username + the line (never a real photo, rule 2).",
@@ -1593,7 +1754,7 @@
         },
         "sync_offset_ms": {
           "default": 0,
-          "description": "M3: explicit offset vs. the main POV",
+          "description": "this source's time - the main (clip) source's time at the same moment",
           "type": "integer"
         }
       },
@@ -2010,6 +2171,7 @@
         "language": null,
         "segments": [],
         "source": "transcript",
+        "speaker_labels": true,
         "style_overrides": {
           "animation": null,
           "fill": null,
@@ -2057,6 +2219,29 @@
           "center_x": 0.5,
           "center_y": 0.5,
           "zoom": 1.0
+        },
+        "dual": {
+          "arrangement": "top_bottom",
+          "main_crop": {
+            "center_x": 0.5,
+            "center_y": 0.5,
+            "zoom": 1.0
+          },
+          "pip": {
+            "border_color": "#FFFFFF",
+            "border_px": 6,
+            "w": 0.42,
+            "x": 0.72,
+            "y": 0.24
+          },
+          "second_crop": {
+            "center_x": 0.5,
+            "center_y": 0.5,
+            "zoom": 1.0
+          },
+          "second_source_id": null,
+          "split": 0.5,
+          "swap": false
         },
         "hud": {
           "background": "center_crop",

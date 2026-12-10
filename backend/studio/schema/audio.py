@@ -13,7 +13,10 @@ TrackKind = Literal["source", "narration", "sfx", "speaker"]
 
 class AudioTrack(Strict):
     """`source`: an audio stream of a video source (needs source_id + stream_index).
-    Other kinds reference an audio asset (asset_id, or path for headless renders)."""
+    `speaker`: one person's comms file (e.g. a Discord recorder bot), label `player:<id>`;
+    synced like a POV: file time = main source time + sync_offset_ms. It follows the edit list
+    (teasers/replays) like source audio.
+    Other kinds (narration, sfx) reference an audio asset placed at `start_ms` (clip time)."""
 
     id: Id
     kind: TrackKind = "source"
@@ -22,7 +25,8 @@ class AudioTrack(Strict):
     asset_id: Id | None = None
     path: str | None = Field(None, description="headless: file path relative to project.json")
     label: AudioLabel | None = Field(None, description="what this track is; drives ducking")
-    start_ms: Ms = Field(0, description="timeline position (asset tracks)")
+    start_ms: Ms = Field(0, description="timeline position (narration/sfx tracks)")
+    sync_offset_ms: int = Field(0, description="speaker tracks: file time - main source time")
     gain_db: float = Field(0.0, ge=-60, le=24)
     mute: bool = False
     fade_in_ms: Ms = 0

@@ -35,6 +35,7 @@ class LibraryOut(BaseModel):
     source_url: str | None
     attribution: str | None
     notes: str | None
+    agent_id: str | None = None
     url: str
 
     @classmethod
@@ -52,6 +53,7 @@ class LibraryMeta(BaseModel):
     attribution: str | None = Field(None, max_length=300)
     notes: str | None = Field(None, max_length=2000)
     tags: str | None = Field(None, max_length=300)
+    agent_id: str | None = Field(None, pattern=r"^[a-z0-9_]+$")
 
 
 class LibraryLocalIn(LibraryMeta):
@@ -78,7 +80,7 @@ def add_local(body: LibraryLocalIn, s: Session = Depends(get_session)):
     try:
         it = library.import_file(s, p, licence=body.licence, kind=body.kind, name=body.name,
                                  source_url=body.source_url, attribution=body.attribution,
-                                 notes=body.notes, tags=body.tags or "")
+                                 notes=body.notes, tags=body.tags or "", agent_id=body.agent_id)
     except (library.LibraryError, OSError) as e:
         raise _err(e) from e
     return LibraryOut.of(it)
@@ -89,6 +91,7 @@ async def upload(request: Request, filename: str = Query(..., min_length=1),
                  licence: str = Query(..., min_length=1), kind: str | None = None,
                  name: str | None = None, source_url: str | None = None,
                  attribution: str | None = None, tags: str = "",
+                 agent_id: str | None = Query(None, pattern=r"^[a-z0-9_]+$"),
                  s: Session = Depends(get_session)):
     """Raw-body upload (application/octet-stream), streamed to a temp file in storage."""
     suffix = Path(filename).suffix.lower()
@@ -110,7 +113,7 @@ async def upload(request: Request, filename: str = Query(..., min_length=1),
             raise HTTPException(400, "empty upload")
         it = library.import_file(s, tmp, licence=licence, kind=kind, name=name,
                                  source_url=source_url, attribution=attribution, tags=tags,
-                                 original_filename=Path(filename).name)
+                                 original_filename=Path(filename).name, agent_id=agent_id)
     except (library.LibraryError, OSError) as e:
         raise _err(e) from e
     finally:

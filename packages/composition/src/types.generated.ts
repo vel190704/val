@@ -77,7 +77,10 @@ export interface Music {
 }
 /**
  * `source`: an audio stream of a video source (needs source_id + stream_index).
- * Other kinds reference an audio asset (asset_id, or path for headless renders).
+ * `speaker`: one person's comms file (e.g. a Discord recorder bot), label `player:<id>`;
+ * synced like a POV: file time = main source time + sync_offset_ms. It follows the edit list
+ * (teasers/replays) like source audio.
+ * Other kinds (narration, sfx) reference an audio asset placed at `start_ms` (clip time).
  *
  * This interface was referenced by `Composition`'s JSON-Schema
  * via the `definition` "AudioTrack".
@@ -106,13 +109,17 @@ export interface AudioTrack {
   path: string | null;
   source_id: string | null;
   /**
-   * timeline position (asset tracks)
+   * timeline position (narration/sfx tracks)
    */
   start_ms: number;
   /**
    * absolute container stream index
    */
   stream_index: number | null;
+  /**
+   * speaker tracks: file time - main source time
+   */
+  sync_offset_ms: number;
 }
 export interface Branding {
   /**
@@ -133,6 +140,10 @@ export interface Captions {
   language: string | null;
   segments: CaptionSegment[];
   source: "transcript" | "tts_script" | "manual";
+  /**
+   * show agent portrait + username above lines that have a speaker
+   */
+  speaker_labels: boolean;
   style_overrides: StyleOverrides;
   style_preset: "gold_omen_clean" | "purple_outline_bold";
   /**
@@ -307,8 +318,9 @@ export interface SpeedRamp {
 export interface Layout {
   blur_fill: BlurFillParams;
   crop: CropParams;
+  dual: DualPov;
   hud: HudRemix;
-  type: "center_crop" | "blurred_fill" | "hud_remix";
+  type: "center_crop" | "blurred_fill" | "hud_remix" | "dual_pov";
 }
 export interface BlurFillParams {
   /**
@@ -329,6 +341,54 @@ export interface BlurFillParams {
   panel_y: number;
 }
 export interface CropParams {
+  center_x: number;
+  center_y: number;
+  /**
+   * 1.0 = full source height
+   */
+  zoom: number;
+}
+/**
+ * Two POVs on one canvas. `second_source_id` must be another source (role teammate_pov);
+ * its picture is synced through that source's `sync_offset_ms`.
+ */
+export interface DualPov {
+  arrangement: "top_bottom" | "pip";
+  main_crop: CropParams1;
+  pip: PipBox;
+  second_crop: CropParams2;
+  second_source_id: string | null;
+  /**
+   * top_bottom: height share of the top
+   */
+  split: number;
+  /**
+   * top_bottom: teammate on top; pip: teammate full
+   */
+  swap: boolean;
+}
+export interface CropParams1 {
+  center_x: number;
+  center_y: number;
+  /**
+   * 1.0 = full source height
+   */
+  zoom: number;
+}
+/**
+ * The inset POV in picture-in-picture: centre (fractions of the canvas) + width.
+ */
+export interface PipBox {
+  border_color: string;
+  border_px: number;
+  /**
+   * inset width / canvas width
+   */
+  w: number;
+  x: number;
+  y: number;
+}
+export interface CropParams2 {
   center_x: number;
   center_y: number;
   /**
@@ -548,7 +608,7 @@ export interface Source {
   path: string | null;
   role: "my_pov" | "teammate_pov";
   /**
-   * M3: explicit offset vs. the main POV
+   * this source's time - the main (clip) source's time at the same moment
    */
   sync_offset_ms: number;
 }
@@ -634,6 +694,10 @@ export interface Captions1 {
   language: string | null;
   segments: CaptionSegment[];
   source: "transcript" | "tts_script" | "manual";
+  /**
+   * show agent portrait + username above lines that have a speaker
+   */
+  speaker_labels: boolean;
   style_overrides: StyleOverrides;
   style_preset: "gold_omen_clean" | "purple_outline_bold";
   /**
@@ -645,13 +709,35 @@ export interface Captions1 {
  * This interface was referenced by `Composition`'s JSON-Schema
  * via the `definition` "CropParams".
  */
-export interface CropParams1 {
+export interface CropParams3 {
   center_x: number;
   center_y: number;
   /**
    * 1.0 = full source height
    */
   zoom: number;
+}
+/**
+ * Two POVs on one canvas. `second_source_id` must be another source (role teammate_pov);
+ * its picture is synced through that source's `sync_offset_ms`.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "DualPov".
+ */
+export interface DualPov1 {
+  arrangement: "top_bottom" | "pip";
+  main_crop: CropParams1;
+  pip: PipBox;
+  second_crop: CropParams2;
+  second_source_id: string | null;
+  /**
+   * top_bottom: height share of the top
+   */
+  split: number;
+  /**
+   * top_bottom: teammate on top; pip: teammate full
+   */
+  swap: boolean;
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema
@@ -698,8 +784,9 @@ export interface HudRemix1 {
 export interface Layout1 {
   blur_fill: BlurFillParams;
   crop: CropParams;
+  dual: DualPov;
   hud: HudRemix;
-  type: "center_crop" | "blurred_fill" | "hud_remix";
+  type: "center_crop" | "blurred_fill" | "hud_remix" | "dual_pov";
 }
 /**
  * Cross-fade the last moment into the first frame so the Short loops seamlessly.
@@ -734,6 +821,22 @@ export interface Output1 {
   fps: number;
   height: 1920;
   width: 1080;
+}
+/**
+ * The inset POV in picture-in-picture: centre (fractions of the canvas) + width.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "PipBox".
+ */
+export interface PipBox1 {
+  border_color: string;
+  border_px: number;
+  /**
+   * inset width / canvas width
+   */
+  w: number;
+  x: number;
+  y: number;
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema

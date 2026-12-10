@@ -98,7 +98,7 @@ class MediaOut(BaseModel):
 class LocalMediaIn(BaseModel):
     path: str
     copy_into_storage: bool = False
-    kind: Literal["video", "music"] = "video"
+    kind: Literal["video", "music", "speaker"] = "video"
 
 
 class ExtractIn(BaseModel):

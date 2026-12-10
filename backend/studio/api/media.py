@@ -52,7 +52,8 @@ def add_local(project_id: str, body: LocalMediaIn, s: Session = Depends(get_sess
 @router.post("/projects/{project_id}/media/upload", response_model=_Created, status_code=201)
 async def upload(
     project_id: str, request: Request, filename: str = Query(..., min_length=1),
-    kind: str = Query("video", pattern="^(video|music)$"), s: Session = Depends(get_session),
+    kind: str = Query("video", pattern="^(video|music|speaker)$"),
+    s: Session = Depends(get_session),
 ):
     """Raw-body streaming upload (`Content-Type: application/octet-stream`).
 

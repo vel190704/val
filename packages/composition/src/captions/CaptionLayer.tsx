@@ -4,6 +4,7 @@ import { frameToMs, msToFrame } from "../props";
 import { CAPTION_SAFE, CAPTION_SAFE_WIDTH } from "../safeZones";
 import type { CaptionSegment, Captions } from "../types.generated";
 import { resolveCaptionStyle, type CaptionStyle } from "./presets";
+import { SpeakerTag, type Speaker } from "../overlays/SpeakerTag";
 
 function activeSegment(segments: CaptionSegment[], tMs: number): CaptionSegment | undefined {
   // segments are sorted by start; last one that has started and not ended
@@ -69,7 +70,7 @@ function Words({
   );
 }
 
-export function CaptionLayer({ captions }: { captions: Captions }) {
+export function CaptionLayer({ captions, speaker }: { captions: Captions; speaker?: (playerId: string) => Speaker | null }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   if (!captions.enabled) return null;
@@ -97,6 +98,7 @@ export function CaptionLayer({ captions }: { captions: Captions }) {
     });
   }
 
+  const who = captions.speaker_labels && seg.speaker_player_id && speaker ? speaker(seg.speaker_player_id) : null;
   const textStyle: React.CSSProperties = {
     fontFamily: style.fontFamily,
     fontWeight: style.fontWeight,
@@ -110,6 +112,7 @@ export function CaptionLayer({ captions }: { captions: Captions }) {
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
       <div style={placement(style)}>
+        {who ? <div style={{ display: "flex", justifyContent: "center", opacity }}><SpeakerTag s={who} /></div> : null}
         <div
           data-caption-id={seg.id}
           style={{

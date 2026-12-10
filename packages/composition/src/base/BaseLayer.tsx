@@ -1,12 +1,13 @@
 import type React from "react";
 import { AbsoluteFill, Audio, Freeze, interpolate, OffthreadVideo, Sequence, useCurrentFrame, Video, useVideoConfig } from "remotion";
-import { blurFillPanel, centerCropRect, hudPanelGeom } from "../layout";
+import { blurFillPanel, centerCropRect, dualTopHeight, hudPanelGeom, pipInsetRect } from "../layout";
 import { msToFrame, type PreviewMedia } from "../props";
 import type { EditList, Piece } from "../timeline";
 import type { Composition, Layout } from "../types.generated";
 
-/** Renders one video element showing clip time `piece.src_start_ms` onwards (at piece.speed). */
-type VideoFor = (style: React.CSSProperties, key: string) => React.ReactNode;
+/** Renders one video element showing clip time `piece.src_start_ms` onwards (at piece.speed).
+ * `which` = "second" for the teammate POV in dual_pov. */
+type VideoFor = (style: React.CSSProperties, key: string, which?: "main" | "second") => React.ReactNode;
 
 function FadeIn({ frames, children }: { frames: number; children: React.ReactNode }) {
   const f = useCurrentFrame();
@@ -65,11 +66,21 @@ export function RenderBase({ src, el, loopTailMs }: { src: string; el: EditList;
 }
 
 /** CSS version of layout_ffmpeg.py: same geometry, applied to the source proxy. */
-export function LaidOut({ L, W, H, video }: { L: Layout; W: number; H: number; video: VideoFor }) {
+export function LaidOut({ L, W, H, video, second }: { L: Layout; W: number; H: number; video: VideoFor; second?: { w: number; h: number } | null }) {
   const crop = (key: string) => {
     const r = centerCropRect(W, H, L.crop);
     const k = 1920 / r.h;
     return video({ position: "absolute", width: W * k, height: H * k, left: -r.x * k, top: -r.y * k, maxWidth: "none" }, key);
+  };
+  /** centre crop of one POV into a band of the canvas */
+  const band = (which: "main" | "second", sw: number, sh: number, c: Layout["crop"], top: number, h: number, key: string) => {
+    const r = centerCropRect(sw, sh, c, 1080, h);
+    const k = h / r.h;
+    return (
+      <div key={key} style={{ position: "absolute", left: 0, top, width: 1080, height: h, overflow: "hidden" }}>
+        {video({ position: "absolute", width: sw * k, height: sh * k, left: -r.x * k, top: -r.y * k, maxWidth: "none" }, key, which)}
+      </div>
+    );
   };
   const blurred = (key: string) => {
     const { sw, sh, vis } = blurFillPanel(W, H, L.blur_fill);
@@ -96,6 +107,31 @@ export function LaidOut({ L, W, H, video }: { L: Layout; W: number; H: number; v
   };
   const background = (type: string, key: string) => (type === "blurred_fill" ? blurred(key) : crop(key));
 
+  if (L.type === "dual_pov") {
+    const d = L.dual;
+    if (!second) return <>{crop("base")}</>;
+    const A = { which: "main" as const, w: W, h: H, c: d.main_crop };
+    const B = { which: "second" as const, w: second.w, h: second.h, c: d.second_crop };
+    const [first, other] = d.swap ? [B, A] : [A, B];
+    if (d.arrangement === "top_bottom") {
+      const top = dualTopHeight(d.split);
+      return (
+        <>
+          {band(first.which, first.w, first.h, first.c, 0, top, "dual-top")}
+          {band(other.which, other.w, other.h, other.c, top, 1920 - top, "dual-bottom")}
+        </>
+      );
+    }
+    const { rect, border } = pipInsetRect(d.pip, other.w, other.h);
+    return (
+      <>
+        {band(first.which, first.w, first.h, first.c, 0, 1920, "dual-full")}
+        <div style={{ position: "absolute", left: rect.x, top: rect.y, width: rect.w, height: rect.h, boxSizing: "border-box", border: border ? `${border}px solid ${d.pip.border_color}` : undefined, background: d.pip.border_color, overflow: "hidden" }}>
+          {video({ position: "absolute", left: 0, top: 0, width: rect.w - 2 * border, height: rect.h - 2 * border, objectFit: "fill" }, "dual-inset", other.which)}
+        </div>
+      </>
+    );
+  }
   if (L.type !== "hud_remix") return <>{background(L.type, "base")}</>;
   return (
     <>
@@ -147,16 +183,21 @@ export function PreviewBase({ c, media, el, loopTailMs }: { c: Composition; medi
             L={c.layout}
             W={media.sourceWidth}
             H={media.sourceHeight}
-            video={(style, key) => (
-              <Video
-                key={key}
-                src={media.proxySrc}
-                startFrom={msToFrame(c.clip.in_ms + p.src_start_ms, fps)}
-                playbackRate={p.speed || 1}
-                muted
-                style={style}
-              />
-            )}
+            second={media.second ? { w: media.second.sourceWidth, h: media.second.sourceHeight } : null}
+            video={(style, key, which) => {
+              const two = which === "second" && media.second;
+              const at = c.clip.in_ms + p.src_start_ms + (two ? media.second!.offsetMs : 0);
+              return (
+                <Video
+                  key={key}
+                  src={two ? media.second!.proxySrc : media.proxySrc}
+                  startFrom={Math.max(0, msToFrame(at, fps))}
+                  playbackRate={p.speed || 1}
+                  muted
+                  style={style}
+                />
+              );
+            }}
           />
         )}
       </Pieces>
@@ -177,7 +218,7 @@ function PreviewAudioLayer({ media, el }: { media: PreviewMedia; el: EditList })
           p.speed === 0
             ? null
             : sources.map((a) => (
-                <Audio key={a.id} src={a.src} startFrom={msToFrame(a.seekMs + p.src_start_ms, fps)} playbackRate={p.speed} volume={a.volume} />
+                <Audio key={a.id} src={a.src} startFrom={Math.max(0, msToFrame(a.seekMs + p.src_start_ms, fps))} playbackRate={p.speed} volume={a.volume} />
               ))
         }
       </Pieces>

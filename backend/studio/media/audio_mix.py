@@ -61,6 +61,10 @@ def duck_ratio(ducking: Ducking, sc_level_db: float = -20.0, threshold_db: float
     return round(min(20.0, max(1.0, 1 / (1 - target_gr / over))), 2)
 
 
+# tracks recorded alongside the gameplay: they follow the edit list (teaser, replays, ramps)
+CLIP_TIMELINE_KINDS = ("source", "speaker")
+
+
 @dataclass(frozen=True)
 class EditSpan:
     """One piece of the edit list for source audio: clip range at `speed` (0 = silence)."""
@@ -83,13 +87,15 @@ def atempo_chain(speed: float) -> list[str]:
 
 
 def edited_source_graph(in_label: str, out_label: str, clip_ms: int, edit: list[EditSpan],
-                        k: int) -> str:
+                        k: int, lead_ms: int = 0) -> str:
     """Re-time a source stream (clip timeline) into output time: teaser/replay/ramp pieces are
     trimmed + atempo'd, freeze pieces are silence; all concatenated in order."""
     fmt = f"aresample={SR},aformat=sample_fmts=fltp:channel_layouts=stereo"
     playing = [i for i, e in enumerate(edit) if e.speed > 0]
     parts = []
-    head = f"{in_label}{fmt},apad=whole_dur={_s(clip_ms)},atrim=0:{_s(clip_ms)},asetpts=N/SR/TB"
+    delay = f",adelay={lead_ms}:all=1" if lead_ms > 0 else ""
+    head = (f"{in_label}{fmt}{delay},apad=whole_dur={_s(clip_ms)},atrim=0:{_s(clip_ms)},"
+            "asetpts=N/SR/TB")
     if playing:
         head += f",asplit={len(playing)}" + "".join(f"[e{k}s{i}]" for i in playing)
     else:
@@ -158,8 +164,9 @@ def build_premix(
     for k, t in enumerate(tracks):
         idx = input_for(t)
         src = f"[{idx}:{t.stream}]"
-        if edit and t.kind == "source":
-            chains.append(edited_source_graph(src, f"[ed{k}]", clip_ms or dur_ms, edit, k))
+        if edit and t.kind in CLIP_TIMELINE_KINDS:
+            chains.append(edited_source_graph(src, f"[ed{k}]", clip_ms or dur_ms, edit, k,
+                                              lead_ms=t.start_ms))
             src = f"[ed{k}]"
             chain = _track_chain(t, dur_ms, edited=True)
         else:

@@ -29,6 +29,8 @@ export interface PreviewMedia {
   sourceWidth: number;
   sourceHeight: number;
   audio: PreviewAudio[];
+  /** dual_pov: the teammate POV's proxy; offsetMs = its time - main time */
+  second?: { proxySrc: string; sourceWidth: number; sourceHeight: number; offsetMs: number } | null;
 }
 
 export interface ShortProps {
@@ -43,6 +45,8 @@ export interface ShortProps {
   logoSrc?: string | null;
   /** overlay assets (memes) by asset_id or path */
   assets?: Record<string, AssetSrc>;
+  /** agent portraits by agent id (from the library); missing = coloured badge */
+  portraits?: Record<string, string>;
   [key: string]: unknown;
 }
 

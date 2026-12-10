@@ -106,3 +106,52 @@ def test_layout_golden(tmp_path, fixture_path, layout, name):
     assert abs(info.duration_ms - 2000) <= 17 and info.audio == []
     png = extract_frame(out, 1000, tmp_path / "f.png")
     assert_matches_golden(png, name)
+
+
+def test_dual_pov_graphs():
+    from studio.media.layout_ffmpeg import dual_pov_graph, pip_inset_rect
+    from studio.schema.layout import DualPov, PipBox
+
+    d = DualPov(second_source_id="b")
+    g = dual_pov_graph(d, "[0:0]", "[pov2]", (1920, 1080), (1280, 720))
+    assert "[0:0]crop=" in g and "scale=1080:960" in g and g.endswith("vstack=inputs=2[v]")
+    swapped = dual_pov_graph(d.model_copy(update={"swap": True}), "[0:0]", "[pov2]",
+                             (1920, 1080), (1280, 720))
+    assert swapped.startswith("[pov2]crop=")
+    p = DualPov(second_source_id="b", arrangement="pip", pip=PipBox(x=0.72, y=0.24, w=0.42))
+    r, b = pip_inset_rect(p, 1280, 720)
+    assert (r.w, r.h, b) == (454, 256, 6) and r.x == 551 and r.y == 333
+    gp = dual_pov_graph(p, "[0:0]", "[pov2]", (1920, 1080), (1280, 720))
+    assert "pad=454:256:6:6" in gp and "overlay=x=551:y=333" in gp
+    with pytest.raises(ValueError, match="both POVs"):
+        layout_graph(Layout(type="dual_pov", dual=d), "[0:0]", 1920, 1080)
+
+
+@pytest.mark.ffmpeg
+@pytest.mark.slow
+@pytest.mark.parametrize("arrangement", ["top_bottom", "pip"])
+def test_dual_pov_golden(tmp_path, fixture_path, arrangement):
+    from golden_util import assert_matches_golden
+
+    from studio.media.encoder import detect_h264_encoder
+    from studio.media.ffmpeg import run_ffmpeg
+    from studio.media.layout_ffmpeg import SecondPov
+    from studio.media.probe import probe
+    from studio.render.validate import extract_frame
+    from studio.schema.layout import DualPov
+
+    lay = Layout(type="dual_pov", dual=DualPov(second_source_id="b", arrangement=arrangement))
+    out = tmp_path / "base.mp4"
+    second = SecondPov(path=fixture_path("cfr_720p30_2a.mkv"), video_index=0, src_w=1280,
+                       src_h=720, seek_ms=0, lead_ms=500)
+    run_ffmpeg(base_video_args(fixture_path("cfr_1080p60_2a.mp4"), out, video_index=0,
+                               src_w=1920, src_h=1080, layout=lay, fps=30, seek_ms=500,
+                               duration_ms=2000, encoder=detect_h264_encoder(), second=second))
+    info = probe(out)
+    assert (info.video.width, info.video.height) == (1080, 1920)
+    assert abs(info.duration_ms - 2000) <= 34
+    # at 0.2 s the second POV is still in its black lead-in
+    lead = extract_frame(out, 200, tmp_path / "lead.png")
+    png = extract_frame(out, 1000, tmp_path / "f.png")
+    assert lead.exists()
+    assert_matches_golden(png, f"layout_dual_{arrangement}")

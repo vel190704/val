@@ -15,6 +15,7 @@ import time
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from studio.config import get_settings
 from studio.db.models import AssetStatus, Job, JobType, Render, utcnow
@@ -124,43 +125,124 @@ def _load_composition(s, project_id: str):  # noqa: ANN001, ANN202
 
 @handler(JobType.transcribe)
 def _transcribe(ctx: JobContext) -> dict:
-    """Draft captions from the chosen comms tracks. Does NOT modify project.json (rule 4)."""
-    from pathlib import Path
+    """Draft captions from the chosen comms tracks. Does NOT modify project.json (rule 4).
 
+    Tracks labelled `player:<id>` (a per-speaker file, or a stream that is one person) are
+    transcribed one by one and their lines get that speaker; other tracks of the same source
+    are mixed and transcribed together (speaker unknown, assignable in the editor)."""
     from studio.captions.segment import segment_words
     from studio.compose import DbResolver
-    from studio.render.pipeline import ensure_extract
+    from studio.media.probe import probe
+    from studio.render.pipeline import sync_source
     from studio.speech.transcribe import transcribe_range
 
     p = ctx.payload
     with session_scope() as s:
         c = _load_composition(s, p["project_id"])
         resolver = DbResolver(s, p["project_id"])
-        rs = resolver.source(c.source(c.clip.source_id))
-    by_id = {t.id: t for t in c.audio.tracks}
-    track_ids = p.get("track_ids") or c.captions.transcript_track_ids
-    if not track_ids:
-        raise ValueError("choose which audio track(s) to caption (e.g. voice_chat)")
-    stream_map = {a.index: 1 + i for i, a in enumerate(rs.info.audio)}
-    streams = []
-    for tid in track_ids:
-        t = by_id.get(tid)
-        if t is None or t.kind != "source" or t.stream_index not in stream_map:
-            raise ValueError(f"track {tid!r} is not a source audio track of the clip")
-        streams.append(stream_map[t.stream_index])
-    ex = ensure_extract(rs, resolver.work_root, c.clip.in_ms, c.clip.out_ms,
-                        lambda f: ctx.progress(0.3 * f, "extract"))
-    tr = transcribe_range(Path(ex.path), streams, c.clip.in_ms - ex.start_ms, c.duration_ms,
-                          resolver.work_root / "work", model=p.get("model"),
-                          language=p.get("language"),
-                          on_progress=lambda f, st: ctx.progress(0.3 + 0.7 * f, st))
-    segs = segment_words(tr.words, clip_duration_ms=c.duration_ms)
-    out = resolver.work_root / "work" / f"transcript-{ctx.job_id}.json"
-    out.write_text(tr.model_dump_json(indent=2))
+        by_id = {t.id: t for t in c.audio.tracks}
+        track_ids = p.get("track_ids") or c.captions.transcript_track_ids
+        if not track_ids:
+            raise ValueError("choose which audio track(s) to caption (e.g. voice_chat)")
+        roster = {pl.player_id for pl in c.roster.players}
+        clip_ms = c.clip.duration_ms
+        # (speaker, path, [stream index], start in file, lead before file starts)
+        groups: list[tuple[str | None, Path, list[int], int, int]] = []
+        mixed: dict[str, list[int]] = {}
+        synced = {}
+        for tid in track_ids:
+            t = by_id.get(tid)
+            if t is None or t.kind not in ("source", "speaker"):
+                raise ValueError(f"track {tid!r} is not a comms track (source or speaker)")
+            who = t.label[7:] if t.label and t.label.startswith("player:") else None
+            who = who if who in roster else None
+            if t.kind == "speaker":
+                f = resolver.asset(t.asset_id, t.path)
+                pos = c.clip.in_ms + t.sync_offset_ms
+                groups.append((who, f, [probe(f).audio[0].index], max(0, pos), max(0, -pos)))
+                continue
+            sid = t.source_id or c.clip.source_id
+            if sid not in synced:
+                synced[sid] = sync_source(c, c.source(sid), resolver,
+                                          lambda f: ctx.progress(0.2 * f, "extract"))
+            ss = synced[sid]
+            idx = int(ss.stream(t.stream_index or 0))
+            if who:
+                groups.append((who, Path(ss.ex.path), [idx], ss.seek_ms, ss.lead_ms))
+            else:
+                mixed.setdefault(sid, []).append(idx)
+        for sid, idxs in mixed.items():
+            ss = synced[sid]
+            groups.append((None, Path(ss.ex.path), idxs, ss.seek_ms, ss.lead_ms))
+        work = resolver.work_root / "work"
+
+    segs, words, texts = [], [], []
+    tr = None
+    n = len(groups)
+    for gi, (who, path, idxs, start, lead) in enumerate(groups):
+        span = max(100, clip_ms - lead)
+        tr = transcribe_range(path, idxs, start, span, work, model=p.get("model"),
+                              language=p.get("language"),
+                              on_progress=lambda f, st, gi=gi: ctx.progress(
+                                  0.2 + 0.8 * (gi + f) / n, st))
+        ws = [w.model_copy(update={"s": w.s + lead, "e": w.e + lead}) for w in tr.words]
+        for sg in segment_words(ws, clip_duration_ms=clip_ms):
+            segs.append(sg.model_copy(update={"id": f"{sg.id}_{gi}" if n > 1 else sg.id,
+                                              "speaker_player_id": who}))
+        words += [w.model_dump() for w in ws]
+        texts.append(tr.text)
+    segs.sort(key=lambda sg: sg.start_ms)
+    assert tr is not None
     return {"track_ids": track_ids, "language": tr.language, "model": tr.model,
-            "device": tr.device, "text": tr.text,
-            "words": [w.model_dump() for w in tr.words],
-            "segments": [sg.model_dump(mode="json") for sg in segs]}
+            "device": tr.device, "text": " ".join(texts), "words": words,
+            "segments": [sg.model_dump(mode="json") for sg in segs],
+            "speakers": sorted({g[0] for g in groups if g[0]})}
+
+
+@handler(JobType.sync)
+def _sync(ctx: JobContext) -> dict:
+    """Suggest sync_offset_ms (target time - main time) by cross-correlating audio onsets:
+    teammate POV game audio vs ours, or a speaker file vs our voice_chat track."""
+    from studio.compose import DbResolver
+    from studio.media.probe import probe
+    from studio.sync import suggest_offset
+
+    p = ctx.payload
+    with session_scope() as s:
+        c = _load_composition(s, p["project_id"])
+        resolver = DbResolver(s, p["project_id"])
+        main_src = c.source(c.clip.source_id)
+        main = resolver.source(main_src)
+
+        def stream_for(src, label: str, info) -> int:  # noqa: ANN001
+            for lab in src.audio_tracks:
+                if lab.label == label:
+                    return lab.index
+            if not info.audio:
+                raise ValueError("no audio to sync with")
+            return info.audio[0].index
+
+        if p.get("source_id"):
+            other = c.source(p["source_id"])
+            rs = resolver.source(other)
+            a_stream = stream_for(main_src, "game", main.info)
+            b_path, b_stream = rs.path, stream_for(other, "game", rs.info)
+            b_dur = rs.info.duration_ms
+        else:
+            t = next((x for x in c.audio.tracks if x.id == p["track_id"]), None)
+            if t is None or t.kind != "speaker":
+                raise ValueError("pick a speaker track to sync")
+            b_path = resolver.asset(t.asset_id, t.path)
+            info = probe(b_path)
+            a_stream = stream_for(main_src, "voice_chat", main.info)
+            b_stream, b_dur = info.audio[0].index, info.duration_ms
+        work = resolver.work_root / "work"
+    ctx.progress(0.2, "analyse")
+    sug = suggest_offset(main.path, a_stream, b_path, b_stream, work,
+                         a_start_ms=c.clip.in_ms, a_dur_ms=min(60_000, c.clip.duration_ms),
+                         b_dur_ms=b_dur, max_offset_ms=max(b_dur, main.info.duration_ms))
+    return {"offset_ms": sug.offset_ms, "confidence": sug.confidence,
+            "source_id": p.get("source_id"), "track_id": p.get("track_id")}
 
 
 @handler(JobType.tts)

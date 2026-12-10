@@ -45,6 +45,11 @@ class DbResolver:
             raise ValueError(f"media {a.original_filename} is not ready ({a.status})")
         return a
 
+    def portraits(self, agent_ids: list[str]) -> dict[str, Path]:
+        from studio.library import portraits
+
+        return portraits(self.s, agent_ids)
+
     def source(self, src: Source) -> ResolvedSource:
         if not src.media_id:
             raise ValueError(f"source {src.id}: media_id required in the app")
@@ -162,10 +167,10 @@ def get_composition(project: Project) -> Composition | None:
 
 
 def preview_payload(s: Session, c: Composition) -> dict:  # noqa: C901
-    from studio.db.models import LibraryItem
-    from studio.library import asset_url
-
     """PreviewMedia for the web <Player> (see packages/composition/src/props.ts)."""
+    from studio.db.models import LibraryItem
+    from studio.library import asset_url, portrait_items
+
     src = c.source(c.clip.source_id)
     a = services.get_asset(s, src.media_id) if src.media_id else None
     if a is None or not a.proxy_path:
@@ -175,9 +180,17 @@ def preview_payload(s: Session, c: Composition) -> dict:  # noqa: C901
         if t.mute:
             continue
         vol = round(10 ** (t.gain_db / 20), 4)
-        if t.kind == "source" and t.source_id == c.clip.source_id:
-            audio.append({"id": t.id, "src": f"/api/media/{a.id}/audio/{t.stream_index}",
-                          "volume": vol, "seekMs": c.clip.in_ms, "startMs": 0, "source": True})
+        if t.kind == "source":
+            other = c.source(t.source_id) if t.source_id else src
+            off = 0 if other.id == src.id else other.sync_offset_ms
+            if other.media_id:
+                audio.append({"id": t.id, "src": f"/api/media/{other.media_id}/audio/"
+                              f"{t.stream_index}", "volume": vol,
+                              "seekMs": c.clip.in_ms + off, "startMs": 0, "source": True})
+        elif t.kind == "speaker" and t.asset_id:
+            audio.append({"id": t.id, "src": asset_url(s, t.asset_id), "volume": vol,
+                          "seekMs": c.clip.in_ms + t.sync_offset_ms, "startMs": 0,
+                          "source": True})
         elif t.asset_id:
             audio.append({"id": t.id, "src": asset_url(s, t.asset_id), "volume": vol,
                           "seekMs": 0, "startMs": t.start_ms, "source": False})
@@ -201,7 +214,17 @@ def preview_payload(s: Session, c: Composition) -> dict:  # noqa: C901
             if it and it.kind == "meme_video" and it.has_audio and not o.muted:
                 audio.append({"id": o.id, "src": asset_url(s, o.asset_id), "volume": 1.0,
                               "seekMs": 0, "startMs": o.start_ms, "source": False})
+    second = None
+    if c.layout.type == "dual_pov" and c.layout.dual.second_source_id:
+        s2 = c.source(c.layout.dual.second_source_id)
+        b = s.get(MediaAsset, s2.media_id) if s2.media_id else None
+        if b is not None and b.proxy_path:
+            second = {"proxySrc": f"/api/media/{b.id}/proxy", "sourceWidth": b.width,
+                      "sourceHeight": b.height, "offsetMs": s2.sync_offset_ms}
+    agents = sorted({p.agent_id for p in c.roster.players})
+    found = portrait_items(s, agents) if agents else {}
     logo = c.branding.logo_asset_id
     return {"preview": {"proxySrc": f"/api/media/{a.id}/proxy", "sourceWidth": a.width,
-                        "sourceHeight": a.height, "audio": audio}, "assets": assets,
-            "logoSrc": asset_url(s, logo) if logo else None}
+                        "sourceHeight": a.height, "audio": audio, "second": second},
+            "assets": assets, "logoSrc": asset_url(s, logo) if logo else None,
+            "portraits": {ag: f"/api/library/{it.id}/file" for ag, it in found.items()}}

@@ -52,9 +52,33 @@ class HudRemix(Strict):
     panels: list[HudPanel] = Field(default_factory=_default_panels)
 
 
+class PipBox(Strict):
+    """The inset POV in picture-in-picture: centre (fractions of the canvas) + width."""
+
+    x: Unit = 0.72
+    y: Unit = 0.24
+    w: float = Field(0.42, ge=0.15, le=0.9, description="inset width / canvas width")
+    border_px: int = Field(6, ge=0, le=20)
+    border_color: Color = "#FFFFFF"
+
+
+class DualPov(Strict):
+    """Two POVs on one canvas. `second_source_id` must be another source (role teammate_pov);
+    its picture is synced through that source's `sync_offset_ms`."""
+
+    arrangement: Literal["top_bottom", "pip"] = "top_bottom"
+    second_source_id: Id | None = None
+    swap: bool = Field(False, description="top_bottom: teammate on top; pip: teammate full")
+    split: float = Field(0.5, ge=0.25, le=0.75, description="top_bottom: height share of the top")
+    main_crop: CropParams = CropParams()
+    second_crop: CropParams = CropParams()
+    pip: PipBox = PipBox()
+
+
 class Layout(Strict):
     # M2 adds "hud_remix", M3 adds "dual_stack" / "pip"
-    type: Literal["center_crop", "blurred_fill", "hud_remix"] = "center_crop"
+    type: Literal["center_crop", "blurred_fill", "hud_remix", "dual_pov"] = "center_crop"
     crop: CropParams = CropParams()
     blur_fill: BlurFillParams = BlurFillParams()
     hud: HudRemix = HudRemix()
+    dual: DualPov = DualPov()

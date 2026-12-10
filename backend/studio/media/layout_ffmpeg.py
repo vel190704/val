@@ -6,6 +6,8 @@ browser preview (packages/composition/src/layout.ts) can reproduce it exactly.
 center_crop  : 9:16 window around (center_x, center_y), height = src_h / zoom, scaled to output.
 blurred_fill : cover-scaled, blurred, dimmed background + the gameplay panel fitted to the width
                (× panel_scale), placed at panel_y.
+dual_pov     : two synced POVs, stacked top/bottom (each centre-cropped to its band) or
+               picture-in-picture (one full-screen crop + the other's whole frame inset).
 hud_remix    : center_crop or blurred_fill background + floating HUD panels (killfeed, minimap…)
                cropped from the source, scaled, bordered and overlaid.
 """
@@ -16,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from studio.media.encoder import Encoder, h264_args
-from studio.schema.layout import BlurFillParams, CropParams, HudPanel, Layout
+from studio.schema.layout import BlurFillParams, CropParams, DualPov, HudPanel, Layout
 
 
 @dataclass(frozen=True)
@@ -122,6 +124,44 @@ def hud_remix_graph(layout: Layout, video_in: str, src_w: int, src_h: int,
     return ";".join(parts)
 
 
+def dual_top_height(d: DualPov, out_h: int = 1920) -> int:
+    return _even(out_h * d.split)
+
+
+def pip_inset_rect(d: DualPov, src_w: int, src_h: int, out_w: int = 1080,
+                   out_h: int = 1920) -> tuple[Rect, int]:
+    """Inset rect on the canvas (border included) for a source of src_w×src_h, + border px."""
+    w = _even(out_w * d.pip.w)
+    h = min(_even(w * src_h / src_w), out_h)
+    x = int(round(_clamp(d.pip.x * out_w - w / 2, 0, out_w - w)))
+    y = int(round(_clamp(d.pip.y * out_h - h / 2, 0, out_h - h)))
+    return Rect(x, y, w, h), min(d.pip.border_px, min(w, h) // 4)
+
+
+def dual_pov_graph(d: DualPov, main_in: str, second_in: str, main_wh: tuple[int, int],
+                   second_wh: tuple[int, int], out_w: int = 1080, out_h: int = 1920,
+                   out_label: str = "[v]") -> str:
+    """`main_in`/`second_in` are already time-aligned streams of the two POVs."""
+    (a_in, a_wh, a_crop), (b_in, b_wh, b_crop) = (
+        (main_in, main_wh, d.main_crop), (second_in, second_wh, d.second_crop))
+    if d.swap:
+        (a_in, a_wh, a_crop), (b_in, b_wh, b_crop) = (b_in, b_wh, b_crop), (a_in, a_wh, a_crop)
+    if d.arrangement == "top_bottom":
+        top_h = dual_top_height(d, out_h)
+        bot_h = out_h - top_h
+        return (f"{a_in}{center_crop_chain(*a_wh, a_crop, out_w, top_h)}[dtop];"
+                f"{b_in}{center_crop_chain(*b_wh, b_crop, out_w, bot_h)}[dbot];"
+                f"[dtop][dbot]vstack=inputs=2{out_label}")
+    r, b = pip_inset_rect(d, *b_wh, out_w, out_h)
+    color = "0x" + d.pip.border_color.lstrip("#")[:6]
+    inset = f"scale={r.w - 2 * b}:{r.h - 2 * b}:flags=lanczos"
+    if b:
+        inset += f",pad={r.w}:{r.h}:{b}:{b}:color={color}"
+    return (f"{a_in}{center_crop_chain(*a_wh, a_crop, out_w, out_h)}[dfull];"
+            f"{b_in}{inset},setsar=1[dinset];"
+            f"[dfull][dinset]overlay=x={r.x}:y={r.y}:format=auto{out_label}")
+
+
 def layout_graph(layout: Layout, video_in: str, src_w: int, src_h: int,
                  out_w: int = 1080, out_h: int = 1920, out_label: str = "[v]") -> str:
     """Full filter_complex for the layout. `video_in` like "[0:0]"."""
@@ -132,22 +172,51 @@ def layout_graph(layout: Layout, video_in: str, src_w: int, src_h: int,
                                   out_w, out_h)
     if layout.type == "hud_remix":
         return hud_remix_graph(layout, video_in, src_w, src_h, out_w, out_h, out_label)
+    if layout.type == "dual_pov":
+        raise ValueError("dual_pov needs both POVs: use base_video_args(second=...)")
     raise ValueError(f"layout {layout.type!r} not supported yet")
+
+
+@dataclass(frozen=True)
+class SecondPov:
+    """The other POV for dual_pov: its extract, where to seek in it, and how much black lead-in
+    is needed when it starts after the clip does."""
+
+    path: Path
+    video_index: int
+    src_w: int
+    src_h: int
+    seek_ms: int
+    lead_ms: int = 0
 
 
 def base_video_args(
     src: Path, dst: Path, *, video_index: int, src_w: int, src_h: int, layout: Layout,
     fps: int, seek_ms: int, duration_ms: int, encoder: Encoder, quality: int = 16,
-    out_w: int = 1080, out_h: int = 1920,
+    out_w: int = 1080, out_h: int = 1920, second: SecondPov | None = None,
 ) -> list:
     """Encode the laid-out base video (no audio) for [seek, seek+duration] of `src`.
 
     High quality on purpose: Remotion re-encodes it once more with the captions on top.
     """
-    graph = layout_graph(layout, f"[0:{video_index}]", src_w, src_h, out_w, out_h, "[v]")
+    dur = f"{duration_ms / 1000:.3f}"
+    inputs: list = ["-ss", f"{seek_ms / 1000:.3f}", "-t", dur, "-i", src]
+    if layout.type == "dual_pov":
+        if second is None:
+            raise ValueError("dual_pov: the second POV is missing")
+        inputs += ["-ss", f"{second.seek_ms / 1000:.3f}", "-t", dur, "-i", second.path]
+        prep = f"fps={fps}"
+        if second.lead_ms:
+            prep += f",tpad=start_duration={second.lead_ms / 1000:.3f}:color=black"
+        prep += f",tpad=stop_mode=clone:stop_duration={dur},trim=duration={dur}"
+        graph = (f"[1:{second.video_index}]{prep},setpts=PTS-STARTPTS[pov2];"
+                 + dual_pov_graph(layout.dual, f"[0:{video_index}]", "[pov2]", (src_w, src_h),
+                                  (second.src_w, second.src_h), out_w, out_h, "[v]"))
+    else:
+        graph = layout_graph(layout, f"[0:{video_index}]", src_w, src_h, out_w, out_h, "[v]")
     return [
-        "-ss", f"{seek_ms / 1000:.3f}", "-t", f"{duration_ms / 1000:.3f}", "-i", src,
-        "-filter_complex", graph, "-map", "[v]", "-an",
+        *inputs,
+        "-filter_complex", graph, "-map", "[v]", "-an", "-t", dur,
         "-fps_mode", "cfr", "-r", str(fps), "-g", str(fps),
         *h264_args(encoder, quality=quality, speed="quality"),
         "-movflags", "+faststart", dst,

@@ -33,7 +33,7 @@ from studio.media.audio_mix import EditSpan, MixTrack, build_premix, render_mix
 from studio.media.encoder import detect_h264_encoder
 from studio.media.ffmpeg import run_ffmpeg
 from studio.media.ingest import ExtractResult
-from studio.media.layout_ffmpeg import base_video_args
+from studio.media.layout_ffmpeg import SecondPov, base_video_args
 from studio.media.normalize import extract_window
 from studio.media.probe import ProbeResult, probe
 from studio.media.source_ref import SourceFingerprint
@@ -152,26 +152,60 @@ def ensure_extract(rs: ResolvedSource, work_root: Path, in_ms: int, out_ms: int,
                          fps=rs.info.video.cfr_fps if rs.info.video else 0, encoder=enc)
 
 
-def _mix_tracks(c: Composition, rs: ResolvedSource, ex: ExtractResult, resolver: Resolver,
+@dataclass
+class SyncedSource:
+    """A source positioned on the clip timeline: read `ex` from `seek_ms`, after `lead_ms` of
+    silence/black when the recording starts after the clip does."""
+
+    rs: ResolvedSource
+    ex: ExtractResult
+    seek_ms: int
+    lead_ms: int = 0
+
+    def stream(self, stream_index: int) -> str:
+        # extracts map video first, then the source's audio streams in order
+        m = {a.index: 1 + i for i, a in enumerate(self.rs.info.audio)}
+        if stream_index not in m:
+            raise ValueError(f"source has no audio stream {stream_index}")
+        return str(m[stream_index])
+
+
+def sync_source(c: Composition, src: Source, resolver: Resolver,
+                on_progress: Callable[[float], None] | None = None) -> SyncedSource:
+    """Extract the window of `src` that lines up with the clip (offset = src time - main time)."""
+    rs = resolver.source(src)
+    off = 0 if src.id == c.clip.source_id else src.sync_offset_ms
+    a, b = c.clip.in_ms + off, c.clip.out_ms + off
+    lo, hi = max(0, a), min(b, rs.info.duration_ms)
+    if hi - lo < 100:
+        raise ValueError(f"source {src.id}: with sync offset {off} ms it doesn't cover the clip "
+                         f"({a}–{b} ms of a {rs.info.duration_ms} ms recording)")
+    ex = ensure_extract(rs, resolver.work_root, lo, hi, on_progress)
+    return SyncedSource(rs=rs, ex=ex, seek_ms=lo - ex.start_ms, lead_ms=lo - a)
+
+
+def _mix_tracks(c: Composition, synced: dict[str, SyncedSource], resolver: Resolver,
                 el: EditList) -> tuple[list[MixTrack], MixTrack | None]:
-    """Source tracks stay on the clip timeline (the mix re-times them with the edit list);
-    asset tracks, sfx and meme audio are placed at their output-time positions."""
-    seek = c.clip.in_ms - ex.start_ms
-    # the extract maps video first, then the source's audio streams in order
-    stream_map = {a.index: 1 + i for i, a in enumerate(rs.info.audio)}
+    """Source + speaker tracks stay on the clip timeline (the mix re-times them with the edit
+    list); narration, sfx and meme audio are placed at their output-time positions."""
     tracks: list[MixTrack] = []
     for t in c.audio.tracks:
         if t.mute:
             continue
         if t.kind == "source":
-            if t.source_id != c.clip.source_id:
-                log.warning("track %s: other sources arrive in M3; skipped", t.id)
-                continue
-            if t.stream_index not in stream_map:
-                raise ValueError(f"track {t.id}: source has no audio stream {t.stream_index}")
-            tracks.append(MixTrack(id=t.id, path=Path(ex.path), stream=str(stream_map[
-                t.stream_index]), seek_ms=seek, gain_db=t.gain_db, fade_in_ms=t.fade_in_ms,
-                fade_out_ms=t.fade_out_ms, kind=t.kind, label=t.label))
+            ss = synced.get(t.source_id or "")
+            if ss is None:
+                raise ValueError(f"track {t.id}: source {t.source_id} is not available")
+            tracks.append(MixTrack(id=t.id, path=Path(ss.ex.path), stream=ss.stream(
+                t.stream_index or 0), seek_ms=ss.seek_ms, start_ms=ss.lead_ms,
+                gain_db=t.gain_db, fade_in_ms=t.fade_in_ms, fade_out_ms=t.fade_out_ms,
+                kind=t.kind, label=t.label))
+        elif t.kind == "speaker":
+            pos = c.clip.in_ms + t.sync_offset_ms  # file time at clip start
+            tracks.append(MixTrack(id=t.id, path=resolver.asset(t.asset_id, t.path), stream="a:0",
+                                   seek_ms=max(0, pos), start_ms=max(0, -pos),
+                                   gain_db=t.gain_db, fade_in_ms=t.fade_in_ms,
+                                   fade_out_ms=t.fade_out_ms, kind=t.kind, label=t.label))
         else:
             tracks.append(MixTrack(id=t.id, path=resolver.asset(t.asset_id, t.path), stream="a:0",
                                    start_ms=el.map(t.start_ms), gain_db=t.gain_db,
@@ -222,14 +256,30 @@ def render_composition(
     el = build_edit_list(c)
     clip_ms = c.clip.duration_ms  # base video + source audio: clip timeline
     dur = el.duration_ms  # output
-    src = c.source(c.clip.source_id)
-    rs = resolver.source(src)
-    if rs.info.video is None:
-        raise ValueError("source has no video")
 
     t0 = time.monotonic()
-    ex = ensure_extract(rs, resolver.work_root, c.clip.in_ms, c.clip.out_ms, stage("extract"))
+    cb_ex = stage("extract")
+    needed = {c.clip.source_id} | {t.source_id for t in c.audio.tracks
+                                   if t.kind == "source" and not t.mute and t.source_id}
+    second_id = c.layout.dual.second_source_id if c.layout.type == "dual_pov" else None
+    if second_id:
+        needed.add(second_id)
+    synced: dict[str, SyncedSource] = {}
+    for i, sid in enumerate(sorted(needed, key=lambda x: x != c.clip.source_id)):
+        synced[sid] = sync_source(c, c.source(sid), resolver,
+                                  lambda f, i=i: cb_ex((i + f) / len(needed)))
+    main = synced[c.clip.source_id]
+    rs, ex = main.rs, main.ex
+    if rs.info.video is None:
+        raise ValueError("source has no video")
     timed("extract", t0)
+    second = None
+    if second_id:
+        s2 = synced[second_id]
+        if s2.rs.info.video is None:
+            raise ValueError(f"source {second_id} has no video")
+        second = SecondPov(path=Path(s2.ex.path), video_index=0, src_w=s2.rs.info.video.width,
+                           src_h=s2.rs.info.video.height, seek_ms=s2.seek_ms, lead_ms=s2.lead_ms)
 
     t0 = time.monotonic()
     enc = detect_h264_encoder()
@@ -237,13 +287,13 @@ def render_composition(
     run_ffmpeg(base_video_args(
         Path(ex.path), base, video_index=0, src_w=rs.info.video.width,
         src_h=rs.info.video.height, layout=c.layout, fps=c.output.fps,
-        seek_ms=c.clip.in_ms - ex.start_ms, duration_ms=clip_ms, encoder=enc, quality=16),
+        seek_ms=main.seek_ms, duration_ms=clip_ms, encoder=enc, quality=16, second=second),
         duration_ms=clip_ms, on_progress=stage("base"))
     timed("base", t0)
 
     t0 = time.monotonic()
     cb = stage("mix")
-    tracks, music = _mix_tracks(c, rs, ex, resolver, el)
+    tracks, music = _mix_tracks(c, synced, resolver, el)
     edit = None if el.is_identity else [
         EditSpan(p.src_start_ms, p.src_end_ms, p.speed, p.out_ms) for p in el.pieces]
     plan = build_premix(tracks, dur, music=music, edit=edit, clip_ms=clip_ms,
@@ -274,6 +324,13 @@ def render_composition(
             shutil.copyfile(f, work_dir / name)
             assets[key] = {"src": f"asset:{name}", "video": f.suffix.lower() in VIDEO_EXTS}
     props["assets"] = assets
+    agents = sorted({p.agent_id for p in c.roster.players})
+    found = resolver.portraits(agents) if agents and hasattr(resolver, "portraits") else {}
+    props["portraits"] = {}
+    for agent, f in found.items():
+        name = f"ov_portrait_{agent}{f.suffix.lower()}"
+        shutil.copyfile(f, work_dir / name)
+        props["portraits"][agent] = f"asset:{name}"
     video = work_dir / "video.mp4"
     run_remotion(props, video, work_dir, crf=min(c.output.crf_or_cq, 23),
                  on_progress=stage("overlay"))
