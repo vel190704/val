@@ -13,8 +13,11 @@ from studio.media.probe import ProbeResult
 
 
 def proxy_args(
-    src: Path, dst: Path, info: ProbeResult, encoder: Encoder, height: int = 540
+    src: Path, dst: Path, info: ProbeResult, encoder: Encoder, height: int = 540,
+    audio_outputs: dict[int, Path] | None = None,
 ) -> list:
+    """`audio_outputs` {stream_index: path.m4a}: extra outputs in the same pass (one read of a
+    possibly slow NTFS source) so the browser preview can mix tracks individually."""
     if info.video is None:
         raise ValueError("proxy needs a video stream")
     fps = info.video.cfr_fps
@@ -29,4 +32,7 @@ def proxy_args(
     if info.audio:
         args += ["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"]
     args += ["-sn", "-dn", "-map_metadata", "-1", "-movflags", "+faststart", dst]
+    for idx, path in (audio_outputs or {}).items():
+        args += ["-map", f"0:{idx}", "-vn", "-c:a", "aac", "-b:a", "96k", "-ac", "2",
+                 "-ar", "48000", "-movflags", "+faststart", path]
     return args

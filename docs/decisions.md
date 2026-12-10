@@ -99,3 +99,11 @@ Remotion 4.0.549 (all `remotion`/`@remotion/*` pinned to the same exact version,
 - Captions are centred in the caption-safe box (x 60…900), which is ~60 px left of the canvas centre. That's deliberate, to clear the Shorts button column.
 - Fonts: Montserrat 800/900 and Anton via @fontsource (OFL), bundled, and awaited with `delayRender` before any frame is captured.
 - Measured on the dev laptop (RTX 4060, 22 threads): 10.2 s 1080×1920@30 Short in ~27 s, of which Remotion is ~20 s.
+
+## D-020 M1 app wiring (2026-12-07)
+- Drafts, not edits: the `transcribe` and `tts` jobs return proposed caption segments in their job result. They never write project.json. The editor applies them when the creator chooses (product rule 4).
+- `POST /projects/{id}/composition/init {media_id, in_ms?, out_ms?}` builds a default project.json from an ingested clip: tracks from the audio labels (game −6 dB, unlabelled tracks muted), output fps = source fps, the comms tracks (`voice_chat`, `player:*`) preselected for transcription, and a default clip of the first 20 s.
+- `PUT /projects/{id}/composition` validates with the Pydantic schema *and* checks that referenced media belongs to the project and the clip lies within the source (422 with a list of errors).
+- Preview audio: ingest writes one small AAC file per audio stream (`proxy/<asset>.a<idx>.m4a`) in the same pass as the video proxy, so the browser can mix tracks with their gain and mute. The preview doesn't simulate ducking or loudness normalisation; the export does both.
+- Music is an audio asset (`kind=music`, reference or copy). TTS narration is an asset (`kind=narration`) stored under `assets/`, with its text, voice and rate in `MediaAsset.meta` and a sidecar JSON.
+- New nullable columns are added to existing SQLite databases automatically at startup (`_add_missing_columns`), so testers don't lose their DB across updates. Non-additive changes still need Alembic.

@@ -40,8 +40,27 @@ def get_engine(url: str | None = None) -> Engine:
     import studio.db.models  # noqa: F401  (register tables)
 
     SQLModel.metadata.create_all(engine)
+    _add_missing_columns(engine)
     _engines[url] = engine
     return engine
+
+
+def _add_missing_columns(engine: Engine) -> None:
+    """Pre-1.0 convenience: ADD COLUMN for new *nullable* model columns so existing dev/test
+    databases keep working across updates. Anything else (renames, type changes) needs a real
+    migration (Alembic, see D-007)."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in SQLModel.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name not in have and col.nullable:
+                    ddl = col.type.compile(dialect=engine.dialect)
+                    conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl}'))
 
 
 def dispose_engines() -> None:

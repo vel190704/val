@@ -51,6 +51,8 @@ class JobStatus(StrEnum):
 class JobType(StrEnum):
     ingest = "ingest"
     extract = "extract"
+    transcribe = "transcribe"
+    tts = "tts"
     render = "render"
 
 
@@ -82,7 +84,7 @@ class MediaAsset(SQLModel, table=True):
     __tablename__ = "media_assets"
     id: str = Field(default_factory=new_id, primary_key=True)
     project_id: str = Field(foreign_key="projects.id", index=True)
-    kind: str = "video"  # video | audio (later: per-speaker audio, music, meme…)
+    kind: str = "video"  # video | music | narration (M2: sfx, meme, logo; M3: speaker audio)
     status: AssetStatus = AssetStatus.pending
     error: str | None = None
     original_filename: str
@@ -105,6 +107,7 @@ class MediaAsset(SQLModel, table=True):
     cfr_fps: int | None = None
     is_vfr: bool | None = None
     probe: dict | None = Field(default=None, sa_column=Column(JSON))
+    meta: dict | None = Field(default=None, sa_column=Column(JSON))  # e.g. TTS text/voice/rate
 
     created_at: datetime = _ts()
     updated_at: datetime = _ts()

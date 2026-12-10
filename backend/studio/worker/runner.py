@@ -62,7 +62,7 @@ def handler(t: JobType) -> Callable[[Handler], Handler]:
 @handler(JobType.ingest)
 def _ingest(ctx: JobContext) -> dict:
     from studio import services
-    from studio.media.ingest import ingest_file
+    from studio.media.ingest import ingest_audio_file, ingest_file
 
     with session_scope() as s:
         asset = services.get_asset(s, ctx.payload["asset_id"])
@@ -71,8 +71,11 @@ def _ingest(ctx: JobContext) -> dict:
         s.commit()
         src, mode, project_id = services.source_abs_path(asset), asset.source_mode, asset.project_id
     try:
-        res = ingest_file(src, project_id, asset.id, mode=mode,  # type: ignore[arg-type]
-                          on_progress=lambda f, st: ctx.progress(f, st))
+        if asset.kind == "video":
+            res = ingest_file(src, project_id, asset.id, mode=mode,  # type: ignore[arg-type]
+                              on_progress=lambda f, st: ctx.progress(f, st))
+        else:
+            res = ingest_audio_file(src, project_id, asset.id, mode=mode)  # type: ignore[arg-type]
     except Exception as e:
         with session_scope() as s:
             a = services.get_asset(s, asset.id)
@@ -81,9 +84,14 @@ def _ingest(ctx: JobContext) -> dict:
             s.commit()
         raise
     with session_scope() as s:
-        services.apply_ingest_result(s, services.get_asset(s, asset.id), res)
-    return {"asset_id": asset.id, "duration_ms": res.probe.duration_ms,
-            "audio_streams": len(res.probe.audio), "is_vfr": res.probe.video.is_vfr}
+        a = services.get_asset(s, asset.id)
+        if asset.kind == "video":
+            services.apply_ingest_result(s, a, res)
+        else:
+            services.apply_audio_ingest(s, a, res)
+    v = res.probe.video
+    return {"asset_id": asset.id, "kind": asset.kind, "duration_ms": res.probe.duration_ms,
+            "audio_streams": len(res.probe.audio), "is_vfr": v.is_vfr if v else None}
 
 
 @handler(JobType.extract)
@@ -105,17 +113,146 @@ def _extract(ctx: JobContext) -> dict:
     return out
 
 
+def _load_composition(s, project_id: str):  # noqa: ANN001, ANN202
+    from studio import compose, services
+
+    c = compose.get_composition(services.get_project(s, project_id))
+    if c is None:
+        raise ValueError("project has no composition yet: pick a clip first")
+    return c
+
+
+@handler(JobType.transcribe)
+def _transcribe(ctx: JobContext) -> dict:
+    """Draft captions from the chosen comms tracks. Does NOT modify project.json (rule 4)."""
+    from pathlib import Path
+
+    from studio.captions.segment import segment_words
+    from studio.compose import DbResolver
+    from studio.render.pipeline import ensure_extract
+    from studio.speech.transcribe import transcribe_range
+
+    p = ctx.payload
+    with session_scope() as s:
+        c = _load_composition(s, p["project_id"])
+        resolver = DbResolver(s, p["project_id"])
+        rs = resolver.source(c.source(c.clip.source_id))
+    by_id = {t.id: t for t in c.audio.tracks}
+    track_ids = p.get("track_ids") or c.captions.transcript_track_ids
+    if not track_ids:
+        raise ValueError("choose which audio track(s) to caption (e.g. voice_chat)")
+    stream_map = {a.index: 1 + i for i, a in enumerate(rs.info.audio)}
+    streams = []
+    for tid in track_ids:
+        t = by_id.get(tid)
+        if t is None or t.kind != "source" or t.stream_index not in stream_map:
+            raise ValueError(f"track {tid!r} is not a source audio track of the clip")
+        streams.append(stream_map[t.stream_index])
+    ex = ensure_extract(rs, resolver.work_root, c.clip.in_ms, c.clip.out_ms,
+                        lambda f: ctx.progress(0.3 * f, "extract"))
+    tr = transcribe_range(Path(ex.path), streams, c.clip.in_ms - ex.start_ms, c.duration_ms,
+                          resolver.work_root / "work", model=p.get("model"),
+                          language=p.get("language"),
+                          on_progress=lambda f, st: ctx.progress(0.3 + 0.7 * f, st))
+    segs = segment_words(tr.words, clip_duration_ms=c.duration_ms)
+    out = resolver.work_root / "work" / f"transcript-{ctx.job_id}.json"
+    out.write_text(tr.model_dump_json(indent=2))
+    return {"track_ids": track_ids, "language": tr.language, "model": tr.model,
+            "device": tr.device, "text": tr.text,
+            "words": [w.model_dump() for w in tr.words],
+            "segments": [sg.model_dump(mode="json") for sg in segs]}
+
+
+@handler(JobType.tts)
+def _tts(ctx: JobContext) -> dict:
+    """Narration audio + draft captions from the exact script (never rewritten by AI here)."""
+    from studio import services
+    from studio.captions.segment import script_words, segment_words
+    from studio.config import get_settings
+    from studio.db.models import MediaAsset
+    from studio.speech.tts import get_provider
+    from studio.storage import ProjectPaths
+
+    p = ctx.payload
+    st = get_settings()
+    provider = get_provider(p.get("provider") or st.tts_provider)
+    voice = p.get("voice") or (st.tts_voice if provider.name == "edge" else "en-us")
+    rate = p.get("rate") or "+0%"
+    with session_scope() as s:
+        services.get_project(s, p["project_id"])
+        asset = MediaAsset(project_id=p["project_id"], kind="narration",
+                           original_filename="narration.wav", source_mode="copy",
+                           status=AssetStatus.ingesting)
+        s.add(asset)
+        s.commit()
+        aid = asset.id
+    paths = ProjectPaths.for_project(p["project_id"]).ensure()
+    out = paths.asset(aid, ".wav")
+    ctx.progress(0.1, "synthesize")
+    try:
+        res = provider.synthesize(p["text"], voice, rate, out)
+    except Exception as e:
+        with session_scope() as s:
+            a = services.get_asset(s, aid)
+            a.status, a.error = AssetStatus.error, str(e)
+            s.add(a)
+            s.commit()
+        raise
+    words = [w.model_dump() for w in res.words] or script_words(res.text, res.duration_ms)
+    segs = segment_words(words, id_prefix="n")
+    with session_scope() as s:
+        a = services.get_asset(s, aid)
+        a.source_path = services.storage_rel(out)
+        a.duration_ms = res.duration_ms
+        a.status = AssetStatus.ready
+        a.meta = res.model_dump()
+        s.add(a)
+        s.commit()
+    return {"asset_id": aid, "duration_ms": res.duration_ms, "provider": res.provider,
+            "voice": res.voice, "rate": res.rate, "text": res.text,
+            "word_timing": "provider" if res.words else "estimated",
+            "segments": [sg.model_dump(mode="json") for sg in segs]}
+
+
 @handler(JobType.render)
 def _render(ctx: JobContext) -> dict:
-    """M0 placeholder: the job type and Render row lifecycle exist; the pipeline lands in M1."""
+    from studio import services
+    from studio.compose import DbResolver
+    from studio.render.pipeline import render_composition
+    from studio.storage import ProjectPaths
+
+    rid = ctx.payload["render_id"]
     with session_scope() as s:
-        r = s.get(Render, ctx.payload.get("render_id"))
-        if r is not None:
+        r = s.get(Render, rid)
+        if r is None:
+            raise ValueError(f"render {rid} not found")
+        r.status = "running"
+        s.add(r)
+        s.commit()
+        paths = ProjectPaths.for_project(r.project_id).ensure()
+        out = paths.render(rid)
+        try:
+            c = _load_composition(s, r.project_id)
+            rep = render_composition(c, out, DbResolver(s, r.project_id),
+                                     paths.root / "work" / f"render-{rid}",
+                                     on_progress=lambda f, st: ctx.progress(f, st))
+        except Exception as e:
             r.status, r.finished_at = "failed", utcnow()
-            r.report = {"error": "render pipeline not implemented yet (M1)"}
+            r.report = {"error": str(e)[-4000:]}
             s.add(r)
             s.commit()
-    raise NotImplementedError("render pipeline not implemented yet (arrives in M1)")
+            raise
+        r.status = "succeeded" if rep.ok else "failed"
+        r.output_path = services.storage_rel(out)
+        r.report = rep.model_dump(mode="json")
+        r.finished_at = utcnow()
+        s.add(r)
+        s.commit()
+    if not rep.ok:
+        bad = ", ".join(f"{c.name}={c.actual}" for c in rep.validation.checks if not c.ok)
+        raise RuntimeError(f"render finished but failed validation: {bad}")
+    return {"render_id": rid, "ok": rep.ok, "output": services.storage_rel(out),
+            "timings_s": rep.timings_s}
 
 
 # ---------------------------------------------------------------- loop

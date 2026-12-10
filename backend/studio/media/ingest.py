@@ -44,6 +44,34 @@ class IngestResult(BaseModel):
     probe: ProbeResult
 
 
+class AudioIngestResult(BaseModel):
+    asset_id: str
+    source_mode: SourceMode
+    source_path: str
+    source: SourceFingerprint
+    original_filename: str
+    probe: ProbeResult
+
+
+def ingest_audio_file(src: Path, project_id: str, asset_id: str,
+                      mode: SourceMode = "reference") -> AudioIngestResult:
+    """Music / narration / (M2) sfx: probe + fingerprint (+ copy). No proxy needed."""
+    src = Path(src).expanduser().resolve(strict=True)
+    info = probe(src, scan_vfr=False)
+    if not info.audio:
+        raise ValueError(f"{src.name} has no audio stream")
+    paths = ProjectPaths.for_project(project_id).ensure()
+    media = src
+    if mode == "copy":
+        dst = paths.asset(asset_id, src.suffix)
+        if src != dst.resolve():
+            ensure_free_space(paths.root, needed_bytes=src.stat().st_size)
+            shutil.copyfile(src, dst)
+        media = dst
+    return AudioIngestResult(asset_id=asset_id, source_mode=mode, source_path=str(media),
+                             source=fingerprint(media), original_filename=src.name, probe=info)
+
+
 class ExtractResult(BaseModel):
     path: str
     start_ms: int
@@ -99,8 +127,9 @@ def ingest_file(
 
     encoder = detect_h264_encoder()
     proxy = paths.proxy(asset_id)
+    audio_outs = {a.index: paths.preview_audio(asset_id, a.index) for a in info.audio}
     run_ffmpeg(
-        proxy_args(media, proxy, info, encoder, get_settings().proxy_height),
+        proxy_args(media, proxy, info, encoder, get_settings().proxy_height, audio_outs),
         duration_ms=info.duration_ms,
         on_progress=lambda f: on_progress(0.1 + 0.8 * f, "proxy"),
     )

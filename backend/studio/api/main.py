@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from studio import services
-from studio.api import fs, jobs, media, projects, renders
+from studio.api import compose, fs, jobs, media, projects, renders
 from studio.db.session import get_engine
 from studio.media.source_ref import SourceUnavailable
 from studio.storage import InsufficientDiskSpace
@@ -44,7 +44,8 @@ def create_app() -> FastAPI:
 
         return {"ok": True, "encoder": detect_h264_encoder()}
 
-    for r in (projects.router, media.router, jobs.router, renders.router, fs.router):
+    for r in (projects.router, media.router, jobs.router, renders.router, fs.router,
+              compose.router):
         app.include_router(r, prefix="/api")
     return app
 

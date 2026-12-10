@@ -58,7 +58,7 @@ def get_asset(s: Session, asset_id: str) -> MediaAsset:
 
 
 def add_local_media(
-    s: Session, project_id: str, path: str | Path, mode: str = "reference"
+    s: Session, project_id: str, path: str | Path, mode: str = "reference", kind: str = "video"
 ) -> tuple[MediaAsset, Job]:
     """Register an on-disk original (e.g. on the NTFS partition) and queue its ingest.
     mode="copy" copies it into storage during ingest."""
@@ -67,7 +67,7 @@ def add_local_media(
     if not p.is_file():
         raise ValueError(f"not a file: {p}")
     asset = MediaAsset(project_id=project_id, original_filename=p.name,
-                       source_mode=mode, source_path=str(p))
+                       source_mode=mode, source_path=str(p), kind=kind)
     s.add(asset)
     s.commit()
     job = enqueue(s, JobType.ingest, {"asset_id": asset.id}, project_id)
@@ -142,6 +142,26 @@ def apply_ingest_result(s: Session, asset: MediaAsset, res: IngestResult) -> Med
             label=guess_audio_label(a.title))
         row.title, row.language = a.title, a.language
         s.add(row)
+    s.commit()
+    s.refresh(asset)
+    return asset
+
+
+def apply_audio_ingest(s: Session, asset: MediaAsset, res) -> MediaAsset:  # noqa: ANN001
+    """Music/narration assets: fingerprint + duration, no proxy."""
+    asset.source_mode = res.source_mode
+    asset.source_path = res.source_path if res.source_mode == "reference" else storage_rel(
+        res.source_path)
+    asset.source_size_bytes = res.source.size_bytes
+    asset.source_mtime_ns = res.source.mtime_ns
+    asset.source_partial_hash = res.source.partial_hash
+    asset.source_status = SourceStatus.ok.value
+    asset.duration_ms = res.probe.duration_ms
+    asset.probe = res.probe.model_dump(mode="json")
+    asset.status = AssetStatus.ready
+    asset.error = None
+    asset.updated_at = utcnow()
+    s.add(asset)
     s.commit()
     s.refresh(asset)
     return asset

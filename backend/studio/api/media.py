@@ -21,6 +21,11 @@ from studio.worker import queue
 router = APIRouter(tags=["media"])
 
 VIDEO_EXTS = {".mkv", ".mp4", ".mov", ".webm", ".avi", ".m4v", ".ts", ".flv"}
+AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
+
+
+def _exts(kind: str) -> set[str]:
+    return VIDEO_EXTS if kind == "video" else AUDIO_EXTS
 
 
 class _Created(MediaOut):
@@ -37,17 +42,17 @@ def add_local(project_id: str, body: LocalMediaIn, s: Session = Depends(get_sess
     path = ensure_under_roots(body.path)
     if not path.is_file():
         raise HTTPException(400, f"not a file: {path}")
-    if path.suffix.lower() not in VIDEO_EXTS:
-        raise HTTPException(400, f"unsupported file type {path.suffix}")
+    if path.suffix.lower() not in _exts(body.kind):
+        raise HTTPException(400, f"unsupported {body.kind} file type {path.suffix}")
     asset, job = services.add_local_media(
-        s, project_id, path, "copy" if body.copy_into_storage else "reference")
+        s, project_id, path, "copy" if body.copy_into_storage else "reference", kind=body.kind)
     return _Created(**_out(s, asset).model_dump(), job=JobOut.of(job))
 
 
 @router.post("/projects/{project_id}/media/upload", response_model=_Created, status_code=201)
 async def upload(
     project_id: str, request: Request, filename: str = Query(..., min_length=1),
-    s: Session = Depends(get_session),
+    kind: str = Query("video", pattern="^(video|music)$"), s: Session = Depends(get_session),
 ):
     """Raw-body streaming upload (`Content-Type: application/octet-stream`).
 
@@ -55,8 +60,8 @@ async def upload(
     """
     services.get_project(s, project_id)
     suffix = Path(filename).suffix.lower()
-    if suffix not in VIDEO_EXTS:
-        raise HTTPException(400, f"unsupported file type {suffix or '(none)'}")
+    if suffix not in _exts(kind):
+        raise HTTPException(400, f"unsupported {kind} file type {suffix or '(none)'}")
     length = int(request.headers.get("content-length") or 0)
     if length > get_settings().max_upload_bytes:
         raise HTTPException(413, "file too large (STUDIO_MAX_UPLOAD_BYTES)")
@@ -64,7 +69,7 @@ async def upload(
     ensure_free_space(paths.root, needed_bytes=length * 2)  # upload + proxy headroom
 
     asset = MediaAsset(project_id=project_id, original_filename=Path(filename).name,
-                       source_mode="copy")
+                       source_mode="copy", kind=kind)
     dst = paths.source(asset.id, suffix)
     tmp = dst.with_suffix(dst.suffix + ".part")
     written = 0
@@ -138,3 +143,29 @@ def proxy(asset_id: str, s: Session = Depends(get_session)) -> FileResponse:
 @router.get("/media/{asset_id}/contact-sheet")
 def contact_sheet(asset_id: str, s: Session = Depends(get_session)) -> FileResponse:
     return _file(services.get_asset(s, asset_id).contact_sheet_path, "image/jpeg")
+
+
+@router.get("/media/{asset_id}/audio/{stream_index}")
+def preview_audio(asset_id: str, stream_index: int, s: Session = Depends(get_session)):
+    """Per-stream preview audio (AAC) made at ingest, for mixing tracks in the browser."""
+    a = services.get_asset(s, asset_id)
+    p = ProjectPaths.for_project(a.project_id).preview_audio(a.id, stream_index)
+    if not p.is_file():
+        raise HTTPException(404, "no preview audio for this stream (re-ingest the clip)")
+    return FileResponse(p, media_type="audio/mp4")
+
+
+AUDIO_MIME = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac",
+              ".flac": "audio/flac", ".ogg": "audio/ogg", ".opus": "audio/ogg"}
+
+
+@router.get("/media/{asset_id}/file")
+def asset_file(asset_id: str, s: Session = Depends(get_session)):
+    """Serve audio assets (narration, music). Videos are served via their proxy only."""
+    a = services.get_asset(s, asset_id)
+    if a.kind == "video":
+        raise HTTPException(400, "use the proxy for video assets")
+    p = services.source_abs_path(a)
+    if not p.is_file():
+        raise HTTPException(404, "file missing")
+    return FileResponse(p, media_type=AUDIO_MIME.get(p.suffix.lower(), "application/octet-stream"))

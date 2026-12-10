@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -74,6 +75,7 @@ class MediaOut(BaseModel):
     contact_sheet_url: str | None
     audio_streams: list[AudioStreamOut]
     probe: dict | None = None
+    meta: dict | None = None
     created_at: datetime
 
     @classmethod
@@ -88,6 +90,7 @@ class MediaOut(BaseModel):
             contact_sheet_url=f"/api/media/{a.id}/contact-sheet" if a.contact_sheet_path else None,
             audio_streams=[AudioStreamOut.of(s) for s in streams],
             probe=a.probe if with_probe else None,
+            meta=a.meta,
             created_at=as_utc(a.created_at),
         )
 
@@ -95,6 +98,7 @@ class MediaOut(BaseModel):
 class LocalMediaIn(BaseModel):
     path: str
     copy_into_storage: bool = False
+    kind: Literal["video", "music"] = "video"
 
 
 class ExtractIn(BaseModel):

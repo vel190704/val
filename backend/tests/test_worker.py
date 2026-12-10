@@ -38,7 +38,7 @@ def test_free_space_guard_fails_job(storage, monkeypatch):
     assert "Not enough disk space" in _job(job.id).error
 
 
-def test_render_placeholder_fails_cleanly(storage):
+def test_render_without_composition_fails_cleanly(storage):
     with session_scope() as s:
         p = services.create_project(s, "t")
         r = Render(project_id=p.id)
@@ -46,7 +46,7 @@ def test_render_placeholder_fails_cleanly(storage):
         s.commit()
         job = queue.enqueue(s, JobType.render, {"render_id": r.id}, p.id)
     assert run_once("w") is False
-    assert "M1" in _job(job.id).error
+    assert "no composition" in _job(job.id).error
     with session_scope() as s:
         assert s.get(Render, r.id).status == "failed"
 

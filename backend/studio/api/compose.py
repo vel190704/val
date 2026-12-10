@@ -1,0 +1,126 @@
+"""Composition (project.json) + AI-draft jobs (transcribe, TTS) + renders."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlmodel import Session
+
+from studio import compose, services
+from studio.api.schemas import JobOut, RenderOut
+from studio.db.models import JobType, Render
+from studio.db.session import get_session
+from studio.worker import queue
+
+router = APIRouter(tags=["composition"])
+
+
+class InitIn(BaseModel):
+    media_id: str
+    in_ms: int | None = Field(None, ge=0)
+    out_ms: int | None = Field(None, gt=0)
+
+
+class TranscribeIn(BaseModel):
+    track_ids: list[str] = Field(default_factory=list)
+    model: str | None = None  # tiny|base|small|medium|large-v3 (or *.en); default from settings
+    language: str | None = None  # None = auto-detect
+
+
+class TtsIn(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+    provider: Literal["edge", "espeak"] | None = None
+    voice: str | None = None
+    rate: str | None = Field(None, pattern=r"^[+-]\d{1,3}%$")
+
+
+def _invalid(e: compose.CompositionInvalid) -> HTTPException:
+    return HTTPException(422, detail=e.errors)
+
+
+@router.get("/projects/{project_id}/composition")
+def get_composition(project_id: str, s: Session = Depends(get_session)) -> dict:
+    c = compose.get_composition(services.get_project(s, project_id))
+    if c is None:
+        raise HTTPException(404, "no composition yet")
+    return c.model_dump(mode="json")
+
+
+@router.put("/projects/{project_id}/composition")
+def put_composition(project_id: str, body: dict, s: Session = Depends(get_session)) -> dict:
+    p = services.get_project(s, project_id)
+    try:
+        c = compose.validate_for_project(s, project_id, body)
+    except compose.CompositionInvalid as e:
+        raise _invalid(e) from e
+    compose.save_composition(s, p, c)
+    return c.model_dump(mode="json")
+
+
+@router.post("/projects/{project_id}/composition/init")
+def init_composition(project_id: str, body: InitIn, s: Session = Depends(get_session)) -> dict:
+    p = services.get_project(s, project_id)
+    m = services.get_asset(s, body.media_id)
+    if m.project_id != project_id:
+        raise HTTPException(404, "media not in this project")
+    try:
+        c = compose.default_composition(p, m, s, body.in_ms, body.out_ms)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    compose.save_composition(s, p, c)
+    return c.model_dump(mode="json")
+
+
+@router.get("/projects/{project_id}/preview")
+def preview(project_id: str, s: Session = Depends(get_session)) -> dict:
+    c = compose.get_composition(services.get_project(s, project_id))
+    if c is None:
+        raise HTTPException(404, "no composition yet")
+    return compose.preview_payload(s, c)
+
+
+def _require_composition(s: Session, project_id: str) -> None:
+    if compose.get_composition(services.get_project(s, project_id)) is None:
+        raise HTTPException(409, "pick a clip first (no composition yet)")
+
+
+@router.post("/projects/{project_id}/transcribe", response_model=JobOut, status_code=201)
+def transcribe(project_id: str, body: TranscribeIn, s: Session = Depends(get_session)):
+    _require_composition(s, project_id)
+    job = queue.enqueue(s, JobType.transcribe, {"project_id": project_id, **body.model_dump()},
+                        project_id)
+    return JobOut.of(job)
+
+
+@router.post("/projects/{project_id}/tts", response_model=JobOut, status_code=201)
+def tts(project_id: str, body: TtsIn, s: Session = Depends(get_session)):
+    services.get_project(s, project_id)
+    job = queue.enqueue(s, JobType.tts, {"project_id": project_id, **body.model_dump()},
+                        project_id)
+    return JobOut.of(job)
+
+
+@router.get("/tts/voices")
+def voices(provider: Literal["edge", "espeak"] = "edge") -> list[dict]:
+    from studio.speech.tts import get_provider
+
+    return [v.model_dump() for v in get_provider(provider).voices()]
+
+
+class RenderCreated(RenderOut):
+    job: JobOut
+
+
+@router.post("/projects/{project_id}/renders", response_model=RenderCreated, status_code=201)
+def create_render(project_id: str, s: Session = Depends(get_session)):
+    _require_composition(s, project_id)
+    r = Render(project_id=project_id)
+    s.add(r)
+    s.commit()
+    job = queue.enqueue(s, JobType.render, {"render_id": r.id}, project_id)
+    r.job_id = job.id
+    s.add(r)
+    s.commit()
+    return RenderCreated(**RenderOut.of(r).model_dump(), job=JobOut.of(job))

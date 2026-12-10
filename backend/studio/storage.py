@@ -4,6 +4,8 @@ storage/projects/<project_id>/
   source/<asset_id>.<ext>        original, byte-for-byte copy
   proxy/<asset_id>.mp4           540p H.264 faststart browser proxy
   proxy/<asset_id>.sheet.jpg     contact sheet
+  proxy/<asset_id>.a<idx>.m4a    per-audio-stream preview audio (browser preview mixing)
+  assets/<asset_id>.<ext>        generated/added audio (TTS narration, music copies)
   work/<asset_id>.<in>-<out>.mkv CFR range extract used for render/transcribe
   renders/<render_id>.mp4
 """
@@ -16,7 +18,7 @@ from pathlib import Path
 
 from studio.config import get_settings
 
-SUBDIRS = ("source", "proxy", "work", "renders")
+SUBDIRS = ("source", "proxy", "work", "renders", "assets")
 
 
 class InsufficientDiskSpace(RuntimeError):
@@ -61,6 +63,12 @@ class ProjectPaths:
 
     def proxy(self, asset_id: str) -> Path:
         return self.root / "proxy" / f"{asset_id}.mp4"
+
+    def preview_audio(self, asset_id: str, stream_index: int) -> Path:
+        return self.root / "proxy" / f"{asset_id}.a{stream_index}.m4a"
+
+    def asset(self, asset_id: str, ext: str) -> Path:
+        return self.root / "assets" / f"{asset_id}{ext.lower()}"
 
     def contact_sheet(self, asset_id: str) -> Path:
         return self.root / "proxy" / f"{asset_id}.sheet.jpg"
