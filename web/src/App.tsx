@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { BrandKitPage } from "./components/BrandKitPage";
 import { LibraryPage } from "./components/LibraryPage";
+import { PlayersPage } from "./components/PlayersPage";
 import { ProjectList } from "./components/ProjectList";
 import { ProjectPage } from "./components/ProjectPage";
 
-/** Tiny hash router: #/, #/p/<projectId>, #/library, #/brand. */
+/** Tiny hash router: #/, #/p/<projectId>, #/library, #/brand, #/players. */
 function useHashRoute(): string[] {
   const parse = () => window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   const [parts, setParts] = useState(parse);
@@ -27,6 +28,7 @@ export function App() {
         <nav className="topnav">
           <a href="#/" className={!section || section === "p" ? "on" : ""}>Projects</a>
           <a href="#/library" className={section === "library" ? "on" : ""}>Library</a>
+          <a href="#/players" className={section === "players" ? "on" : ""}>Players</a>
           <a href="#/brand" className={section === "brand" ? "on" : ""}>Brand kit</a>
         </nav>
       </header>
@@ -35,6 +37,8 @@ export function App() {
           <ProjectPage projectId={id} />
         ) : section === "library" ? (
           <LibraryPage />
+        ) : section === "players" ? (
+          <PlayersPage />
         ) : section === "brand" ? (
           <BrandKitPage />
         ) : (

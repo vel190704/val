@@ -1,4 +1,5 @@
 import type { Composition, HudPanel } from "@studio/composition";
+import { DualPovSection } from "./DualPovSection";
 import { Slider } from "./fields";
 
 // VALORANT HUD regions on a 16:9 recording at default HUD settings (adjust per your settings).
@@ -36,22 +37,26 @@ function HudPanelEditor({ p, set, remove }: { p: HudPanel; set: (patch: Partial<
 export function LayoutPanel({
   comp,
   update,
+  projectId,
+  flush,
 }: {
   comp: Composition;
   update: (fn: (c: Composition) => Composition) => void;
+  projectId: string;
+  flush: () => Promise<void>;
 }) {
   const L = comp.layout;
   return (
     <div className="panel-body">
       <div className="row">
-        {(["center_crop", "blurred_fill", "hud_remix"] as const).map((t) => (
+        {(["center_crop", "blurred_fill", "hud_remix", "dual_pov"] as const).map((t) => (
           <label key={t} className="radio">
             <input
               type="radio"
               checked={L.type === t}
               onChange={() => update((c) => ((c.layout.type = t), c))}
             />
-            {{ center_crop: "Crop around crosshair", blurred_fill: "Full frame on blurred background", hud_remix: "HUD remix" }[t]}
+            {{ center_crop: "Crop around crosshair", blurred_fill: "Full frame on blurred background", hud_remix: "HUD remix", dual_pov: "Two POVs" }[t]}
           </label>
         ))}
       </div>
@@ -82,7 +87,9 @@ export function LayoutPanel({
           <h4>Background</h4>
         </>
       )}
-      {(L.type === "hud_remix" ? L.hud.background : L.type) === "center_crop" ? (
+      {L.type === "dual_pov" ? (
+        <DualPovSection comp={comp} update={update} projectId={projectId} flush={flush} />
+      ) : (L.type === "hud_remix" ? L.hud.background : L.type) === "center_crop" ? (
         <>
           <Slider label="Centre X" value={L.crop.center_x} min={0} max={1} step={0.01}
             onChange={(v) => update((c) => ((c.layout.crop.center_x = v), c))} />

@@ -13,7 +13,9 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const ingest = useJob(ingestJobId, () => media.reload());
   const [showMedia, setShowMedia] = useState(false);
   const videos = media.data?.filter((m) => m.kind === "video") ?? [];
-  const current: Media | undefined = videos[videos.length - 1];
+  // the first ready recording starts the Short; later ones are teammate POVs (the editor
+  // follows the composition's my_pov source once there is one)
+  const current: Media | undefined = videos.find((v) => v.status === "ready") ?? videos[videos.length - 1];
   const ready = current?.status === "ready";
 
   const onAdded = (m: Media & { job: Job }) => {
@@ -34,7 +36,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       </div>
       {project.error && <p className="error">{project.error}</p>}
       {ready && !showMedia ? (
-        <Editor key={current.id} projectId={projectId} media={current} />
+        <Editor key={projectId} projectId={projectId} videos={videos} fallback={current} />
       ) : (
         <div className="cols">
           <section className="panel">

@@ -4,11 +4,11 @@ import { forwardRef, useMemo } from "react";
 
 export const Preview = forwardRef<
   PlayerRef,
-  { comp: Composition; media: PreviewMedia | null; safeZone: boolean; assets: Record<string, AssetSrc>; logoSrc: string | null }
->(function Preview({ comp, media, safeZone, assets, logoSrc }, ref) {
+  { comp: Composition; media: PreviewMedia | null; safeZone: boolean; assets: Record<string, AssetSrc>; logoSrc: string | null; portraits: Record<string, string> }
+>(function Preview({ comp, media, safeZone, assets, logoSrc, portraits }, ref) {
   const inputProps = useMemo(
-    () => ({ composition: comp, mode: "preview" as const, preview: media, showSafeZone: safeZone, assets, logoSrc }),
-    [comp, media, safeZone, assets, logoSrc],
+    () => ({ composition: comp, mode: "preview" as const, preview: media, showSafeZone: safeZone, assets, logoSrc, portraits }),
+    [comp, media, safeZone, assets, logoSrc, portraits],
   );
   return (
     <Player

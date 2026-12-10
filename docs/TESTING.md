@@ -81,6 +81,9 @@ Follow **Make a Short in the web app** in the README. For each clip, tick what w
 - [ ] **Style**: both presets are readable on your phone; nothing important hides under YouTube's buttons (safe-zone guide on).
 - [ ] **Hooks**: add a cold open, a freeze at the kill and a replay. The preview plays them in order and the captions still line up with the voices afterwards.
 - [ ] **HUD remix**: the killfeed panel actually shows *your* killfeed (adjust the rectangle if your HUD scale differs, and tell us the numbers that worked).
+- [ ] **Two POVs** (if a friend sends you their recording of the same round): add it under *Layout → Two POVs*, press **Suggest from audio**. Was the suggested offset right, close, or "unsure"? Note the final offset you used. Try both stacked and picture-in-picture.
+- [ ] **Roster & voices**: add your squad with their agents. If you have per-person voice files (e.g. Craig / a Discord recorder bot), attach one, sync it, transcribe, and check every line got the right speaker. Without voice files, set speakers per line and make one dialogue card.
+- [ ] **Agent portraits**: add one or two to the Library (kind *Agent portrait*); speaker tags should use them, others fall back to a coloured badge.
 - [ ] **Library**: add a meme image, a GIF and a sound effect (with licences). Place them in a Short; the render lists them under Credits.
 - [ ] **Brand kit**: set a logo + @handle, then create a new project. It should start branded.
 - [ ] **Render** succeeds and every check is ✓. **Watch the MP4 on your phone**: audio in sync, captions in time, nothing cut off.

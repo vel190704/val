@@ -2,7 +2,7 @@
 
 A local web app that turns recorded VALORANT gameplay into edited, captioned 1080×1920 Shorts.
 The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs/decisions.md`
-(that log wins over the prompt where they differ).
+(that log wins over the prompt where they differ). M1–M3 are implemented; D-027..D-029 cover M3.
 
 ## Commands
 | Command | What it does |
@@ -39,7 +39,9 @@ polled by one `studio worker` process (no Redis/Celery).
 - `studio/compose.py`: project.json ↔ DB (default composition from an ingested clip, project-aware validation, preview payload). `studio/render/pipeline.py`: extract → base → mix → Remotion overlay → mux → validate → report.
 - `studio/timeline.py` ↔ `packages/composition/src/timeline.ts`: hooks → edit list (clip time → output time). Keep both in sync; `timeline.cases.json` pins them (`STUDIO_UPDATE_GOLDENS=1` regenerates). Base video + source audio stay on clip time; Remotion and the mix apply the edit list.
 - `studio/library.py`: library items (licence required, GIF→MP4), brand kit (`app_settings`), asset-id resolution (project media or library), credits.
-- `web/src/editor/`: the per-project editor (Remotion `<Player>` preview + step panels); `useComposition` does debounced PUTs.
+- `web/src/editor/`: the per-project editor (Remotion `<Player>` preview + step panels); `useComposition` does debounced PUTs. The editor's clip = the composition's `my_pov` source (later videos are teammate POVs). `OffsetControl` is shared by dual POV + voice files.
+- `studio/sync.py`: onset cross-correlation → offset suggestion (`sync` job, `POST /projects/{id}/sync-suggest`). `sync_offset_ms` = other recording's time − main time; `pipeline.sync_source()` turns it into seek + black lead-in.
+- Identity (D-028): `players` table (person) ≠ `roster.players[].agent_id` (per Short) ≠ `Source` (recording). Portraits come only from the library (`agent_portrait`), never bundled.
 - `docker/`, `compose.yaml`, `compose.gpu.yaml`: untested build (no disk locally); see D-023.
 - `studio/db/models.py`: Project, MediaAsset, AudioStream, Job, Render. Audio labels: `game|my_mic|voice_chat|music|ignore|player:<id>`. OBS track titles pre-fill labels via `guess_audio_label`.
 

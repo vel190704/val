@@ -100,6 +100,14 @@ export const LIBRARY_KINDS: [LibraryKind, string][] = [
   ["logo", "Logo"],
 ];
 
+export interface Player {
+  id: string;
+  username: string;
+  is_friend: boolean;
+  main_agent_id: string | null;
+  notes: string | null;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -160,6 +168,12 @@ export const api = {
   libraryUpdate: (id: string, body: Partial<Omit<LibraryItem, "tags">> & { tags?: string }) =>
     req<LibraryItem>("PATCH", `/library/${id}`, body),
   libraryDelete: (id: string) => req<void>("DELETE", `/library/${id}`),
+  players: () => req<Player[]>("GET", "/players"),
+  createPlayer: (b: { username: string; is_friend?: boolean; main_agent_id?: string | null }) => req<Player>("POST", "/players", b),
+  updatePlayer: (id: string, b: Partial<Player>) => req<Player>("PATCH", `/players/${id}`, b),
+  deletePlayer: (id: string) => req<void>("DELETE", `/players/${id}`),
+  addLocalKind: (projectId: string, path: string, kind: "video" | "music" | "speaker", copy = false) =>
+    req<Media & { job: Job }>("POST", `/projects/${projectId}/media/local`, { path, kind, copy_into_storage: copy }),
   fs: (path?: string) =>
     req<FsListing>("GET", path ? `/fs?path=${encodeURIComponent(path)}` : "/fs"),
 };

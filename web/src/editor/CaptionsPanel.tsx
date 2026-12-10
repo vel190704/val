@@ -29,7 +29,12 @@ export function CaptionsPanel({
     if (j.status === "succeeded") setDraft((j.result?.segments as CaptionSegment[]) ?? []);
   });
   const dur = comp.clip.out_ms - comp.clip.in_ms;
-  const sourceTracks = comp.audio.tracks.filter((t) => t.kind === "source");
+  const sourceTracks = comp.audio.tracks.filter((t) => t.kind === "source" || t.kind === "speaker");
+  const players = comp.roster.players;
+  const nameOf = (label: string | null, id: string) => {
+    const pl = label?.startsWith("player:") ? players.find((p) => p.player_id === label.slice(7)) : null;
+    return pl ? `🎙 ${pl.username}` : (label ?? id);
+  };
   const chosen = comp.captions.transcript_track_ids;
 
   const run = async () => {
@@ -89,10 +94,17 @@ export function CaptionsPanel({
                 c.captions.transcript_track_ids = [...set];
                 return c;
               })} />{" "}
-            {t.label ?? t.id}
+            {nameOf(t.label, t.id)}
           </label>
         ))}
       </div>
+      {players.length > 0 && (
+        <label className="row small">
+          <input type="checkbox" checked={comp.captions.speaker_labels}
+            onChange={(e) => update((c) => ((c.captions.speaker_labels = e.target.checked), c))} />
+          Show who's talking (agent portrait + username) above lines with a speaker
+        </label>
+      )}
       <div className="row wrap">
         <select value={model} onChange={(e) => setModel(e.target.value)} aria-label="Whisper model">
           <option value="">model: default</option>
@@ -152,6 +164,21 @@ export function CaptionsPanel({
               <TimeInput label="end" value={s.end_ms} max={dur}
                 onChange={(v) => v > s.start_ms && setSeg(s.id, { end_ms: v })} />
               {s.uncertain && <span className="warn" title="low confidence">⚠</span>}
+              {players.length > 0 && (
+                <select className="small" value={s.speaker_player_id ?? ""} title="who says this line"
+                  onChange={(e) => setSeg(s.id, { speaker_player_id: e.target.value || null })}>
+                  <option value="">speaker: ?</option>
+                  {players.map((p) => <option key={p.player_id} value={p.player_id}>{p.username}</option>)}
+                </select>
+              )}
+              {s.speaker_player_id && (
+                <button className="link small" title="show this line as a dialogue card instead" onClick={() => update((c) => {
+                  c.overlays.push({ id: `d_${s.id}`, type: "player_dialogue", player_id: s.speaker_player_id!, text: s.text,
+                    caption_segment_id: s.id, position: "top", start_ms: s.start_ms, end_ms: s.end_ms });
+                  c.captions.segments = c.captions.segments.filter((x) => x.id !== s.id);
+                  return c;
+                })}>→ card</button>
+              )}
               <button className="link small" onClick={() => update((c) => {
                 c.captions.segments = c.captions.segments.filter((x) => x.id !== s.id);
                 return c;

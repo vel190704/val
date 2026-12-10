@@ -4,7 +4,7 @@ A local app that turns recorded VALORANT gameplay into edited, captioned, vertic
 
 Everything runs on your own machine. Nothing is uploaded, and nothing is published automatically.
 
-> **Status:** M1 + M2 are done: add a clip → pick the moment → captions from the real comms / typed narration → hooks (cold open, freeze, replay, slow-mo, zoom punch, loop ending) → memes & SFX from your library → HUD remix or crop layouts → brand kit → render a validated 1080×1920 MP4. Next: M3 (dual POV, match roster, speaker overlays).
+> **Status:** M1–M3 are done: add a clip → pick the moment → captions from the real comms / typed narration → hooks (cold open, freeze, replay, slow-mo, zoom punch, loop ending) → memes & SFX from your library → crop, HUD remix or two-POV layouts → match roster with agent portraits and per-speaker captions → brand kit → render a validated 1080×1920 MP4. So far it has been tested on generated clips only; real OBS footage is the next test (see [docs/TESTING.md](docs/TESTING.md)).
 
 ## What it does
 
@@ -16,6 +16,8 @@ Everything runs on your own machine. Nothing is uploaded, and nothing is publish
 - **Two caption presets:** `gold_omen_clean` and `purple_outline_bold`. Size, colours, outline, shadow, position and animation can be overridden. Captions stay inside the Shorts safe zones.
 - **Hook tools:** cold-open teaser with a flash, freeze frames ("wait for it…"), slowed instant replays, speed ramps, zoom punches, and a loop-friendly ending.
 - **HUD remix:** float the killfeed, minimap, health bar or score from the recording on top of the gameplay.
+- **Two POVs:** your recording and a teammate's, stacked or picture-in-picture, lined up with an offset you set (or let the app suggest from the audio).
+- **Match roster and speakers:** who played which agent. Speaker tags and dialogue cards show the agent portrait + in-game name, never a photo. One voice file per friend (e.g. from a Discord recorder bot) gives captions with the right speaker on each line; otherwise you pick the speaker per line.
 - **Asset library:** memes (images, videos, GIFs), sound effects, music and logos, each with its licence. Every render lists credits.
 - **Brand kit:** logo, @handle, caption style, default music and ending applied to every new Short.
 - **Renders and validates** the MP4 (size, fps, duration, audio, loudness, full decode) and writes a JSON report next to it.
@@ -93,16 +95,17 @@ Configuration comes from environment variables or a `.env` file in the repo root
 
 1. **New project** → **Add clip**: browse to a recording (or upload one). Ingest makes a 540p preview, a contact sheet and one preview track per audio stream. Check the audio labels under *Recording & audio tracks* (`game`, `my_mic`, `voice_chat`, `music`, `ignore`).
 2. **Clip**: scrub the preview, then set in/out (buttons take the playhead) or type times. 10–40 s works best.
-3. **Layout**: *center crop* (move the centre and zoom; the crosshair is in the middle), *blurred fill* (whole frame over a blurred copy), or *HUD remix* (gameplay plus floating killfeed/minimap/health panels; adjust their rectangles to your HUD).
-4. **Captions**: choose the tracks to transcribe (voice chat is preselected) and press **Transcribe**. Review the draft: fix words, delete lines, adjust times, click words to emphasise. Lines marked ⚠ are ones Whisper was unsure about. Press **Use these captions**.
-5. **Hooks**: scrub the preview and add a cold open (teaser of the payoff), freeze frames, replays, slow-mo, zoom punches, and the loop ending. The preview shows the edited Short.
-6. **Memes & SFX**: pick from the library (or add a file with its licence) and place them at the playhead.
-7. **Narration** (optional): type the exact script, pick a voice, **Generate**, listen, then **Use this narration**. The captions come from your text, not from speech recognition.
-8. **Audio**: per-track volume and mute, add music, ducking under comms and narration.
-9. **Style**: caption preset, size, colours and position, title bar, logo and @handle, or *Apply brand kit*. Keep *safe-zone guide* on to see what YouTube's UI covers.
-10. **Render**: produces the MP4 plus a checklist (size, fps, loudness, full decode), credits for library assets, and a download link. Nothing is uploaded anywhere.
+3. **Layout**: *center crop* (move the centre and zoom; the crosshair is in the middle), *blurred fill* (whole frame over a blurred copy), *HUD remix* (gameplay plus floating killfeed/minimap/health panels; adjust their rectangles to your HUD), or *Two POVs* (pick or add a teammate's recording, then set the offset: **Suggest from audio** proposes one, and the ±10/±100 ms buttons fine-tune it until the shots line up).
+4. **Roster & voices**: add the players in this match (from the **Players** list or new) and the agent each played. **+ voice file** attaches that player's own voice recording; sync it like a POV.
+5. **Captions**: choose the tracks to transcribe (voice chat and voice files are preselected) and press **Transcribe**. Review the draft: fix words, delete lines, adjust times, click words to emphasise, set who said each line, or turn a line into a dialogue card (**→ card**). Lines marked ⚠ are ones Whisper was unsure about. Press **Use these captions**.
+6. **Hooks**: scrub the preview and add a cold open (teaser of the payoff), freeze frames, replays, slow-mo, zoom punches, and the loop ending. The preview shows the edited Short.
+7. **Memes & SFX**: pick from the library (or add a file with its licence) and place them at the playhead.
+8. **Narration** (optional): type the exact script, pick a voice, **Generate**, listen, then **Use this narration**. The captions come from your text, not from speech recognition.
+9. **Audio**: per-track volume and mute, add music, ducking under comms and narration.
+10. **Style**: caption preset, size, colours and position, title bar, logo and @handle, or *Apply brand kit*. Keep *safe-zone guide* on to see what YouTube's UI covers.
+11. **Render**: produces the MP4 plus a checklist (size, fps, loudness, full decode), credits for library assets, and a download link. Nothing is uploaded anywhere.
 
-Set up the **Library** (memes, SFX, music, logos) and the **Brand kit** from the top bar once; every project can use them.
+Set up the **Library** (memes, SFX, music, logos, agent portraits), **Players** and the **Brand kit** from the top bar once; every project can use them. Agent portraits are not included (they're Riot's artwork): add the ones you have the right to use, otherwise a coloured badge is shown.
 
 Try it without any footage: `make e2e` generates a synthetic clip with spoken comms and runs the whole pipeline (ingest → extract → transcribe → captions → render → validate) into `storage/e2e/short.mp4`.
 

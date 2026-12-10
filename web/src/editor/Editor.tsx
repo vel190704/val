@@ -11,43 +11,51 @@ import { MemesPanel } from "./MemesPanel";
 import { NarrationPanel } from "./NarrationPanel";
 import { Preview } from "./Preview";
 import { RenderPanel } from "./RenderPanel";
+import { RosterPanel } from "./RosterPanel";
 import { StylePanel } from "./StylePanel";
 import { useComposition } from "./useComposition";
 
 const STEPS = [
   ["clip", "1 · Clip"],
   ["layout", "2 · Layout"],
-  ["captions", "3 · Captions"],
-  ["hooks", "4 · Hooks"],
-  ["memes", "5 · Memes & SFX"],
-  ["narration", "6 · Narration"],
-  ["audio", "7 · Audio"],
-  ["style", "8 · Style"],
-  ["render", "9 · Render"],
+  ["roster", "3 · Roster & voices"],
+  ["captions", "4 · Captions"],
+  ["hooks", "5 · Hooks"],
+  ["memes", "6 · Memes & SFX"],
+  ["narration", "7 · Narration"],
+  ["audio", "8 · Audio"],
+  ["style", "9 · Style"],
+  ["render", "10 · Render"],
 ] as const;
 type Step = (typeof STEPS)[number][0];
 
-export function Editor({ projectId, media }: { projectId: string; media: Media }) {
+/** `videos`: the project's recordings; the clip is the composition's my_pov source (falls back to `fallback`). */
+export function Editor({ projectId, videos, fallback }: { projectId: string; videos: Media[]; fallback: Media }) {
   const { comp, loaded, state, errors, update, replace, flush } = useComposition(projectId);
   const [step, setStep] = useState<Step>("clip");
   const [safeZone, setSafeZone] = useState(true);
   const [preview, setPreview] = useState<PreviewMedia | null>(null);
   const [assets, setAssets] = useState<Record<string, AssetSrc>>({});
   const [logoSrc, setLogoSrc] = useState<string | null>(null);
+  const [portraits, setPortraits] = useState<Record<string, string>>({});
   const player = useRef<PlayerRef>(null);
 
   // the preview payload depends on tracks/gains/music: refresh after each save
   useEffect(() => {
     if (state === "saved" || (loaded && comp && !preview)) {
-      api.get<{ preview: PreviewMedia | null; assets?: Record<string, AssetSrc>; logoSrc?: string | null }>(`/projects/${projectId}/preview`)
+      api.get<{ preview: PreviewMedia | null; assets?: Record<string, AssetSrc>; logoSrc?: string | null; portraits?: Record<string, string> }>(`/projects/${projectId}/preview`)
         .then((r) => {
           setPreview(r.preview);
           setAssets(r.assets ?? {});
           setLogoSrc(r.logoSrc ?? null);
+          setPortraits(r.portraits ?? {});
         }).catch(() => undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, loaded, projectId]);
+
+  const mainId = comp?.sources.find((s) => s.role === "my_pov")?.media_id;
+  const media = videos.find((v) => v.id === mainId) ?? fallback;
 
   if (!loaded) return <p className="muted">loading…</p>;
   if (!comp) {
@@ -73,7 +81,7 @@ export function Editor({ projectId, media }: { projectId: string; media: Media }
   return (
     <div className="editor">
       <div className="editor-preview">
-        <Preview ref={player} comp={comp} media={preview} safeZone={safeZone} assets={assets} logoSrc={logoSrc} />
+        <Preview ref={player} comp={comp} media={preview} safeZone={safeZone} assets={assets} logoSrc={logoSrc} portraits={portraits} />
         <div className="row small">
           <label><input type="checkbox" checked={safeZone} onChange={(e) => setSafeZone(e.target.checked)} /> safe-zone guide</label>
           <span className={`save ${state}`}>{{ idle: "", dirty: "editing…", saving: "saving…", saved: "saved", error: "not saved" }[state]}</span>
@@ -87,7 +95,8 @@ export function Editor({ projectId, media }: { projectId: string; media: Media }
           ))}
         </nav>
         {step === "clip" && <ClipPanel comp={comp} media={media} update={update} />}
-        {step === "layout" && <LayoutPanel comp={comp} update={update} />}
+        {step === "layout" && <LayoutPanel comp={comp} update={update} projectId={projectId} flush={flush} />}
+        {step === "roster" && <RosterPanel comp={comp} update={update} projectId={projectId} flush={flush} seek={seek} />}
         {step === "captions" && (
           <CaptionsPanel comp={comp} projectId={projectId} update={update} seek={seek} playheadMs={playheadMs} />
         )}
