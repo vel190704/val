@@ -3,7 +3,7 @@ SHELL := /bin/bash
 UV := uv --directory backend
 FIXTURES := backend/tests/fixtures
 
-.PHONY: help setup dev test lint fixtures gen-types check-types render-sample check-tools
+.PHONY: help setup dev test lint fixtures gen-types check-types render-sample check-tools e2e
 
 help:  ## list targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -37,3 +37,6 @@ check-types:  ## fail if generated TS types are stale
 
 render-sample:  ## headless render of the M1 sample project
 	$(UV) run studio render tests/fixtures/project_m1.json -o ../storage/renders/sample.mp4
+
+e2e:  ## whole M1 pipeline on a generated speech clip -> storage/e2e/short.mp4
+	$(UV) run python -m studio.devtools.e2e
