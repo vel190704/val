@@ -79,6 +79,10 @@ Follow **Make a Short in the web app** in the README. For each clip, tick what w
 - [ ] **Narration** (try once): generate a line, use it, and the captions match the voice.
 - [ ] **Audio**: comms are clearly audible over the game; music ducks when people talk.
 - [ ] **Style**: both presets are readable on your phone; nothing important hides under YouTube's buttons (safe-zone guide on).
+- [ ] **Hooks**: add a cold open, a freeze at the kill and a replay. The preview plays them in order and the captions still line up with the voices afterwards.
+- [ ] **HUD remix**: the killfeed panel actually shows *your* killfeed (adjust the rectangle if your HUD scale differs, and tell us the numbers that worked).
+- [ ] **Library**: add a meme image, a GIF and a sound effect (with licences). Place them in a Short; the render lists them under Credits.
+- [ ] **Brand kit**: set a logo + @handle, then create a new project. It should start branded.
 - [ ] **Render** succeeds and every check is ✓. **Watch the MP4 on your phone**: audio in sync, captions in time, nothing cut off.
 
 Try at least: one clip with lots of talking, one with almost none, one 60 fps and one 30 fps (if you can), and one with music added.

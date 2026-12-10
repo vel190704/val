@@ -8,7 +8,7 @@ The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs
 | Command | What it does |
 |---|---|
 | `make setup` | `uv sync` (backend) + `pnpm install` |
-| `make test` | generate fixtures (if ffmpeg present) + pytest |
+| `make test` | generate fixtures (if ffmpeg present) + pytest + TS timeline tests (`node --test`) |
 | `make lint` | ruff + `pnpm -r typecheck` |
 | `make fixtures` | tiny ffmpeg-generated clips into `backend/tests/fixtures/` |
 | `make gen-types` / `make check-types` | Pydantic → JSON Schema → TS types / staleness check |
@@ -37,6 +37,8 @@ polled by one `studio worker` process (no Redis/Celery).
 - `studio/worker/queue.py`: enqueue / claim / progress / finish / fail / requeue / recover_orphans.
 - `studio/worker/runner.py`: `@handler(JobType.x)` functions + the poll loop.
 - `studio/compose.py`: project.json ↔ DB (default composition from an ingested clip, project-aware validation, preview payload). `studio/render/pipeline.py`: extract → base → mix → Remotion overlay → mux → validate → report.
+- `studio/timeline.py` ↔ `packages/composition/src/timeline.ts`: hooks → edit list (clip time → output time). Keep both in sync; `timeline.cases.json` pins them (`STUDIO_UPDATE_GOLDENS=1` regenerates). Base video + source audio stay on clip time; Remotion and the mix apply the edit list.
+- `studio/library.py`: library items (licence required, GIF→MP4), brand kit (`app_settings`), asset-id resolution (project media or library), credits.
 - `web/src/editor/`: the per-project editor (Remotion `<Player>` preview + step panels); `useComposition` does debounced PUTs.
 - `docker/`, `compose.yaml`, `compose.gpu.yaml`: untested build (no disk locally); see D-023.
 - `studio/db/models.py`: Project, MediaAsset, AudioStream, Job, Render. Audio labels: `game|my_mic|voice_chat|music|ignore|player:<id>`. OBS track titles pre-fill labels via `guess_audio_label`.
@@ -56,6 +58,8 @@ polled by one `studio worker` process (no Redis/Celery).
 - Tests: `@pytest.mark.ffmpeg` for anything needing ffmpeg; they skip if it's absent.
 
 ## Gotchas
+- Composition `duration_ms` is the **output** length (after hooks); `clip.duration_ms` is the clip. The base video and extract use the clip length.
+- Stopping a background `scripts/dev.sh`: SIGINT is ignored for background jobs of non-interactive shells. Send TERM to the `^bash scripts/dev.sh` pid; `pkill -f "bash scripts/dev.sh"` also matches (and kills) the calling shell.
 - Disk on the dev laptop is tight (~3.6 GB free at project start). Keep fixtures tiny; clean `storage/` freely.
 - MKV headers lie about VFR: `avg_frame_rate` equals `r_frame_rate` even when frame gaps vary. `probe.py` samples packet pts from the first 10 s instead. MKV pts are ms-rounded (60 fps → 16/17 ms gaps), hence the tolerance in `detect_vfr`.
 - NVENC verified working on the RTX 4060 with Ubuntu ffmpeg 8.0.1; `STUDIO_FORCE_ENCODER=libx264` forces the fallback.

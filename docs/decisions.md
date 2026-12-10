@@ -124,3 +124,21 @@ Remotion 4.0.549 (all `remotion`/`@remotion/*` pinned to the same exact version,
 - `CLIPS_DIR` (required, from `.env`) is mounted **read-only** at `/clips` and is the only source root; storage is a bind mount (`STORAGE_DIR`, default `./storage/docker`, separate from native storage because the DB holds container paths).
 - `STUDIO_FORCE_ENCODER` and `STUDIO_NODE_BIN` now go through Settings, so `.env` works for them too.
 - **Not built locally** (the dev laptop has ~2 GB free). Validated with `docker compose config` only. Debian's ffmpeg is 5.1 vs 8.0 natively; all filters used exist in 5.1. The first real build is part of the tester checklist.
+
+## D-024 Hooks = an edit list, authored on the clip timeline (2026-12-10)
+- Cold open, freeze frames, instant replays and speed ramps change *time*, so they live in `hooks` (not `overlays`). FreezeFrame/Replay were moved out of the overlay union: no saved project used them (M1 rendered none).
+- Everything (captions, overlays, asset audio, hooks) stays on the **clip timeline**. `build_edit_list` turns hooks into ordered pieces (`teaser | main | freeze | replay`, each a clip range at a speed; 0 = held frame). Rules: teaser first, then the main pass front to back; at one cut point freezes come before replays; replays are inserted right after their `to_ms`.
+- Clip → output mapping goes through the main pass only (`map(t, side)`: starts land after an insert, ends before it). So captions/memes appear once, and a caption spanning a freeze stretches over it. Teasers and replays re-show picture + source audio, not captions/memes.
+- Implemented twice (Python for audio/durations/validation, TS for Remotion/preview) and pinned by `packages/composition/src/timeline.cases.json`, which pytest regenerates/compares and `node --test` checks. TS mirrors Python's banker's rounding.
+- Video edits run in Remotion over the clip-timeline FFmpeg base (`<Sequence>` per piece, `<OffthreadVideo playbackRate>`, `<Freeze>`), so preview and export share one implementation. Audio edits run in FFmpeg: each source track is split per piece (`atrim` + chained `atempo`, `aevalsrc` silence for freezes) and concatenated, *before* gain/ducking/loudnorm, so comms still duck music.
+- Loop ending: the first output frame cross-fades in over the last `crossfade_ms` (video only; the master audio fade-out already ends the loop softly).
+- Known limits: a zoom punch on `hud_remix` also scales the HUD panels (they're baked into the base layer); speed ramps change pitch-preserved audio tempo only between 0.25× and 4×.
+
+## D-025 HUD remix layout (2026-12-10)
+`layout.type = "hud_remix"`: a center-crop or blurred-fill background plus HUD panels, each a source rectangle (fractions of the frame) scaled onto the canvas with an optional solid border (FFmpeg `crop,scale,pad` + `overlay`; CSS mirror in `layout.ts::hudPanelGeom`). Presets assume VALORANT's default 16:9 HUD (killfeed, minimap, health/abilities, score/timer); the creator adjusts the rectangles because HUD scale/minimap size are user settings. Rounded corners were skipped (no cheap FFmpeg equivalent; preview must match export). Golden frame `layout_hud_remix.png`.
+
+## D-026 Asset library + brand kit (2026-12-10)
+- `library_items` table, shared by all projects; files are **always copied** into `storage/library/` (small, must not vanish), max 200 MB each. Kinds: `meme_image`, `meme_video`, `sfx`, `music`, `logo`. A licence string is **required**; source URL, credit line, notes and tags are optional. Every render's report carries `credits` for the library items it used, and the Render tab shows them as paste-ready lines.
+- GIFs are converted to H.264 MP4 on import: Remotion can't render GIFs frame-accurately through `<Img>`.
+- Overlays and music reference library items by id, just like project media. Validation accepts either, the resolver and preview URLs dispatch by table.
+- Brand kit = one JSON row in `app_settings` (branding, caption preset + overrides, title-bar style, default music, loop ending). New projects start from it; *Apply brand kit* restyles an existing project without touching its content.

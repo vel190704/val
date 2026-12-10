@@ -4,7 +4,7 @@ A local app that turns recorded VALORANT gameplay into edited, captioned, vertic
 
 Everything runs on your own machine. Nothing is uploaded, and nothing is published automatically.
 
-> **Status:** M1 is done: add a clip → pick the moment → captions from the real comms / typed narration → audio mix → style → render a validated 1080×1920 MP4, all from the web app (or the CLI). Next: M2 (HUD remix, hook tools, memes/SFX/music library, brand kit) and M3 (dual POV, roster, speaker overlays).
+> **Status:** M1 + M2 are done: add a clip → pick the moment → captions from the real comms / typed narration → hooks (cold open, freeze, replay, slow-mo, zoom punch, loop ending) → memes & SFX from your library → HUD remix or crop layouts → brand kit → render a validated 1080×1920 MP4. Next: M3 (dual POV, match roster, speaker overlays).
 
 ## What it does
 
@@ -14,6 +14,10 @@ Everything runs on your own machine. Nothing is uploaded, and nothing is publish
 - **Optional narration:** you type the exact script and TTS reads it (edge-tts en-IN/ta-IN voices, or espeak offline). Captions are built from your script.
 - **Mixes the audio:** per-track gain and mute, music that ducks under comms and narration, fades, and loudness normalised to −14 LUFS / −1 dBTP.
 - **Two caption presets:** `gold_omen_clean` and `purple_outline_bold`. Size, colours, outline, shadow, position and animation can be overridden. Captions stay inside the Shorts safe zones.
+- **Hook tools:** cold-open teaser with a flash, freeze frames ("wait for it…"), slowed instant replays, speed ramps, zoom punches, and a loop-friendly ending.
+- **HUD remix:** float the killfeed, minimap, health bar or score from the recording on top of the gameplay.
+- **Asset library:** memes (images, videos, GIFs), sound effects, music and logos, each with its licence. Every render lists credits.
+- **Brand kit:** logo, @handle, caption style, default music and ending applied to every new Short.
 - **Renders and validates** the MP4 (size, fps, duration, audio, loudness, full decode) and writes a JSON report next to it.
 
 Every AI output (transcript captions, TTS captions) is a **draft** that you review and edit before it goes into the project.
@@ -89,12 +93,16 @@ Configuration comes from environment variables or a `.env` file in the repo root
 
 1. **New project** → **Add clip**: browse to a recording (or upload one). Ingest makes a 540p preview, a contact sheet and one preview track per audio stream. Check the audio labels under *Recording & audio tracks* (`game`, `my_mic`, `voice_chat`, `music`, `ignore`).
 2. **Clip**: scrub the preview, then set in/out (buttons take the playhead) or type times. 10–40 s works best.
-3. **Layout**: *center crop* (move the centre and zoom; the crosshair is in the middle) or *blurred fill* (whole frame over a blurred copy).
+3. **Layout**: *center crop* (move the centre and zoom; the crosshair is in the middle), *blurred fill* (whole frame over a blurred copy), or *HUD remix* (gameplay plus floating killfeed/minimap/health panels; adjust their rectangles to your HUD).
 4. **Captions**: choose the tracks to transcribe (voice chat is preselected) and press **Transcribe**. Review the draft: fix words, delete lines, adjust times, click words to emphasise. Lines marked ⚠ are ones Whisper was unsure about. Press **Use these captions**.
-5. **Narration** (optional): type the exact script, pick a voice, **Generate**, listen, then **Use this narration**. The captions come from your text, not from speech recognition.
-6. **Audio**: per-track volume and mute, add music, ducking under comms and narration.
-7. **Style**: caption preset, size, colours and position, plus an optional title bar. (Logo: set `branding.logo_path` in project.json for now; the brand kit UI is M2.) Keep *safe-zone guide* on to see what YouTube's UI covers.
-8. **Render**: produces the MP4 plus a checklist (size, fps, loudness, full decode) and a download link. Nothing is uploaded anywhere.
+5. **Hooks**: scrub the preview and add a cold open (teaser of the payoff), freeze frames, replays, slow-mo, zoom punches, and the loop ending. The preview shows the edited Short.
+6. **Memes & SFX**: pick from the library (or add a file with its licence) and place them at the playhead.
+7. **Narration** (optional): type the exact script, pick a voice, **Generate**, listen, then **Use this narration**. The captions come from your text, not from speech recognition.
+8. **Audio**: per-track volume and mute, add music, ducking under comms and narration.
+9. **Style**: caption preset, size, colours and position, title bar, logo and @handle, or *Apply brand kit*. Keep *safe-zone guide* on to see what YouTube's UI covers.
+10. **Render**: produces the MP4 plus a checklist (size, fps, loudness, full decode), credits for library assets, and a download link. Nothing is uploaded anywhere.
+
+Set up the **Library** (memes, SFX, music, logos) and the **Brand kit** from the top bar once; every project can use them.
 
 Try it without any footage: `make e2e` generates a synthetic clip with spoken comms and runs the whole pipeline (ingest → extract → transcribe → captions → render → validate) into `storage/e2e/short.mp4`.
 
@@ -114,7 +122,7 @@ uv run studio worker --until-idle
 uv run studio render tests/fixtures/project_m1.json -o /tmp/short.mp4
 ```
 
-`tests/fixtures/project_m1.json` is a complete example. It uses blurred fill, purple captions, comms + game audio, and a music loop that ducks under comms. Run `make fixtures` first to generate the media it uses.
+`tests/fixtures/project_m2.json` shows every M2 feature (HUD remix, cold open, freeze, replay, speed ramp, memes, SFX, loop ending). `tests/fixtures/project_m1.json` is the simpler M1 example. It uses blurred fill, purple captions, comms + game audio, and a music loop that ducks under comms. Run `make fixtures` first to generate the media it uses.
 
 ## Recording tips (OBS)
 
