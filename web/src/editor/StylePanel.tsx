@@ -1,13 +1,21 @@
 import { PRESETS, type Composition, type StyleOverrides } from "@studio/composition";
+import { useState } from "react";
+import { api } from "../api";
+import { BrandingFields } from "./BrandingFields";
 import { Slider } from "./fields";
 
 export function StylePanel({
   comp,
   update,
+  projectId,
+  replace,
 }: {
   comp: Composition;
   update: (fn: (c: Composition) => Composition) => void;
+  projectId: string;
+  replace: (c: Composition) => void;
 }) {
+  const [msg, setMsg] = useState<string | null>(null);
   const o = comp.captions.style_overrides;
   const p = PRESETS[comp.captions.style_preset];
   const set = (patch: Partial<StyleOverrides>) =>
@@ -61,6 +69,20 @@ export function StylePanel({
       <h4>Title bar</h4>
       <input placeholder="optional, e.g. 'when your duo finally listens'" value={comp.title_bar.text ?? ""}
         onChange={(e) => update((c) => ((c.title_bar.text = e.target.value || null), c))} />
+      <h4>Logo &amp; handle</h4>
+      <BrandingFields b={comp.branding} set={(patch) => update((c) => ((c.branding = { ...c.branding, ...patch }), c))} />
+      <div className="row">
+        <button className="secondary" onClick={async () => {
+          try {
+            replace(await api.post<Composition>(`/projects/${projectId}/composition/apply-brand-kit`));
+            setMsg("Brand kit applied.");
+          } catch (e) {
+            setMsg(String((e as Error).message));
+          }
+        }}>Apply brand kit</button>
+        <a className="small" href="#/brand">edit brand kit</a>
+        {msg && <span className="small muted">{msg}</span>}
+      </div>
     </div>
   );
 }

@@ -7,6 +7,7 @@ interface Check { name: string; ok: boolean; expected: string | null; actual: st
 interface Render {
   id: string; status: string; output_url: string | null; created_at: string;
   report: { ok?: boolean; error?: string; encoder?: string; timings_s?: Record<string, number>;
+    credits?: { id: string; name: string; licence: string; attribution: string | null; source_url: string | null }[];
     validation?: { checks: Check[] } } | null;
 }
 
@@ -50,6 +51,12 @@ export function RenderPanel({ projectId, flush }: { projectId: string; flush: ()
                 </li>
               ))}
             </ul>
+          )}
+          {latest.report?.credits && latest.report.credits.length > 0 && (
+            <div className="small">
+              <b>Credits</b> (paste into the video description):
+              <pre className="credits">{latest.report.credits.map((c) => `${c.attribution || c.name} (${c.licence})${c.source_url ? ` ${c.source_url}` : ""}`).join("\n")}</pre>
+            </div>
           )}
           {latest.report?.timings_s && (
             <p className="muted small">

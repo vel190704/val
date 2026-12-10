@@ -103,3 +103,12 @@ export function mapComposition(c: Composition, el: EditList): Composition {
     overlays: c.overlays.map((o) => span(o, "start_ms", "end_ms")),
   };
 }
+
+/** Output time -> clip time (for "at playhead" in the editor). Inside a teaser/replay this is
+ * the clip moment being shown; inside a freeze it is the frozen moment. */
+export function unmapTime(el: EditList, outMs: number): number {
+  const p = el.pieces.find((x) => outMs >= x.out_start_ms && outMs < x.out_end_ms) ?? el.pieces[el.pieces.length - 1];
+  if (!p) return outMs;
+  if (p.speed === 0) return p.src_start_ms;
+  return Math.min(p.src_end_ms, p.src_start_ms + Math.round((outMs - p.out_start_ms) * p.speed));
+}

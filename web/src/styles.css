@@ -96,3 +96,31 @@ textarea { width: 100%; resize: vertical; }
 .muted-row { opacity: .55; }
 .render-video { width: 220px; aspect-ratio: 9/16; background: black; border-radius: 6px; display: block; margin: 8px 0; }
 .checks { list-style: none; padding: 0; columns: 2; }
+
+/* M2: nav, library, hooks */
+.topbar { display: flex; align-items: center; gap: 24px; }
+.topnav { display: flex; gap: 16px; }
+.topnav a { color: var(--muted); text-decoration: none; }
+.topnav a.on, .topnav a:hover { color: var(--text); }
+.grow { flex: 1; min-width: 0; }
+.col { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+.danger { color: var(--accent) !important; }
+label.button { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); cursor: pointer; }
+label.button.disabled { opacity: 0.5; cursor: not-allowed; }
+.lib-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lib-item { display: flex; gap: 12px; align-items: flex-start; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.lib-add { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.lib-picker { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 8px 0; }
+.lib-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.lib-grid li { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 10px; background: var(--line); color: var(--muted); }
+.hooks h4, .panel-body h4 { margin-bottom: 4px; }
+.hook-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.hook-row .slider { flex: 1; min-width: 180px; }
+.hook-card { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+.hook-card summary { cursor: pointer; list-style: none; }
+.grid2 label:has(> input[type="checkbox"]) { justify-content: flex-start; }
+.hook-card .slider { margin: 2px 0; }
+.credits { background: var(--bg); border: 1px solid var(--line); padding: 6px 8px; border-radius: 6px; white-space: pre-wrap; }

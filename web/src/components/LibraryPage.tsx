@@ -1,0 +1,186 @@
+import { useState } from "react";
+import { api, fmtBytes, fmtMs, LIBRARY_KINDS, uploadLibrary, type LibraryItem, type LibraryKind } from "../api";
+import { FilePicker } from "../editor/FilePicker";
+import { useLoad } from "../hooks";
+
+const EXTS: Record<string, string[]> = {
+  image: [".png", ".jpg", ".jpeg", ".webp", ".gif"],
+  video: [".mp4", ".webm", ".mov"],
+  audio: [".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"],
+};
+const ALL_EXTS = [...EXTS.image!, ...EXTS.video!, ...EXTS.audio!];
+
+export function Thumb({ it, size = 72 }: { it: LibraryItem; size?: number }) {
+  if (it.kind === "meme_image" || it.kind === "logo")
+    return <img src={it.url} alt="" style={{ width: size, height: size, objectFit: "contain", background: "#222" }} />;
+  if (it.kind === "meme_video")
+    return <video src={it.url} muted loop autoPlay playsInline style={{ width: size, height: size, objectFit: "contain", background: "#222" }} />;
+  return <audio src={it.url} controls style={{ width: size * 3 }} />;
+}
+
+/** Add a file to the library: browse source roots or upload. Licence is required. */
+export function LibraryAdd({ kind, onAdded }: { kind?: LibraryKind; onAdded: (it: LibraryItem) => void }) {
+  const [licence, setLicence] = useState("");
+  const [source, setSource] = useState("");
+  const [attribution, setAttribution] = useState("");
+  const [tags, setTags] = useState("");
+  const [mode, setMode] = useState<"browse" | "upload" | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [prog, setProg] = useState<number | null>(null);
+  const meta = { licence, kind, source_url: source || undefined, attribution: attribution || undefined, tags };
+  const ready = licence.trim().length > 0;
+  const done = (it: LibraryItem) => {
+    setMode(null);
+    setProg(null);
+    onAdded(it);
+  };
+  return (
+    <div className="lib-add">
+      <div className="grid2">
+        <label>Licence * <input value={licence} onChange={(e) => setLicence(e.target.value)} placeholder="CC0, CC BY 4.0, own work, unknown…" /></label>
+        <label>Source URL <input value={source} onChange={(e) => setSource(e.target.value)} placeholder="where it came from" /></label>
+        <label>Credit line <input value={attribution} onChange={(e) => setAttribution(e.target.value)} placeholder="if the licence asks for one" /></label>
+        <label>Tags <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="reaction, bruh" /></label>
+      </div>
+      <div className="row">
+        <button disabled={!ready} onClick={() => setMode(mode === "browse" ? null : "browse")}>Browse files…</button>
+        <label className={`button secondary ${ready ? "" : "disabled"}`}>
+          Upload…
+          <input
+            type="file"
+            hidden
+            disabled={!ready}
+            accept={ALL_EXTS.join(",")}
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              setErr(null);
+              try {
+                done(await uploadLibrary(f, meta, setProg));
+              } catch (x) {
+                setErr(String((x as Error).message));
+                setProg(null);
+              }
+            }}
+          />
+        </label>
+        {!ready && <span className="muted small">Fill in the licence first: every render lists credits.</span>}
+        {prog !== null && <span className="small">uploading {Math.round(prog * 100)}%</span>}
+      </div>
+      {mode === "browse" && (
+        <FilePicker
+          exts={ALL_EXTS}
+          onPick={async (path) => {
+            setErr(null);
+            try {
+              done(await api.libraryAddLocal({ path, ...meta }));
+            } catch (x) {
+              setErr(String((x as Error).message));
+            }
+          }}
+        />
+      )}
+      {err && <p className="error">{err}</p>}
+    </div>
+  );
+}
+
+function ItemRow({ it, onChange, onDelete }: { it: LibraryItem; onChange: (it: LibraryItem) => void; onDelete: () => void }) {
+  const [edit, setEdit] = useState(false);
+  const [d, setD] = useState({ name: it.name, licence: it.licence, attribution: it.attribution ?? "", source_url: it.source_url ?? "", tags: it.tags.join(", "), kind: it.kind });
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <li className="lib-item">
+      <Thumb it={it} />
+      <div className="grow">
+        {edit ? (
+          <div className="grid2">
+            <label>Name <input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} /></label>
+            <label>Kind
+              <select value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value as LibraryKind })}>
+                {LIBRARY_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </label>
+            <label>Licence <input value={d.licence} onChange={(e) => setD({ ...d, licence: e.target.value })} /></label>
+            <label>Credit line <input value={d.attribution} onChange={(e) => setD({ ...d, attribution: e.target.value })} /></label>
+            <label>Source URL <input value={d.source_url} onChange={(e) => setD({ ...d, source_url: e.target.value })} /></label>
+            <label>Tags <input value={d.tags} onChange={(e) => setD({ ...d, tags: e.target.value })} /></label>
+          </div>
+        ) : (
+          <>
+            <b>{it.name}</b> <span className="muted small">{LIBRARY_KINDS.find(([k]) => k === it.kind)?.[1]} · {fmtBytes(it.size_bytes)}{it.duration_ms ? ` · ${fmtMs(it.duration_ms)}` : ""}{it.width ? ` · ${it.width}×${it.height}` : ""}</span>
+            <div className="small">
+              Licence: <b>{it.licence}</b>
+              {it.attribution && <> · credit: {it.attribution}</>}
+              {it.source_url && <> · <a href={it.source_url} target="_blank" rel="noreferrer">source</a></>}
+            </div>
+            {it.tags.length > 0 && <div className="tags">{it.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>}
+          </>
+        )}
+        {err && <p className="error small">{err}</p>}
+      </div>
+      <div className="col">
+        {edit ? (
+          <>
+            <button
+              onClick={async () => {
+                try {
+                  onChange(await api.libraryUpdate(it.id, { ...d, attribution: d.attribution || null, source_url: d.source_url || null }));
+                  setEdit(false);
+                  setErr(null);
+                } catch (x) {
+                  setErr(String((x as Error).message));
+                }
+              }}
+            >
+              Save
+            </button>
+            <button className="link small" onClick={() => setEdit(false)}>cancel</button>
+          </>
+        ) : (
+          <>
+            <button className="secondary" onClick={() => setEdit(true)}>Edit</button>
+            <button className="link small danger" onClick={() => confirm(`Delete ${it.name} from the library?`) && onDelete()}>delete</button>
+          </>
+        )}
+      </div>
+    </li>
+  );
+}
+
+export function LibraryPage() {
+  const [kind, setKind] = useState("");
+  const [q, setQ] = useState("");
+  const { data, error, reload } = useLoad(() => api.library(kind || undefined, q || undefined), [kind, q]);
+  const [adding, setAdding] = useState(false);
+  return (
+    <div>
+      <div className="row between">
+        <h1>Asset library</h1>
+        <button onClick={() => setAdding((a) => !a)}>{adding ? "Close" : "Add to library"}</button>
+      </div>
+      <p className="muted small">
+        Memes, sound effects, music and logos you can reuse in every Short. Keep the licence honest: renders list the credits of everything they use.
+      </p>
+      {adding && (
+        <div className="panel">
+          <LibraryAdd onAdded={() => { setAdding(false); reload(); }} />
+        </div>
+      )}
+      <div className="row">
+        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="">all kinds</option>
+          {LIBRARY_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        <input placeholder="search name or tag" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {error && <p className="error">{error}</p>}
+      {data && data.length === 0 && <p className="muted">Nothing here yet.</p>}
+      <ul className="lib-list">
+        {data?.map((it) => (
+          <ItemRow key={it.id} it={it} onChange={reload} onDelete={async () => { await api.libraryDelete(it.id); reload(); }} />
+        ))}
+      </ul>
+    </div>
+  );
+}

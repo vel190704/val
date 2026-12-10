@@ -1,11 +1,13 @@
 import type { PlayerRef } from "@remotion/player";
-import { msToFrame, type PreviewMedia } from "@studio/composition";
+import { buildEditList, mapTime, msToFrame, unmapTime, type AssetSrc, type PreviewMedia } from "@studio/composition";
 import { useEffect, useRef, useState } from "react";
 import { api, type Media } from "../api";
 import { AudioPanel } from "./AudioPanel";
 import { CaptionsPanel } from "./CaptionsPanel";
 import { ClipPanel } from "./ClipPanel";
+import { HooksPanel } from "./HooksPanel";
 import { LayoutPanel } from "./LayoutPanel";
+import { MemesPanel } from "./MemesPanel";
 import { NarrationPanel } from "./NarrationPanel";
 import { Preview } from "./Preview";
 import { RenderPanel } from "./RenderPanel";
@@ -16,10 +18,12 @@ const STEPS = [
   ["clip", "1 · Clip"],
   ["layout", "2 · Layout"],
   ["captions", "3 · Captions"],
-  ["narration", "4 · Narration"],
-  ["audio", "5 · Audio"],
-  ["style", "6 · Style"],
-  ["render", "7 · Render"],
+  ["hooks", "4 · Hooks"],
+  ["memes", "5 · Memes & SFX"],
+  ["narration", "6 · Narration"],
+  ["audio", "7 · Audio"],
+  ["style", "8 · Style"],
+  ["render", "9 · Render"],
 ] as const;
 type Step = (typeof STEPS)[number][0];
 
@@ -28,13 +32,19 @@ export function Editor({ projectId, media }: { projectId: string; media: Media }
   const [step, setStep] = useState<Step>("clip");
   const [safeZone, setSafeZone] = useState(true);
   const [preview, setPreview] = useState<PreviewMedia | null>(null);
+  const [assets, setAssets] = useState<Record<string, AssetSrc>>({});
+  const [logoSrc, setLogoSrc] = useState<string | null>(null);
   const player = useRef<PlayerRef>(null);
 
   // the preview payload depends on tracks/gains/music: refresh after each save
   useEffect(() => {
     if (state === "saved" || (loaded && comp && !preview)) {
-      api.get<{ preview: PreviewMedia | null }>(`/projects/${projectId}/preview`)
-        .then((r) => setPreview(r.preview)).catch(() => undefined);
+      api.get<{ preview: PreviewMedia | null; assets?: Record<string, AssetSrc>; logoSrc?: string | null }>(`/projects/${projectId}/preview`)
+        .then((r) => {
+          setPreview(r.preview);
+          setAssets(r.assets ?? {});
+          setLogoSrc(r.logoSrc ?? null);
+        }).catch(() => undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, loaded, projectId]);
@@ -55,13 +65,15 @@ export function Editor({ projectId, media }: { projectId: string; media: Media }
   }
 
   const fps = comp.output.fps;
-  const seek = (ms: number) => player.current?.seekTo(msToFrame(ms, fps));
-  const playheadMs = () => Math.round(((player.current?.getCurrentFrame() ?? 0) / fps) * 1000);
+  // the player runs in output time (after hooks); panels work in clip time
+  const el = buildEditList(comp.hooks, comp.clip.out_ms - comp.clip.in_ms);
+  const seek = (clipMs: number) => player.current?.seekTo(msToFrame(mapTime(el, clipMs), fps));
+  const playheadMs = () => unmapTime(el, Math.round(((player.current?.getCurrentFrame() ?? 0) / fps) * 1000));
 
   return (
     <div className="editor">
       <div className="editor-preview">
-        <Preview ref={player} comp={comp} media={preview} safeZone={safeZone} />
+        <Preview ref={player} comp={comp} media={preview} safeZone={safeZone} assets={assets} logoSrc={logoSrc} />
         <div className="row small">
           <label><input type="checkbox" checked={safeZone} onChange={(e) => setSafeZone(e.target.checked)} /> safe-zone guide</label>
           <span className={`save ${state}`}>{{ idle: "", dirty: "editing…", saving: "saving…", saved: "saved", error: "not saved" }[state]}</span>
@@ -79,9 +91,11 @@ export function Editor({ projectId, media }: { projectId: string; media: Media }
         {step === "captions" && (
           <CaptionsPanel comp={comp} projectId={projectId} update={update} seek={seek} playheadMs={playheadMs} />
         )}
+        {step === "hooks" && <HooksPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} />}
+        {step === "memes" && <MemesPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} />}
         {step === "narration" && <NarrationPanel comp={comp} projectId={projectId} update={update} />}
         {step === "audio" && <AudioPanel comp={comp} media={media} projectId={projectId} update={update} />}
-        {step === "style" && <StylePanel comp={comp} update={update} />}
+        {step === "style" && <StylePanel comp={comp} update={update} projectId={projectId} replace={replace} />}
         {step === "render" && <RenderPanel projectId={projectId} flush={flush} />}
       </div>
     </div>

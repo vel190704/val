@@ -1,14 +1,14 @@
 import { Player, type PlayerRef } from "@remotion/player";
-import { durationInFrames, ShortComposition, type Composition, type PreviewMedia } from "@studio/composition";
+import { durationInFrames, ShortComposition, type AssetSrc, type Composition, type PreviewMedia } from "@studio/composition";
 import { forwardRef, useMemo } from "react";
 
 export const Preview = forwardRef<
   PlayerRef,
-  { comp: Composition; media: PreviewMedia | null; safeZone: boolean }
->(function Preview({ comp, media, safeZone }, ref) {
+  { comp: Composition; media: PreviewMedia | null; safeZone: boolean; assets: Record<string, AssetSrc>; logoSrc: string | null }
+>(function Preview({ comp, media, safeZone, assets, logoSrc }, ref) {
   const inputProps = useMemo(
-    () => ({ composition: comp, mode: "preview" as const, preview: media, showSafeZone: safeZone }),
-    [comp, media, safeZone],
+    () => ({ composition: comp, mode: "preview" as const, preview: media, showSafeZone: safeZone, assets, logoSrc }),
+    [comp, media, safeZone, assets, logoSrc],
   );
   return (
     <Player

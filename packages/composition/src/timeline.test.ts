@@ -13,3 +13,14 @@ for (const c of cases) {
     for (const [t, side, want] of c.map) assert.equal(mapTime(el, t, side), want, `map(${t}, ${side})`);
   });
 }
+
+test("unmapTime inverts mapTime on main pieces", async () => {
+  const { unmapTime } = await import("./timeline.ts");
+  for (const c of cases) {
+    const el = buildEditList(c.hooks, c.clip_ms);
+    for (const p of el.pieces.filter((x: { kind: string }) => x.kind === "main")) {
+      const mid = Math.round((p.src_start_ms + p.src_end_ms) / 2);
+      assert.ok(Math.abs(unmapTime(el, mapTime(el, mid)) - mid) <= 2, `${c.name} @${mid}`);
+    }
+  }
+});
