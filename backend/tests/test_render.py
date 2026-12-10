@@ -67,3 +67,30 @@ def test_caption_preset_golden(storage, tmp_path, preset):
     small = tmp_path / "small.png"
     run_ffmpeg(["-i", still, "-vf", "scale=270:480:flags=area", small])
     assert_matches_golden(small, f"caption_{preset}", min_ssim=0.97)
+
+
+@pytest.mark.ffmpeg
+@pytest.mark.slow
+@pytest.mark.remotion
+@needs_remotion
+def test_headless_render_project_m2_hooks(storage, fixture_path, tmp_path):
+    """HUD remix + cold open + freeze + replay + speed ramp + loop ending + memes + sfx."""
+    from studio.media.audio_mix import measure_loudness
+    from studio.render.pipeline import FileResolver, load_composition, render_composition
+    from studio.render.validate import extract_frame
+
+    pj = fixture_path("project_m2.json")
+    for f in ("speech_720p30_3a.mkv", "music_loop.m4a", "meme.png", "meme_clip.mp4"):
+        fixture_path(f)
+    c = load_composition(pj)
+    out = tmp_path / "m2.mp4"
+    rep = render_composition(c, out, FileResolver(pj.parent, tmp_path / "root"), tmp_path / "w")
+    assert rep.ok, [ch for ch in rep.validation.checks if not ch.ok]
+    assert rep.duration_ms == 12300  # 1.5 teaser + 8 clip + 0.8 freeze + 3 replay - 1 (2x ramp)
+    # the freeze piece (5.1–5.9 s) holds one picture
+    a = extract_frame(out, 5500, tmp_path / "a.png")  # label spring has settled
+    b = extract_frame(out, 5850, tmp_path / "b.png")
+    from studio.render.validate import ssim
+    assert ssim(a, b) > 0.98
+    # source audio is silent during the freeze, so loudness there is far below the mix
+    assert measure_loudness(out)["integrated_lufs"] == pytest.approx(-14, abs=1.5)

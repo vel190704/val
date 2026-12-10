@@ -2,8 +2,10 @@
 
   1 extract   reuse or create the CFR window extract covering the clip      (FFmpeg)
   2 base      layout applied, clip-trimmed, 1080x1920, no audio            (FFmpeg)
-  3 mix       gains, fades, placement, ducking, loudness → mix.wav         (FFmpeg)
-  4 overlay   captions/title/logo over the base video                       (Remotion)
+  3 mix       source audio re-timed by the edit list, sfx/meme/asset tracks at mapped times,
+              gains, fades, ducking, loudness → mix.wav                     (FFmpeg)
+  4 overlay   edit list (teaser/freeze/replay/ramps), zoom punches, memes, captions,
+              title, logo over the base video                               (Remotion)
   5 mux       Remotion video + mix.wav (AAC)                                (FFmpeg)
   6 validate  dims, fps, duration ±1 frame, audio, loudness, full decode
   7 report    <output>.report.json next to the MP4
@@ -27,7 +29,7 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-from studio.media.audio_mix import MixTrack, build_premix, render_mix
+from studio.media.audio_mix import EditSpan, MixTrack, build_premix, render_mix
 from studio.media.encoder import detect_h264_encoder
 from studio.media.ffmpeg import run_ffmpeg
 from studio.media.ingest import ExtractResult
@@ -38,7 +40,11 @@ from studio.media.source_ref import SourceFingerprint
 from studio.render.remotion_bridge import run_remotion
 from studio.render.validate import ValidationReport, validate_output
 from studio.schema import Composition
+from studio.schema.overlays import Meme, Sfx
 from studio.schema.project import Source
+from studio.timeline import EditList, build_edit_list
+
+VIDEO_EXTS = {".mp4", ".webm", ".mov", ".mkv"}
 
 log = logging.getLogger("studio.render")
 Progress = Callable[[float, str], None]
@@ -146,8 +152,10 @@ def ensure_extract(rs: ResolvedSource, work_root: Path, in_ms: int, out_ms: int,
                          fps=rs.info.video.cfr_fps if rs.info.video else 0, encoder=enc)
 
 
-def _mix_tracks(c: Composition, rs: ResolvedSource, ex: ExtractResult, resolver: Resolver
-                ) -> tuple[list[MixTrack], MixTrack | None]:
+def _mix_tracks(c: Composition, rs: ResolvedSource, ex: ExtractResult, resolver: Resolver,
+                el: EditList) -> tuple[list[MixTrack], MixTrack | None]:
+    """Source tracks stay on the clip timeline (the mix re-times them with the edit list);
+    asset tracks, sfx and meme audio are placed at their output-time positions."""
     seek = c.clip.in_ms - ex.start_ms
     # the extract maps video first, then the source's audio streams in order
     stream_map = {a.index: 1 + i for i, a in enumerate(rs.info.audio)}
@@ -166,14 +174,23 @@ def _mix_tracks(c: Composition, rs: ResolvedSource, ex: ExtractResult, resolver:
                 fade_out_ms=t.fade_out_ms, kind=t.kind, label=t.label))
         else:
             tracks.append(MixTrack(id=t.id, path=resolver.asset(t.asset_id, t.path), stream="a:0",
-                                   start_ms=t.start_ms, gain_db=t.gain_db,
+                                   start_ms=el.map(t.start_ms), gain_db=t.gain_db,
                                    fade_in_ms=t.fade_in_ms, fade_out_ms=t.fade_out_ms,
                                    kind=t.kind, label=t.label))
+    for o in c.overlays:
+        if isinstance(o, Sfx) or (isinstance(o, Meme) and not o.muted):
+            path = resolver.asset(o.asset_id, o.path)
+            if isinstance(o, Meme) and path.suffix.lower() not in VIDEO_EXTS:
+                continue
+            a, b = el.map(o.start_ms), el.map(o.end_ms, "end")
+            tracks.append(MixTrack(id=o.id, path=path, stream="a:0", start_ms=a,
+                                   length_ms=max(1, b - a), gain_db=getattr(o, "gain_db", 0.0),
+                                   kind="sfx"))
     music = None
     if c.audio.music:
         m = c.audio.music
         music = MixTrack(id="music", path=resolver.asset(m.asset_id, m.path), stream="a:0",
-                         seek_ms=m.source_offset_ms, start_ms=m.start_ms, kind="music",
+                         seek_ms=m.source_offset_ms, start_ms=el.map(m.start_ms), kind="music",
                          loop=m.loop)
     return tracks, music
 
@@ -202,7 +219,9 @@ def render_composition(
     def timed(name: str, t0: float) -> None:
         timings[name] = round(time.monotonic() - t0, 2)
 
-    dur = c.duration_ms
+    el = build_edit_list(c)
+    clip_ms = c.clip.duration_ms  # base video + source audio: clip timeline
+    dur = el.duration_ms  # output
     src = c.source(c.clip.source_id)
     rs = resolver.source(src)
     if rs.info.video is None:
@@ -218,14 +237,16 @@ def render_composition(
     run_ffmpeg(base_video_args(
         Path(ex.path), base, video_index=0, src_w=rs.info.video.width,
         src_h=rs.info.video.height, layout=c.layout, fps=c.output.fps,
-        seek_ms=c.clip.in_ms - ex.start_ms, duration_ms=dur, encoder=enc, quality=16),
-        duration_ms=dur, on_progress=stage("base"))
+        seek_ms=c.clip.in_ms - ex.start_ms, duration_ms=clip_ms, encoder=enc, quality=16),
+        duration_ms=clip_ms, on_progress=stage("base"))
     timed("base", t0)
 
     t0 = time.monotonic()
     cb = stage("mix")
-    tracks, music = _mix_tracks(c, rs, ex, resolver)
-    plan = build_premix(tracks, dur, music=music,
+    tracks, music = _mix_tracks(c, rs, ex, resolver, el)
+    edit = None if el.is_identity else [
+        EditSpan(p.src_start_ms, p.src_end_ms, p.speed, p.out_ms) for p in el.pieces]
+    plan = build_premix(tracks, dur, music=music, edit=edit, clip_ms=clip_ms,
                         music_fade_in_ms=c.audio.music.fade_in_ms if c.audio.music else 0,
                         music_fade_out_ms=c.audio.music.fade_out_ms if c.audio.music else 0,
                         ducking=c.audio.ducking, master_fade_in_ms=c.audio.master_fade_in_ms,
@@ -242,6 +263,17 @@ def render_composition(
         logo = resolver.asset(c.branding.logo_asset_id, c.branding.logo_path)
         shutil.copyfile(logo, work_dir / f"logo{logo.suffix.lower()}")
         props["logoSrc"] = f"asset:logo{logo.suffix.lower()}"
+    assets: dict[str, dict] = {}
+    for o in c.overlays:
+        if isinstance(o, Meme):
+            key = o.asset_id or o.path or ""
+            if key in assets:
+                continue
+            f = resolver.asset(o.asset_id, o.path)
+            name = f"ov_{hashlib.sha1(key.encode()).hexdigest()[:12]}{f.suffix.lower()}"
+            shutil.copyfile(f, work_dir / name)
+            assets[key] = {"src": f"asset:{name}", "video": f.suffix.lower() in VIDEO_EXTS}
+    props["assets"] = assets
     video = work_dir / "video.mp4"
     run_remotion(props, video, work_dir, crf=min(c.output.crf_or_cq, 23),
                  on_progress=stage("overlay"))
@@ -276,6 +308,8 @@ def render_composition(
     if not keep_work:
         for name in ("base.mp4", "video.mp4", "mix.wav"):
             (work_dir / name).unlink(missing_ok=True)
+        for f in work_dir.glob("ov_*"):
+            f.unlink(missing_ok=True)
     return report
 
 

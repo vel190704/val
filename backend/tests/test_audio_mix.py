@@ -119,3 +119,31 @@ def test_ducking_lowers_music_under_comms(tmp_path, fixture_path):
     talk = {n: _rms_db(tmp_path / f"{n}.wav", 4.6, 1.0, 55) for n in ("on", "off")}
     assert abs(talk["off"] - quiet["off"]) < 1.5, (talk, quiet)  # no ducking: steady
     assert talk["on"] < quiet["on"] - 4, (talk, quiet)  # ducked under comms
+
+
+def test_atempo_chain():
+    from studio.media.audio_mix import atempo_chain
+
+    assert atempo_chain(1) == []
+    assert atempo_chain(2) == ["atempo=2"]
+    assert atempo_chain(0.5) == ["atempo=0.5"]
+    assert atempo_chain(0.25) == ["atempo=0.5", "atempo=0.5"]
+    assert atempo_chain(0.3) == ["atempo=0.5", "atempo=0.6"]
+
+
+def test_edit_list_retimes_source_tracks_only():
+    from studio.media.audio_mix import EditSpan
+
+    edit = [EditSpan(3000, 4000, 1, 1000), EditSpan(0, 4000, 1, 4000),
+            EditSpan(4000, 4000, 0, 500), EditSpan(4000, 6000, 0.5, 4000)]
+    src = MixTrack(id="g", path=Path("e.mkv"), stream="1", kind="source")
+    narr = MixTrack(id="n", path=Path("n.wav"), stream="a:0", kind="narration", start_ms=2000)
+    plan = build_premix([src, narr], 9500, edit=edit, clip_ms=6000)
+    g = plan.graph
+    assert "asplit=3[e0s0][e0s1][e0s3]" in g  # the freeze piece is generated silence
+    assert "aevalsrc=0|0:s=48000:d=0.500" in g
+    assert "atrim=4.000:6.000,asetpts=N/SR/TB,atempo=0.5" in g
+    assert "concat=n=4:v=0:a=1[ed0]" in g
+    assert "[ed0]apad=whole_dur=9.500" in g  # retimed track is not delayed/resampled again
+    assert "[1:a:0]aresample=48000" in g and "adelay=2000" in g  # asset track placed as given
+    assert "e1s" not in g

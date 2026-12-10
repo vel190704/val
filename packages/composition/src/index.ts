@@ -2,7 +2,8 @@
 export type * from "./types.generated";
 export { ShortComposition } from "./ShortComposition";
 export { durationInFrames, frameToMs, msToFrame } from "./props";
-export type { PreviewAudio, PreviewMedia, ShortProps } from "./props";
+export type { AssetSrc, PreviewAudio, PreviewMedia, ShortProps } from "./props";
+export { buildEditList, mapTime, type EditList, type Piece } from "./timeline";
 export { PRESETS, resolveCaptionStyle } from "./captions/presets";
-export { blurFillPanel, centerCropRect } from "./layout";
+export { blurFillPanel, centerCropRect, hudPanelGeom } from "./layout";
 export { CAPTION_SAFE, UI_ZONES } from "./safeZones";

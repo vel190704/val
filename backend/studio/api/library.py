@@ -1,0 +1,181 @@
+"""Asset library (memes, SFX, music, logos + licence notes) and the brand kit."""
+
+from __future__ import annotations
+
+import mimetypes
+import tempfile
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from sqlmodel import Session
+
+from studio import compose, library, services
+from studio.api.fs import ensure_under_roots
+from studio.db.models import LibraryItem
+from studio.db.session import get_session
+from studio.schema.brand import BrandKit
+
+router = APIRouter(tags=["library"])
+
+
+class LibraryOut(BaseModel):
+    id: str
+    kind: str
+    name: str
+    original_filename: str
+    size_bytes: int
+    duration_ms: int | None
+    width: int | None
+    height: int | None
+    has_audio: bool
+    tags: list[str]
+    licence: str
+    source_url: str | None
+    attribution: str | None
+    notes: str | None
+    url: str
+
+    @classmethod
+    def of(cls, it: LibraryItem) -> LibraryOut:
+        d = it.model_dump()
+        d["tags"] = [t for t in it.tags.split(",") if t]
+        return cls(**d, url=f"/api/library/{it.id}/file")
+
+
+class LibraryMeta(BaseModel):
+    name: str | None = Field(None, max_length=120)
+    kind: str | None = None
+    licence: str | None = Field(None, max_length=200)
+    source_url: str | None = Field(None, max_length=500)
+    attribution: str | None = Field(None, max_length=300)
+    notes: str | None = Field(None, max_length=2000)
+    tags: str | None = Field(None, max_length=300)
+
+
+class LibraryLocalIn(LibraryMeta):
+    path: str
+    licence: str = Field(min_length=1, max_length=200)
+
+
+def _err(e: Exception) -> HTTPException:
+    return HTTPException(400, str(e))
+
+
+@router.get("/library", response_model=list[LibraryOut])
+def list_library(kind: str | None = None, q: str | None = None,
+                 s: Session = Depends(get_session)):
+    return [LibraryOut.of(i) for i in library.list_items(s, kind, q)]
+
+
+@router.post("/library/local", response_model=LibraryOut, status_code=201)
+def add_local(body: LibraryLocalIn, s: Session = Depends(get_session)):
+    """Copy a file from an allowed source root (CLIPS_DIR / source roots) into the library."""
+    p = ensure_under_roots(body.path)
+    if not p.is_file():
+        raise HTTPException(400, f"not a file: {p}")
+    try:
+        it = library.import_file(s, p, licence=body.licence, kind=body.kind, name=body.name,
+                                 source_url=body.source_url, attribution=body.attribution,
+                                 notes=body.notes, tags=body.tags or "")
+    except (library.LibraryError, OSError) as e:
+        raise _err(e) from e
+    return LibraryOut.of(it)
+
+
+@router.post("/library/upload", response_model=LibraryOut, status_code=201)
+async def upload(request: Request, filename: str = Query(..., min_length=1),
+                 licence: str = Query(..., min_length=1), kind: str | None = None,
+                 name: str | None = None, source_url: str | None = None,
+                 attribution: str | None = None, tags: str = "",
+                 s: Session = Depends(get_session)):
+    """Raw-body upload (application/octet-stream), streamed to a temp file in storage."""
+    suffix = Path(filename).suffix.lower()
+    tmp_dir = library.library_dir()
+    with tempfile.NamedTemporaryFile(dir=tmp_dir, suffix=suffix, delete=False) as f:
+        tmp = Path(f.name)
+        written = 0
+        try:
+            async for chunk in request.stream():
+                written += len(chunk)
+                if written > library.MAX_LIBRARY_BYTES:
+                    raise HTTPException(413, "library files are limited to 200 MB")
+                f.write(chunk)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+    try:
+        if written == 0:
+            raise HTTPException(400, "empty upload")
+        it = library.import_file(s, tmp, licence=licence, kind=kind, name=name,
+                                 source_url=source_url, attribution=attribution, tags=tags,
+                                 original_filename=Path(filename).name)
+    except (library.LibraryError, OSError) as e:
+        raise _err(e) from e
+    finally:
+        tmp.unlink(missing_ok=True)
+    return LibraryOut.of(it)
+
+
+@router.patch("/library/{item_id}", response_model=LibraryOut)
+def update(item_id: str, body: LibraryMeta, s: Session = Depends(get_session)):
+    it = library.get_item(s, item_id)
+    data = body.model_dump(exclude_unset=True)
+    if "kind" in data and data["kind"] != it.kind:
+        try:
+            library._check_kind(data["kind"], Path(it.path).suffix.lower())
+        except library.LibraryError as e:
+            raise _err(e) from e
+    if "licence" in data and not (data["licence"] or "").strip():
+        raise HTTPException(400, "licence can't be empty")
+    if "tags" in data:
+        data["tags"] = ",".join(t.strip().lower() for t in (data["tags"] or "").split(",")
+                                if t.strip())
+    for k, v in data.items():
+        setattr(it, k, v)
+    s.add(it)
+    s.commit()
+    s.refresh(it)
+    return LibraryOut.of(it)
+
+
+@router.delete("/library/{item_id}", status_code=204)
+def delete(item_id: str, s: Session = Depends(get_session)):
+    library.delete_item(s, library.get_item(s, item_id))
+
+
+@router.get("/library/{item_id}/file")
+def file(item_id: str, s: Session = Depends(get_session)):
+    it = library.get_item(s, item_id)
+    p = library.item_path(it)
+    if not p.is_file():
+        raise HTTPException(404, "file missing")
+    return FileResponse(p, media_type=mimetypes.guess_type(p.name)[0] or "application/octet-stream")
+
+
+@router.get("/brand-kit", response_model=BrandKit)
+def get_brand_kit(s: Session = Depends(get_session)):
+    return library.get_brand_kit(s)
+
+
+@router.put("/brand-kit", response_model=BrandKit)
+def put_brand_kit(kit: BrandKit, s: Session = Depends(get_session)):
+    try:
+        return library.save_brand_kit(s, kit)
+    except library.LibraryError as e:
+        raise _err(e) from e
+
+
+@router.post("/projects/{project_id}/composition/apply-brand-kit")
+def apply_brand_kit(project_id: str, s: Session = Depends(get_session)) -> dict:
+    p = services.get_project(s, project_id)
+    if not p.composition:
+        raise HTTPException(409, "set up the project's clip first")
+    doc = library.apply_brand_kit(p.composition, library.get_brand_kit(s))
+    try:
+        c = compose.validate_for_project(s, project_id, doc)
+    except compose.CompositionInvalid as e:
+        raise HTTPException(422, e.errors) from e
+    compose.save_composition(s, p, c)
+    return c.model_dump(mode="json")

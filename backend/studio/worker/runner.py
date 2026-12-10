@@ -244,7 +244,11 @@ def _render(ctx: JobContext) -> dict:
             raise
         r.status = "succeeded" if rep.ok else "failed"
         r.output_path = services.storage_rel(out)
-        r.report = rep.model_dump(mode="json")
+        from studio.compose import referenced_asset_ids
+        from studio.library import credits
+
+        r.report = {**rep.model_dump(mode="json"),
+                    "credits": credits(s, referenced_asset_ids(c))}
         r.finished_at = utcnow()
         s.add(r)
         s.commit()

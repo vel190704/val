@@ -1,6 +1,6 @@
 // Mirrors backend/studio/timeline.py (edit list: clip time -> output time).
 // Both are checked against timeline.cases.json (`pnpm --filter @studio/composition test`).
-import type { Hooks } from "./types.generated";
+import type { Composition, Hooks } from "./types.generated";
 
 export type PieceKind = "teaser" | "main" | "freeze" | "replay";
 
@@ -82,3 +82,24 @@ export function mapTime(el: EditList, t: number, side: "start" | "end" = "start"
 }
 
 export const isIdentity = (el: EditList) => el.pieces.length === 1 && el.pieces[0]!.speed === 1;
+
+/** Captions and overlays moved from clip time to output time (mirrors mapped_composition). */
+export function mapComposition(c: Composition, el: EditList): Composition {
+  if (isIdentity(el)) return c;
+  const span = <T extends object>(o: T, s: keyof T, e: keyof T): T => {
+    const a = mapTime(el, o[s] as number, "start");
+    const b = mapTime(el, o[e] as number, "end");
+    return { ...o, [s]: a, [e]: Math.max(b, a + 1) };
+  };
+  return {
+    ...c,
+    captions: {
+      ...c.captions,
+      segments: c.captions.segments.map((seg) => ({
+        ...span(seg, "start_ms", "end_ms"),
+        words: seg.words.map((w) => span(w, "s", "e")),
+      })),
+    },
+    overlays: c.overlays.map((o) => span(o, "start_ms", "end_ms")),
+  };
+}

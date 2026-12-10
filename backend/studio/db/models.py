@@ -158,3 +158,36 @@ class Render(SQLModel, table=True):
     report: dict | None = Field(default=None, sa_column=Column(JSON))
     created_at: datetime = _ts()
     finished_at: datetime | None = _ts_opt()
+
+
+class LibraryItem(SQLModel, table=True):
+    """Reusable asset shared by all projects: meme (image/video), sfx, music, logo.
+    Always copied into storage/library/ (small files, must not disappear). Licence is required
+    so every render can list credits."""
+
+    __tablename__ = "library_items"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    kind: str = Field(index=True)  # meme_image | meme_video | sfx | music | logo
+    name: str
+    original_filename: str
+    path: str  # storage-relative
+    size_bytes: int = Field(default=0, sa_type=BigInteger)
+    duration_ms: int | None = None
+    width: int | None = None
+    height: int | None = None
+    has_audio: bool = False
+    tags: str = ""  # comma-separated, lower-case
+    licence: str  # e.g. "CC0", "CC BY 4.0", "own work", "YouTube Audio Library", "unknown"
+    source_url: str | None = None
+    attribution: str | None = None  # credit line if the licence needs one
+    notes: str | None = None
+    created_at: datetime = _ts()
+
+
+class AppSetting(SQLModel, table=True):
+    """Small global JSON settings (brand kit)."""
+
+    __tablename__ = "app_settings"
+    key: str = Field(primary_key=True)
+    value: dict | None = Field(default=None, sa_column=Column(JSON))
+    updated_at: datetime = _ts()

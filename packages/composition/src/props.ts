@@ -1,3 +1,4 @@
+import { buildEditList } from "./timeline";
 import type { Composition } from "./types.generated";
 
 /** One audio stream for the in-browser preview (the final render uses the FFmpeg mix). */
@@ -8,8 +9,17 @@ export interface PreviewAudio {
   volume: number;
   /** ms into the file where playback starts (source tracks: clip.in_ms) */
   seekMs: number;
-  /** timeline position (asset tracks) */
+  /** clip-timeline position (asset tracks); mapped to output time by the composition */
   startMs: number;
+  /** a stream of the clip's source: follows the edit list (teaser, replays, speed ramps) */
+  source: boolean;
+  loop?: boolean;
+}
+
+/** A file an overlay references (meme image/GIF/video), keyed by asset_id or path. */
+export interface AssetSrc {
+  src: string;
+  video: boolean;
 }
 
 export interface PreviewMedia {
@@ -31,12 +41,16 @@ export interface ShortProps {
   showSafeZone?: boolean;
   /** resolved logo URL, if any */
   logoSrc?: string | null;
+  /** overlay assets (memes) by asset_id or path */
+  assets?: Record<string, AssetSrc>;
   [key: string]: unknown;
 }
 
 export const msToFrame = (ms: number, fps: number) => Math.round((ms / 1000) * fps);
 export const frameToMs = (frame: number, fps: number) => (frame / fps) * 1000;
 
+/** Output length: the edit list's duration (cold open, freezes, replays, speed ramps). */
 export function durationInFrames(c: Composition): number {
-  return Math.max(1, Math.ceil(((c.clip.out_ms - c.clip.in_ms) / 1000) * c.output.fps));
+  const el = buildEditList(c.hooks, c.clip.out_ms - c.clip.in_ms);
+  return Math.max(1, Math.ceil((el.duration_ms / 1000) * c.output.fps));
 }

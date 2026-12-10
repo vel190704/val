@@ -33,6 +33,7 @@ class MixTrack:
     kind: str = "source"
     label: str | None = None
     loop: bool = False
+    length_ms: int | None = None  # play at most this much of the file (sfx bounded by end_ms)
 
 
 @dataclass
@@ -60,9 +61,59 @@ def duck_ratio(ducking: Ducking, sc_level_db: float = -20.0, threshold_db: float
     return round(min(20.0, max(1.0, 1 / (1 - target_gr / over))), 2)
 
 
-def _track_chain(t: MixTrack, dur_ms: int) -> str:
-    steps = [f"aresample={SR}", "aformat=sample_fmts=fltp:channel_layouts=stereo"]
-    if t.start_ms > 0:
+@dataclass(frozen=True)
+class EditSpan:
+    """One piece of the edit list for source audio: clip range at `speed` (0 = silence)."""
+
+    src_start_ms: int
+    src_end_ms: int
+    speed: float
+    out_ms: int
+
+
+def atempo_chain(speed: float) -> list[str]:
+    """atempo takes 0.5–100 per instance; chain halves for slower speeds."""
+    steps = []
+    while speed < 0.5 - 1e-9:
+        steps.append("atempo=0.5")
+        speed /= 0.5
+    if abs(speed - 1) > 1e-9:
+        steps.append(f"atempo={speed:g}")
+    return steps
+
+
+def edited_source_graph(in_label: str, out_label: str, clip_ms: int, edit: list[EditSpan],
+                        k: int) -> str:
+    """Re-time a source stream (clip timeline) into output time: teaser/replay/ramp pieces are
+    trimmed + atempo'd, freeze pieces are silence; all concatenated in order."""
+    fmt = f"aresample={SR},aformat=sample_fmts=fltp:channel_layouts=stereo"
+    playing = [i for i, e in enumerate(edit) if e.speed > 0]
+    parts = []
+    head = f"{in_label}{fmt},apad=whole_dur={_s(clip_ms)},atrim=0:{_s(clip_ms)},asetpts=N/SR/TB"
+    if playing:
+        head += f",asplit={len(playing)}" + "".join(f"[e{k}s{i}]" for i in playing)
+    else:
+        head += ",anullsink"
+    parts.append(head)
+    for i, e in enumerate(edit):
+        fit = f"apad=whole_dur={_s(e.out_ms)},atrim=0:{_s(e.out_ms)},asetpts=N/SR/TB"
+        if e.speed > 0:
+            steps = [f"atrim={_s(e.src_start_ms)}:{_s(e.src_end_ms)}", "asetpts=N/SR/TB",
+                     *atempo_chain(e.speed), fit]
+            parts.append(f"[e{k}s{i}]{','.join(steps)}[e{k}p{i}]")
+        else:
+            parts.append(f"aevalsrc=0|0:s={SR}:d={_s(e.out_ms)},"
+                         f"aformat=sample_fmts=fltp:channel_layouts=stereo,{fit}[e{k}p{i}]")
+    parts.append("".join(f"[e{k}p{i}]" for i in range(len(edit)))
+                 + f"concat=n={len(edit)}:v=0:a=1{out_label}")
+    return ";".join(parts)
+
+
+def _track_chain(t: MixTrack, dur_ms: int, *, edited: bool = False) -> str:
+    steps = [] if edited else [f"aresample={SR}", "aformat=sample_fmts=fltp:channel_layouts=stereo"]
+    if t.length_ms and not edited:
+        steps += [f"atrim=0:{_s(t.length_ms)}", "asetpts=N/SR/TB"]
+    if t.start_ms > 0 and not edited:
         steps.append(f"adelay={t.start_ms}:all=1")
     steps += [f"apad=whole_dur={_s(dur_ms)}", f"atrim=0:{_s(dur_ms)}", "asetpts=N/SR/TB"]
     if t.gain_db:
@@ -78,8 +129,12 @@ def build_premix(
     tracks: list[MixTrack], dur_ms: int, *, music: MixTrack | None = None,
     music_fade_in_ms: int = 0, music_fade_out_ms: int = 0,
     ducking: Ducking | None = None, master_fade_in_ms: int = 0, master_fade_out_ms: int = 0,
+    edit: list[EditSpan] | None = None, clip_ms: int | None = None,
 ) -> MixPlan:
-    """ffmpeg input args + filter_complex producing [mix] (48 kHz stereo float)."""
+    """ffmpeg input args + filter_complex producing [mix] (48 kHz stereo float), `dur_ms` long.
+
+    With `edit` (the edit list), `source` tracks are re-timed from the clip timeline
+    (`clip_ms` long) into output time; every other track is already placed in output time."""
     plan = MixPlan()
     inputs: dict[tuple[str, int, bool], int] = {}
 
@@ -102,14 +157,20 @@ def build_premix(
     want_duck = bool(music and ducking.enabled)
     for k, t in enumerate(tracks):
         idx = input_for(t)
-        chain = _track_chain(t, dur_ms)
+        src = f"[{idx}:{t.stream}]"
+        if edit and t.kind == "source":
+            chains.append(edited_source_graph(src, f"[ed{k}]", clip_ms or dur_ms, edit, k))
+            src = f"[ed{k}]"
+            chain = _track_chain(t, dur_ms, edited=True)
+        else:
+            chain = _track_chain(t, dur_ms)
         is_sc = want_duck and (t.kind in duck_keys or (t.label or "") in duck_keys)
         if is_sc:
-            chains.append(f"[{idx}:{t.stream}]{chain},asplit=2[t{k}][sc{k}]")
+            chains.append(f"{src}{chain},asplit=2[t{k}][sc{k}]")
             sc_labels.append(f"[sc{k}]")
             plan.sidechain_ids.append(t.id)
         else:
-            chains.append(f"[{idx}:{t.stream}]{chain}[t{k}]")
+            chains.append(f"{src}{chain}[t{k}]")
         labels.append(f"[t{k}]")
 
     if music:

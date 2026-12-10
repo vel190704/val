@@ -61,3 +61,18 @@ if need "$f"; then
      -ac 2 -c:a aac -b:a 64k "$f"
   echo "wrote $f"
 fi
+
+# Meme fixtures (M2): a PNG sticker and a 1.5 s video meme with a beep.
+f="$OUT/meme.png"
+if need "$f"; then
+  ff -f lavfi -i "color=c=0xFFD60A:s=320x240:d=1,drawbox=x=20:y=20:w=280:h=200:color=0xE5383B:t=fill" \
+     -frames:v 1 "$f"
+  echo "wrote $f"
+fi
+f="$OUT/meme_clip.mp4"
+if need "$f"; then
+  ff -f lavfi -i "testsrc2=size=320x320:rate=30:duration=1.5" \
+     -f lavfi -i "aevalsrc=0.3*sin(2*PI*1320*t):s=48000:d=1.5" \
+     -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -b:a 64k -shortest "$f"
+  echo "wrote $f"
+fi

@@ -56,6 +56,15 @@ class DbResolver:
     def asset(self, asset_id: str | None, path: str | None) -> Path:
         if not asset_id:
             raise ValueError("asset_id required in the app")
+        from studio.db.models import LibraryItem
+        from studio.library import item_path
+
+        it = self.s.get(LibraryItem, asset_id)
+        if it is not None:
+            p = item_path(it)
+            if not p.is_file():
+                raise ValueError(f"library file for {it.name!r} is missing")
+            return p
         a = self._asset(asset_id)
         ref = services.source_fingerprint(a)
         if ref is not None:
@@ -86,7 +95,9 @@ def default_composition(project: Project, media: MediaAsset, s: Session,
     i = in_ms if in_ms is not None else 0
     o = out_ms if out_ms is not None else min(media.duration_ms, i + DEFAULT_CLIP_MS)
     comms = [t["id"] for t in tracks if (t["label"] or "").startswith(("voice_chat", "player:"))]
-    return Composition.model_validate({
+    from studio.library import apply_brand_kit, get_brand_kit
+
+    return Composition.model_validate(apply_brand_kit({
         "project": {"id": project.id, "title": project.title},
         "output": {"fps": fps},
         "sources": [{"id": SOURCE_ID, "media_id": media.id, "role": "my_pov",
@@ -94,7 +105,17 @@ def default_composition(project: Project, media: MediaAsset, s: Session,
         "clip": {"source_id": SOURCE_ID, "in_ms": i, "out_ms": o},
         "audio": {"tracks": tracks},
         "captions": {"transcript_track_ids": comms},
-    })
+    }, get_brand_kit(s)))
+
+
+def referenced_asset_ids(c: Composition) -> list[str]:
+    """Asset ids (project media or library items) referenced outside `sources`."""
+    ids = [t.asset_id for t in c.audio.tracks]
+    if c.audio.music:
+        ids.append(c.audio.music.asset_id)
+    ids += [getattr(o, "asset_id", None) for o in c.overlays]
+    ids.append(c.branding.logo_asset_id)
+    return [i for i in ids if i]
 
 
 def validate_for_project(s: Session, project_id: str, doc: dict) -> Composition:
@@ -103,14 +124,18 @@ def validate_for_project(s: Session, project_id: str, doc: dict) -> Composition:
     except ValidationError as e:
         raise CompositionInvalid(json.loads(e.json(include_url=False, include_context=False))
                                  ) from e
+    from studio.library import LibraryError, resolve_ref
+
     errs = []
-    ids = [src.media_id for src in c.sources] + [t.asset_id for t in c.audio.tracks]
-    if c.audio.music:
-        ids.append(c.audio.music.asset_id)
-    for mid in filter(None, ids):
-        a = s.get(MediaAsset, mid)
-        if a is None or a.project_id != project_id:
-            errs.append({"loc": ["media", mid], "msg": "media not found in this project"})
+    for src in c.sources:
+        a = s.get(MediaAsset, src.media_id) if src.media_id else None
+        if src.media_id and (a is None or a.project_id != project_id):
+            errs.append({"loc": ["media", src.media_id], "msg": "media not found in this project"})
+    for mid in filter(None, referenced_asset_ids(c)):
+        try:
+            resolve_ref(s, mid, project_id)
+        except LibraryError as e:
+            errs.append({"loc": ["media", mid], "msg": str(e)})
     src = c.source(c.clip.source_id)
     a = s.get(MediaAsset, src.media_id) if src.media_id else None
     if a and a.duration_ms and c.clip.out_ms > a.duration_ms:
@@ -136,7 +161,10 @@ def get_composition(project: Project) -> Composition | None:
     return Composition.model_validate(project.composition) if project.composition else None
 
 
-def preview_payload(s: Session, c: Composition) -> dict:
+def preview_payload(s: Session, c: Composition) -> dict:  # noqa: C901
+    from studio.db.models import LibraryItem
+    from studio.library import asset_url
+
     """PreviewMedia for the web <Player> (see packages/composition/src/props.ts)."""
     src = c.source(c.clip.source_id)
     a = services.get_asset(s, src.media_id) if src.media_id else None
@@ -149,14 +177,31 @@ def preview_payload(s: Session, c: Composition) -> dict:
         vol = round(10 ** (t.gain_db / 20), 4)
         if t.kind == "source" and t.source_id == c.clip.source_id:
             audio.append({"id": t.id, "src": f"/api/media/{a.id}/audio/{t.stream_index}",
-                          "volume": vol, "seekMs": c.clip.in_ms, "startMs": 0})
+                          "volume": vol, "seekMs": c.clip.in_ms, "startMs": 0, "source": True})
         elif t.asset_id:
-            audio.append({"id": t.id, "src": f"/api/media/{t.asset_id}/file", "volume": vol,
-                          "seekMs": 0, "startMs": t.start_ms})
+            audio.append({"id": t.id, "src": asset_url(s, t.asset_id), "volume": vol,
+                          "seekMs": 0, "startMs": t.start_ms, "source": False})
     if c.audio.music and c.audio.music.asset_id:
         m = c.audio.music
         vol = c.audio.ducking.music_gain_normal if c.audio.ducking.enabled else 1.0
-        audio.append({"id": "music", "src": f"/api/media/{m.asset_id}/file", "volume": vol,
-                      "seekMs": m.source_offset_ms, "startMs": m.start_ms})
+        audio.append({"id": "music", "src": asset_url(s, m.asset_id), "volume": vol,
+                      "seekMs": m.source_offset_ms, "startMs": m.start_ms, "source": False,
+                      "loop": m.loop})
+    assets: dict[str, dict] = {}
+    for o in c.overlays:
+        if o.type in ("meme", "sfx") and o.asset_id:
+            if o.type == "sfx":
+                audio.append({"id": o.id, "src": asset_url(s, o.asset_id),
+                              "volume": round(10 ** (o.gain_db / 20), 4), "seekMs": 0,
+                              "startMs": o.start_ms, "source": False})
+                continue
+            it = s.get(LibraryItem, o.asset_id)
+            assets[o.asset_id] = {"src": asset_url(s, o.asset_id),
+                                  "video": bool(it and it.kind == "meme_video")}
+            if it and it.kind == "meme_video" and it.has_audio and not o.muted:
+                audio.append({"id": o.id, "src": asset_url(s, o.asset_id), "volume": 1.0,
+                              "seekMs": 0, "startMs": o.start_ms, "source": False})
+    logo = c.branding.logo_asset_id
     return {"preview": {"proxySrc": f"/api/media/{a.id}/proxy", "sourceWidth": a.width,
-                        "sourceHeight": a.height, "audio": audio}}
+                        "sourceHeight": a.height, "audio": audio}, "assets": assets,
+            "logoSrc": asset_url(s, logo) if logo else None}

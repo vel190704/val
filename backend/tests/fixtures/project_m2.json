@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "project": { "id": "fixture-m2", "title": "M2 hooks sample" },
+  "output": { "fps": 30, "crf_or_cq": 20 },
+  "sources": [
+    {
+      "id": "src_main",
+      "path": "speech_720p30_3a.mkv",
+      "audio_tracks": [
+        { "index": 1, "label": "game" },
+        { "index": 2, "label": "my_mic" },
+        { "index": 3, "label": "voice_chat" }
+      ]
+    }
+  ],
+  "clip": { "source_id": "src_main", "in_ms": 500, "out_ms": 8500 },
+  "layout": {
+    "type": "hud_remix",
+    "hud": {
+      "background": "center_crop",
+      "panels": [
+        { "id": "killfeed", "name": "Killfeed", "src_x": 0.70, "src_y": 0.08, "src_w": 0.29, "src_h": 0.22,
+          "dst_x": 0.5, "dst_y": 0.17, "dst_w": 0.86 }
+      ]
+    }
+  },
+  "audio": {
+    "tracks": [
+      { "id": "a_game", "source_id": "src_main", "stream_index": 1, "label": "game", "gain_db": -8 },
+      { "id": "a_comms", "source_id": "src_main", "stream_index": 3, "label": "voice_chat" }
+    ],
+    "music": { "path": "music_loop.m4a", "loop": true },
+    "ducking": { "enabled": true, "duck_under": ["narration", "voice_chat"] }
+  },
+  "captions": {
+    "style_preset": "gold_omen_clean",
+    "segments": [
+      { "id": "c1", "start_ms": 300, "end_ms": 1700, "text": "BRO WHAT ARE YOU DOING" },
+      { "id": "c2", "start_ms": 3700, "end_ms": 5600, "text": "he is one shot, push him now" }
+    ]
+  },
+  "overlays": [
+    { "id": "z1", "type": "zoom_punch", "start_ms": 3700, "end_ms": 4600, "zoom": 1.5 },
+    { "id": "m1", "type": "meme", "path": "meme.png", "start_ms": 1000, "end_ms": 2500, "x": 0.5, "y": 0.6, "scale": 0.4 },
+    { "id": "m2", "type": "meme", "path": "meme_clip.mp4", "start_ms": 6000, "end_ms": 7400, "muted": false, "scale": 0.35, "x": 0.3, "y": 0.62 },
+    { "id": "s1", "type": "sfx", "path": "music_loop.m4a", "start_ms": 3700, "end_ms": 4200, "gain_db": -6 }
+  ],
+  "hooks": {
+    "cold_open": { "from_ms": 3700, "to_ms": 5200, "label": "wait for it…" },
+    "freeze_frames": [ { "id": "f1", "at_ms": 3600, "hold_ms": 800 } ],
+    "replays": [ { "id": "r1", "from_ms": 3700, "to_ms": 5200, "speed": 0.5 } ],
+    "speed_ramps": [ { "id": "s1r", "from_ms": 6000, "to_ms": 8000, "speed": 2 } ],
+    "loop_ending": { "enabled": true, "crossfade_ms": 400 }
+  },
+  "branding": { "handle": "@vals_clips", "position": "top_left" }
+}

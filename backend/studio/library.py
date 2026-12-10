@@ -1,0 +1,217 @@
+"""Asset library (memes, SFX, music, logos with licence notes) and the brand kit.
+
+Library files are copied into storage/library/<id><ext>. GIFs are converted to MP4 on import so
+renders are frame-accurate (Chrome's GIF playback isn't deterministic in Remotion)."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+from sqlmodel import Session, select
+
+from studio import services
+from studio.config import get_settings
+from studio.db.models import AppSetting, LibraryItem, MediaAsset, utcnow
+from studio.media.ffmpeg import run_ffmpeg
+from studio.media.probe import probe
+from studio.schema.brand import BrandKit
+from studio.storage import ensure_free_space
+
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+GIF_EXTS = {".gif"}
+VIDEO_EXTS = {".mp4", ".webm", ".mov"}
+AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
+KINDS = ("meme_image", "meme_video", "sfx", "music", "logo")
+MAX_LIBRARY_BYTES = 200 * 1024**2
+BRAND_KEY = "brand_kit"
+
+
+class LibraryError(ValueError):
+    pass
+
+
+def library_dir() -> Path:
+    d = get_settings().storage_dir / "library"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def guess_kind(path: Path, duration_ms: int | None = None) -> str:
+    ext = path.suffix.lower()
+    if ext in IMAGE_EXTS:
+        return "meme_image"
+    if ext in GIF_EXTS or ext in VIDEO_EXTS:
+        return "meme_video"
+    if ext in AUDIO_EXTS:
+        return "music" if (duration_ms or 0) > 15000 else "sfx"
+    raise LibraryError(f"unsupported file type {ext or '(none)'}")
+
+
+def _check_kind(kind: str, ext: str) -> None:
+    ok = {
+        "meme_image": IMAGE_EXTS, "logo": IMAGE_EXTS, "meme_video": VIDEO_EXTS | GIF_EXTS,
+        "sfx": AUDIO_EXTS, "music": AUDIO_EXTS,
+    }.get(kind)
+    if ok is None:
+        raise LibraryError(f"unknown kind {kind!r}")
+    if ext not in ok:
+        raise LibraryError(f"a {kind} can't be a {ext} file")
+
+
+def import_file(s: Session, src: Path, *, licence: str, kind: str | None = None,
+                name: str | None = None, source_url: str | None = None,
+                attribution: str | None = None, notes: str | None = None,
+                tags: str = "", original_filename: str | None = None) -> LibraryItem:
+    """Copy (or convert) `src` into the library. `src` is never modified."""
+    if not licence.strip():
+        raise LibraryError("licence is required (e.g. CC0, own work, unknown)")
+    ext = src.suffix.lower()
+    size = src.stat().st_size
+    if size > MAX_LIBRARY_BYTES:
+        raise LibraryError("library files are limited to 200 MB")
+    info = probe(src) if ext not in IMAGE_EXTS else None
+    kind = kind or guess_kind(src, info.duration_ms if info else None)
+    _check_kind(kind, ext)
+    ensure_free_space(library_dir(), needed_bytes=size * 2)
+    item = LibraryItem(kind=kind, name=(name or Path(original_filename or src.name).stem)[:120],
+                       original_filename=original_filename or src.name, path="",
+                       licence=licence.strip(), source_url=source_url, attribution=attribution,
+                       notes=notes, tags=",".join(t.strip().lower() for t in tags.split(",")
+                                                  if t.strip()))
+    if ext in GIF_EXTS:
+        dst = library_dir() / f"{item.id}.mp4"
+        run_ffmpeg(["-i", src, "-movflags", "+faststart", "-pix_fmt", "yuv420p",
+                    "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264",
+                    "-preset", "veryfast", "-crf", "20", "-an", dst])
+    else:
+        dst = library_dir() / f"{item.id}{ext}"
+        shutil.copyfile(src, dst)
+    if ext not in IMAGE_EXTS:
+        info = probe(dst)
+        item.duration_ms = info.duration_ms
+        item.has_audio = bool(info.audio)
+        if info.video:
+            item.width, item.height = info.video.width, info.video.height
+    else:
+        item.width, item.height = _image_size(dst)
+    item.path = services.storage_rel(dst)
+    item.size_bytes = dst.stat().st_size
+    s.add(item)
+    s.commit()
+    s.refresh(item)
+    return item
+
+
+def _image_size(p: Path) -> tuple[int | None, int | None]:
+    import json
+
+    from studio.media.ffmpeg import FFmpegError, ffprobe_json
+
+    try:
+        st = json.loads(ffprobe_json(["-print_format", "json", "-show_streams", p]))["streams"][0]
+        return int(st["width"]), int(st["height"])
+    except (FFmpegError, KeyError, IndexError, ValueError):
+        return None, None
+
+
+def list_items(s: Session, kind: str | None = None, q: str | None = None) -> list[LibraryItem]:
+    stmt = select(LibraryItem).order_by(LibraryItem.created_at.desc())
+    if kind:
+        stmt = stmt.where(LibraryItem.kind == kind)
+    items = list(s.exec(stmt))
+    if q:
+        ql = q.lower()
+        items = [i for i in items if ql in i.name.lower() or ql in i.tags]
+    return items
+
+
+def get_item(s: Session, item_id: str) -> LibraryItem:
+    it = s.get(LibraryItem, item_id)
+    if it is None:
+        raise services.NotFound(f"library item {item_id}")
+    return it
+
+
+def item_path(it: LibraryItem) -> Path:
+    p = services.storage_abs(it.path)
+    assert p is not None
+    return p
+
+
+def delete_item(s: Session, it: LibraryItem) -> None:
+    item_path(it).unlink(missing_ok=True)
+    s.delete(it)
+    s.commit()
+
+
+# --- asset ids in project.json: project media or library items ---------------------------
+
+def resolve_ref(s: Session, asset_id: str, project_id: str) -> tuple[str, MediaAsset | LibraryItem]:
+    """('media'|'library', row) for an asset id referenced by a composition."""
+    a = s.get(MediaAsset, asset_id)
+    if a is not None:
+        if a.project_id != project_id:
+            raise LibraryError(f"media {asset_id} belongs to another project")
+        return "media", a
+    it = s.get(LibraryItem, asset_id)
+    if it is not None:
+        return "library", it
+    raise LibraryError(f"asset {asset_id} not found")
+
+
+def asset_url(s: Session, asset_id: str) -> str:
+    if s.get(LibraryItem, asset_id) is not None:
+        return f"/api/library/{asset_id}/file"
+    return f"/api/media/{asset_id}/file"
+
+
+def credits(s: Session, asset_ids: list[str]) -> list[dict]:
+    out = []
+    for aid in dict.fromkeys(asset_ids):
+        it = s.get(LibraryItem, aid)
+        if it is not None:
+            out.append({"id": it.id, "name": it.name, "kind": it.kind, "licence": it.licence,
+                        "attribution": it.attribution, "source_url": it.source_url})
+    return out
+
+
+# --- brand kit -----------------------------------------------------------------------------
+
+def get_brand_kit(s: Session) -> BrandKit:
+    row = s.get(AppSetting, BRAND_KEY)
+    return BrandKit.model_validate(row.value) if row and row.value else BrandKit()
+
+
+def save_brand_kit(s: Session, kit: BrandKit) -> BrandKit:
+    for ref in (kit.branding.logo_asset_id, kit.music_asset_id):
+        if ref and s.get(LibraryItem, ref) is None:
+            raise LibraryError(f"brand kit: library item {ref} not found")
+    row = s.get(AppSetting, BRAND_KEY) or AppSetting(key=BRAND_KEY)
+    row.value = kit.model_dump(mode="json")
+    row.updated_at = utcnow()
+    s.add(row)
+    s.commit()
+    return kit
+
+
+def apply_brand_kit(doc: dict, kit: BrandKit) -> dict:
+    """Return project.json (dict) with the brand kit's branding, caption style, title-bar style,
+    loop ending and (if none set) music applied. Content (captions text, clip…) is untouched."""
+    d = dict(doc)
+    d["branding"] = kit.branding.model_dump(mode="json")
+    cap = dict(d.get("captions") or {})
+    cap["style_preset"] = kit.caption_preset
+    cap["style_overrides"] = kit.caption_overrides.model_dump(mode="json")
+    d["captions"] = cap
+    tb = dict(d.get("title_bar") or {})
+    tb["style"] = kit.title_bar_style.style
+    d["title_bar"] = tb
+    hooks = dict(d.get("hooks") or {})
+    hooks["loop_ending"] = {**(hooks.get("loop_ending") or {}), "enabled": kit.loop_ending}
+    d["hooks"] = hooks
+    audio = dict(d.get("audio") or {})
+    if kit.music_asset_id and not audio.get("music"):
+        audio["music"] = {"asset_id": kit.music_asset_id}
+    d["audio"] = audio
+    return d
