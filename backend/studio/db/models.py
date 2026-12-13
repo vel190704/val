@@ -158,6 +158,9 @@ class Render(SQLModel, table=True):
     id: str = Field(default_factory=new_id, primary_key=True)
     project_id: str = Field(foreign_key="projects.id", index=True)
     job_id: str | None = Field(default=None, foreign_key="jobs.id")
+    variant_id: str | None = None  # M6: hook variant rendered (None = as edited)
+    variant_name: str | None = None
+    batch_id: str | None = Field(default=None, index=True)
     status: JobStatus = JobStatus.queued
     output_path: str | None = None  # storage-relative
     report: dict | None = Field(default=None, sa_column=Column(JSON))

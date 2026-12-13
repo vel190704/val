@@ -115,6 +115,7 @@ def render(
     out: Path = typer.Option(..., "-o", "--out", help="output .mp4"),
     work: Path | None = typer.Option(None, help="work dir (default: storage/cli/<hash>)"),
     keep_work: bool = typer.Option(False, help="keep base.mp4 / mix.wav / video.mp4"),
+    variant: str | None = typer.Option(None, help="render this hook variant id"),
 ) -> None:
     """Headless render of a project.json (paths relative to the JSON). Exits 1 if invalid."""
     import hashlib
@@ -123,6 +124,11 @@ def render(
     from studio.render.pipeline import FileResolver, load_composition, render_composition
 
     c = load_composition(project_json)
+    try:
+        c = c.with_variant(variant)
+    except ValueError as e:
+        typer.echo(f"error: {e}; variants: {[v.id for v in c.variants]}", err=True)
+        raise typer.Exit(2) from e
     key = hashlib.sha1(str(project_json.resolve()).encode()).hexdigest()[:10]
     root = get_settings().storage_dir / "cli" / key
     rep = render_composition(c, out.resolve(), FileResolver(project_json.resolve().parent, root),

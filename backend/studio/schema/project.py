@@ -89,6 +89,16 @@ class TitleBar(Strict):
     style: Literal["default"] = "default"
 
 
+class HookVariant(Strict):
+    """An alternative opening/hook treatment of the same Short (M6): rendering it swaps in these
+    hooks (and title text). Same clip, captions and overlays."""
+
+    id: Id
+    name: str = Field(min_length=1, max_length=40)
+    hooks: Hooks
+    title_text: str | None = Field(None, description="None = keep the Short's title bar text")
+
+
 class Branding(Strict):
     logo_asset_id: Id | None = None
     logo_path: str | None = None
@@ -112,6 +122,7 @@ class Composition(Strict):
     privacy: Privacy = Privacy()
     overlays: list[Overlay] = Field(default_factory=list)
     hooks: Hooks = Hooks()
+    variants: list[HookVariant] = Field(default_factory=list, description="at most 6")
     title_bar: TitleBar = TitleBar()
     branding: Branding = Branding()
 
@@ -157,7 +168,28 @@ class Composition(Strict):
         if len(set(ov_ids)) != len(ov_ids):
             raise ValueError("duplicate overlay ids")
         self.hooks.check_within(dur)
+        if len(self.variants) > 6:
+            raise ValueError("at most 6 hook variants")
+        v_ids = [v.id for v in self.variants]
+        if len(set(v_ids)) != len(v_ids):
+            raise ValueError("duplicate variant ids")
+        for v in self.variants:
+            try:
+                v.hooks.check_within(dur)
+            except ValueError as e:
+                raise ValueError(f"variant {v.name!r}: {e}") from e
         return self
+
+    def with_variant(self, variant_id: str | None) -> Composition:
+        """This Short as rendered for one hook variant (None = as edited)."""
+        if variant_id is None:
+            return self
+        v = next((x for x in self.variants if x.id == variant_id), None)
+        if v is None:
+            raise ValueError(f"no variant {variant_id!r}")
+        tb = self.title_bar if v.title_text is None else self.title_bar.model_copy(
+            update={"text": v.title_text or None})
+        return self.model_copy(update={"hooks": v.hooks, "title_bar": tb, "variants": []})
 
     def source(self, source_id: str) -> Source:
         return next(s for s in self.sources if s.id == source_id)

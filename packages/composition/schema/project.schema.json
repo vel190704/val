@@ -880,6 +880,45 @@
       "title": "FreezeFrame",
       "type": "object"
     },
+    "HookVariant": {
+      "additionalProperties": false,
+      "description": "An alternative opening/hook treatment of the same Short (M6): rendering it swaps in these\nhooks (and title text). Same clip, captions and overlays.",
+      "properties": {
+        "hooks": {
+          "$ref": "#/$defs/Hooks"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 40,
+          "minLength": 1,
+          "type": "string"
+        },
+        "title_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None = keep the Short's title bar text"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "hooks",
+        "title_text"
+      ],
+      "title": "HookVariant",
+      "type": "object"
+    },
     "Hooks": {
       "additionalProperties": false,
       "properties": {
@@ -2477,6 +2516,13 @@
         "style": "default",
         "text": null
       }
+    },
+    "variants": {
+      "description": "at most 6",
+      "items": {
+        "$ref": "#/$defs/HookVariant"
+      },
+      "type": "array"
     }
   },
   "required": [
@@ -2493,6 +2539,7 @@
     "privacy",
     "overlays",
     "hooks",
+    "variants",
     "title_bar",
     "branding"
   ],

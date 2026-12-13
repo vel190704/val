@@ -60,6 +60,7 @@ export const SAMPLE: Composition = {
   privacy: { hide_non_friends: false, mode: "rename" },
   overlays: [],
   hooks: { cold_open: null, freeze_frames: [], replays: [], speed_ramps: [], loop_ending: { enabled: false, crossfade_ms: 400 }, flash_ms: 120 },
+  variants: [],
   title_bar: { text: null, style: "default" },
   branding: { logo_asset_id: null, logo_path: null, position: "top_right", opacity: 0.8, size_px: 140, handle: null },
 };

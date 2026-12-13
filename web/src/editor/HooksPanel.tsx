@@ -1,3 +1,4 @@
+import { VariantsSection } from "./VariantsSection";
 import type { Composition, ZoomPunch } from "@studio/composition";
 import { durationInFrames } from "@studio/composition";
 import { fmtMs } from "../api";
@@ -8,7 +9,7 @@ const uid = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;
 
 /** Hook tools: cold open, freeze frames, replays, speed ramps, zoom punches, loop ending.
  * All times are clip times; "at playhead" converts from the preview's output time. */
-export function HooksPanel({ comp, update, playheadMs, seek }: { comp: Composition; update: Update; playheadMs: () => number; seek: (clipMs: number) => void }) {
+export function HooksPanel({ comp, update, playheadMs, seek, projectId }: { comp: Composition; update: Update; playheadMs: () => number; seek: (clipMs: number) => void; projectId: string }) {
   const h = comp.hooks;
   const clip = comp.clip.out_ms - comp.clip.in_ms;
   const at = () => Math.max(0, Math.min(clip - 1, playheadMs()));
@@ -133,6 +134,7 @@ export function HooksPanel({ comp, update, playheadMs, seek }: { comp: Compositi
         <Slider label="Cross-fade" value={h.loop_ending.crossfade_ms} min={100} max={1500} step={50}
           onChange={(v) => update((c) => ((c.hooks.loop_ending.crossfade_ms = v), c))} fmt={(v) => `${v} ms`} />
       )}
+      <VariantsSection comp={comp} update={update} projectId={projectId} />
     </div>
   );
 }

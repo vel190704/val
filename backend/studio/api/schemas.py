@@ -136,6 +136,9 @@ class RenderOut(BaseModel):
     project_id: str
     job_id: str | None
     status: str
+    variant_id: str | None = None
+    variant_name: str | None = None
+    batch_id: str | None = None
     output_url: str | None
     report: dict | None
     created_at: datetime
@@ -145,6 +148,7 @@ class RenderOut(BaseModel):
     def of(cls, r: Render) -> RenderOut:
         return cls(
             id=r.id, project_id=r.project_id, job_id=r.job_id, status=r.status,
+            variant_id=r.variant_id, variant_name=r.variant_name, batch_id=r.batch_id,
             output_url=f"/api/renders/{r.id}/file" if r.output_path else None,
             report=r.report, created_at=as_utc(r.created_at), finished_at=as_utc(r.finished_at),
         )

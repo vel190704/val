@@ -4,7 +4,7 @@ A local app that turns recorded VALORANT gameplay into edited, captioned, vertic
 
 Everything runs on your own machine. Nothing is uploaded, and nothing is published automatically.
 
-> **Status:** M1–M5 are done: add a clip → pick the moment → captions from the real comms / typed narration → hooks (cold open, freeze, replay, slow-mo, zoom punch, loop ending) → memes & SFX from your library → crop, HUD remix or two-POV layouts → match roster with agent portraits and per-speaker captions → chat cards (typed or read from the video) and hiding strangers' names → AI edit proposals you accept or reject → brand kit → render a validated 1080×1920 MP4. So far it has been tested on generated clips only; real OBS footage is the next test (see [docs/TESTING.md](docs/TESTING.md)).
+> **Status:** M1–M6 are done: add a clip → pick the moment → captions from the real comms / typed narration → hooks (cold open, freeze, replay, slow-mo, zoom punch, loop ending) → memes & SFX from your library → crop, HUD remix or two-POV layouts → match roster with agent portraits and per-speaker captions → chat cards (typed or read from the video) and hiding strangers' names → AI edit proposals you accept or reject → hook variants and batch renders → brand kit → render validated 1080×1920 MP4s with a ready-to-paste upload package (the app never uploads by itself). So far it has been tested on generated clips only; real OBS footage is the next test (see [docs/TESTING.md](docs/TESTING.md)).
 
 ## What it does
 
@@ -21,6 +21,7 @@ Everything runs on your own machine. Nothing is uploaded, and nothing is publish
 - **Chat cards:** in-game chat lines as cards with the sender's agent portrait. Type them, or let local OCR read the chat box and confirm the lines it found. The roster can be filled from a scoreboard screenshot the same way. (OCR is an optional install, see below.)
 - **Hide non-friends:** anyone who isn't a friend on the roster shows as *Teammate* / *Enemy* / *Player* or with a blurred name. Blur boxes hide names inside the gameplay (killfeed, scoreboard).
 - **Moment finder + AI edit:** scan a long recording for likely moments (no AI: loud comms, killfeed changes, laughter). Ask Claude for an edit in plain words and get a reviewable list of changes; nothing changes until you accept.
+- **Hook variants + batch:** 2–3 alternative openings per Short (cold open / freeze + replay / straight), rendered side by side; batch-render several Shorts. Each render comes with a title, description (with credits) and tags to paste into YouTube Studio.
 - **Asset library:** memes (images, videos, GIFs), sound effects, music and logos, each with its licence. Every render lists credits.
 - **Brand kit:** logo, @handle, caption style, default music and ending applied to every new Short.
 - **Renders and validates** the MP4 (size, fps, duration, audio, loudness, full decode) and writes a JSON report next to it.
@@ -112,9 +113,9 @@ Configuration comes from environment variables or a `.env` file in the repo root
 10. **Audio**: per-track volume and mute, add music, ducking under comms and narration.
 11. **Style**: caption preset, size, colours and position, title bar, logo and @handle, or *Apply brand kit*. Keep *safe-zone guide* on to see what YouTube's UI covers.
 12. **AI edit** (optional): describe the change you want; Claude proposes edits as a list you **accept or reject**. It never sees the video, and lists anything it guessed.
-13. **Render**: produces the MP4 plus a checklist (size, fps, loudness, full decode), credits for library assets, and a download link. Nothing is uploaded anywhere.
+13. **Render**: produces the MP4 plus a checklist (size, fps, loudness, full decode), credits for library assets, and a download link. Nothing is uploaded anywhere. Hook variants (from *Hooks → Variants*) get their own render buttons and *Render all*; the **Batch** page renders several Shorts. Each finished render has an *Upload package* to copy into YouTube Studio.
 
-Set up the **Library** (memes, SFX, music, logos, agent portraits), **Players** and the **Brand kit** from the top bar once; every project can use them. Agent portraits are not included (they're Riot's artwork): add the ones you have the right to use, otherwise a coloured badge is shown.
+Set up the **Library** (memes, SFX, music, logos, agent portraits), **Players** and the **Brand kit**; render many Shorts from **Batch** from the top bar once; every project can use them. Agent portraits are not included (they're Riot's artwork): add the ones you have the right to use, otherwise a coloured badge is shown.
 
 Try it without any footage: `make e2e` generates a synthetic clip with spoken comms and runs the whole pipeline (ingest → extract → transcribe → captions → render → validate) into `storage/e2e/short.mp4`.
 
@@ -132,6 +133,7 @@ uv run studio worker --until-idle
 
 # 3. render a project.json headlessly (paths are relative to the JSON)
 uv run studio render tests/fixtures/project_m1.json -o /tmp/short.mp4
+# a hook variant of a project:  uv run studio render project.json -o v.mp4 --variant v_cold_open
 ```
 
 `tests/fixtures/project_m2.json` shows every M2 feature (HUD remix, cold open, freeze, replay, speed ramp, memes, SFX, loop ending). `tests/fixtures/project_m1.json` is the simpler M1 example. It uses blurred fill, purple captions, comms + game audio, and a music loop that ducks under comms. Run `make fixtures` first to generate the media it uses.

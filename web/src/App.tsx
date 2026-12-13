@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
+import { BatchPage } from "./components/BatchPage";
 import { BrandKitPage } from "./components/BrandKitPage";
 import { LibraryPage } from "./components/LibraryPage";
 import { PlayersPage } from "./components/PlayersPage";
 import { ProjectList } from "./components/ProjectList";
 import { ProjectPage } from "./components/ProjectPage";
 
-/** Tiny hash router: #/, #/p/<projectId>, #/library, #/brand, #/players. */
+/** Tiny hash router: #/, #/p/<projectId>, #/library, #/brand, #/players, #/batch. */
 function useHashRoute(): string[] {
   const parse = () => window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   const [parts, setParts] = useState(parse);
@@ -30,6 +31,7 @@ export function App() {
           <a href="#/library" className={section === "library" ? "on" : ""}>Library</a>
           <a href="#/players" className={section === "players" ? "on" : ""}>Players</a>
           <a href="#/brand" className={section === "brand" ? "on" : ""}>Brand kit</a>
+          <a href="#/batch" className={section === "batch" ? "on" : ""}>Batch</a>
         </nav>
       </header>
       <main>
@@ -39,6 +41,8 @@ export function App() {
           <LibraryPage />
         ) : section === "players" ? (
           <PlayersPage />
+        ) : section === "batch" ? (
+          <BatchPage />
         ) : section === "brand" ? (
           <BrandKitPage />
         ) : (

@@ -89,6 +89,8 @@ Follow **Make a Short in the web app** in the README. For each clip, tick what w
 - [ ] **Hide non-friends**: turn it on, check enemies/randoms show as *Enemy* / *Player* (or blurred) in the render; add a blur box over a killfeed name.
 - [ ] **Find moments**: on a long recording, **Scan recording**. Were the top moments actually the good bits? Which were noise?
 - [ ] **AI edit** (if set up): try each idea button once. Was the proposal sensible? Did it invent anything that didn't happen? Were the ⚠ notes useful?
+- [ ] **Variants**: *Hooks → suggest 3 variants*, then *Render → Render all*. Which variant would you actually post? Is the payoff point right?
+- [ ] **Upload package**: paste title/description/tags into YouTube Studio for one Short (upload it as private). Anything missing or wrong?
 - [ ] **Library**: add a meme image, a GIF and a sound effect (with licences). Place them in a Short; the render lists them under Credits.
 - [ ] **Brand kit**: set a logo + @handle, then create a new project. It should start branded.
 - [ ] **Render** succeeds and every check is ✓. **Watch the MP4 on your phone**: audio in sync, captions in time, nothing cut off.

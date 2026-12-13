@@ -1,84 +1,129 @@
-import { useState } from "react";
+import type { HookVariant } from "@studio/composition";
+import { useEffect, useState } from "react";
 import { api, type Job } from "../api";
-import { useJob, useLoad } from "../hooks";
 import { JobBar } from "../components/JobBar";
+import { useJob, useLoad } from "../hooks";
 
 interface Check { name: string; ok: boolean; expected: string | null; actual: string | null }
-interface Render {
-  id: string; status: string; output_url: string | null; created_at: string;
-  report: { ok?: boolean; error?: string; encoder?: string; timings_s?: Record<string, number>;
-    credits?: { id: string; name: string; licence: string; attribution: string | null; source_url: string | null }[];
-    validation?: { checks: Check[] } } | null;
+interface Credit { id: string; name: string; licence: string; attribution: string | null; source_url: string | null }
+export interface Render {
+  id: string; project_id: string; status: string; output_url: string | null; created_at: string; job_id: string | null;
+  variant_id: string | null; variant_name: string | null; batch_id: string | null;
+  report: { ok?: boolean; error?: string; encoder?: string; duration_ms?: number; timings_s?: Record<string, number>;
+    credits?: Credit[]; validation?: { checks: Check[] } } | null;
+}
+interface Package { title: string; description: string; tags: string[]; variant: string | null; checklist: string[] }
+
+function Copy({ text, label }: { text: string; label: string }) {
+  const [ok, setOk] = useState(false);
+  return (
+    <button className="secondary small" onClick={async () => {
+      await navigator.clipboard?.writeText(text);
+      setOk(true);
+      setTimeout(() => setOk(false), 1200);
+    }}>{ok ? "copied" : `copy ${label}`}</button>
+  );
 }
 
-export function RenderPanel({ projectId, flush }: { projectId: string; flush: () => Promise<void> }) {
+/** Manual-upload package: nothing is uploaded from the app (rule 4). */
+function UploadPackage({ renderId }: { renderId: string }) {
+  const pk = useLoad(() => api.get<Package>(`/renders/${renderId}/package`), [renderId]);
+  if (!pk.data) return pk.error ? <p className="error small">{pk.error}</p> : null;
+  const p = pk.data;
+  return (
+    <details className="hook-card">
+      <summary className="hook-row"><b>Upload package</b><span className="muted small">title, description, tags to paste into YouTube Studio</span></summary>
+      <div className="hook-row"><span className="grow">{p.title}</span><Copy text={p.title} label="title" /></div>
+      <pre className="credits">{p.description}</pre>
+      <div className="row"><Copy text={p.description} label="description" /><Copy text={p.tags.join(", ")} label="tags" /></div>
+      <p className="small muted">tags: {p.tags.join(", ")}</p>
+      <ul className="small">{p.checklist.map((c) => <li key={c}>☐ {c}</li>)}</ul>
+    </details>
+  );
+}
+
+function RenderDetails({ r }: { r: Render }) {
+  return (
+    <div className="render">
+      <p>
+        <b>{r.variant_name ?? "As edited"}</b> · <b className={r.status === "succeeded" ? "ok" : r.status === "failed" ? "error" : ""}>{r.status}</b>{" "}
+        {r.output_url && <a href={r.output_url} download>download</a>}
+      </p>
+      {r.output_url && <video className="render-video" src={r.output_url} controls />}
+      {r.report?.error && <pre className="error small">{r.report.error}</pre>}
+      {r.report?.validation && (
+        <ul className="checks small">
+          {r.report.validation.checks.map((c) => (
+            <li key={c.name} className={c.ok ? "ok" : "error"}>{c.ok ? "✓" : "✗"} {c.name} {c.actual ? `· ${c.actual}` : ""}</li>
+          ))}
+        </ul>
+      )}
+      {r.report?.credits && r.report.credits.length > 0 && (
+        <p className="small"><b>Credits:</b> {r.report.credits.map((c) => `${c.attribution || c.name} (${c.licence})`).join("; ")}</p>
+      )}
+      {r.status === "succeeded" && <UploadPackage renderId={r.id} />}
+      {r.report?.timings_s && (
+        <p className="muted small">
+          {r.report.encoder && `encoder ${r.report.encoder} · `}
+          {Object.entries(r.report.timings_s).map(([k, v]) => `${k} ${v}s`).join(" · ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function RenderPanel({ projectId, flush, variants }: { projectId: string; flush: () => Promise<void>; variants: HookVariant[] }) {
   const renders = useLoad(() => api.get<Render[]>(`/projects/${projectId}/renders`), [projectId]);
-  const [jobId, setJobId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const job = useJob(jobId, () => renders.reload());
-  const start = async () => {
+  const [sel, setSel] = useState<string | null>(null);
+  const busy = renders.data?.filter((r) => r.status === "queued" || r.status === "running") ?? [];
+  const running = busy.find((r) => r.status === "running") ?? busy[0];
+  const job = useJob(running?.job_id ?? null, () => renders.reload());
+
+  // keep the list fresh while anything is queued (batches finish one by one)
+  useEffect(() => {
+    if (!busy.length) return;
+    const t = setInterval(() => renders.reload(), 3000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy.length]);
+
+  const go = async (fn: () => Promise<unknown>) => {
     setErr(null);
-    await flush();
     try {
-      const r = await api.post<Render & { job: Job }>(`/projects/${projectId}/renders`);
-      setJobId(r.job.id);
+      await flush();
+      await fn();
       renders.reload();
-    } catch (e) {
-      setErr((e as Error).message);
-    }
+    } catch (e) { setErr((e as Error).message); }
   };
-  const latest = renders.data?.[0];
+  const shown = renders.data?.find((r) => r.id === sel) ?? renders.data?.[0];
+
   return (
     <div className="panel-body">
-      <button onClick={start} disabled={job?.status === "running" || job?.status === "queued"}>
-        Render 1080×1920 MP4
-      </button>
-      <JobBar job={job} onRetry={(j) => setJobId(j.id)} />
+      <div className="row wrap">
+        <button onClick={() => go(() => api.post<Render & { job: Job }>(`/projects/${projectId}/renders`, {}))}>Render 1080×1920 MP4</button>
+        {variants.map((v) => (
+          <button key={v.id} className="secondary" onClick={() => go(() => api.post(`/projects/${projectId}/renders`, { variant_id: v.id }))}>{v.name}</button>
+        ))}
+        {variants.length > 0 && (
+          <button className="secondary" onClick={() => go(() => api.post("/renders/batch", { all_variants_of: [projectId] }))}>
+            Render all ({variants.length + 1})
+          </button>
+        )}
+      </div>
+      {busy.length > 0 && <p className="small muted">{busy.length} render{busy.length > 1 ? "s" : ""} waiting or running (one at a time).</p>}
+      <JobBar job={job} onRetry={() => renders.reload()} />
       {err && <p className="error">{err}</p>}
-      {latest && (
-        <div className="render">
-          <p>
-            Latest render: <b className={latest.status === "succeeded" ? "ok" : "error"}>{latest.status}</b>{" "}
-            {latest.output_url && <a href={latest.output_url} download>download</a>}
-          </p>
-          {latest.output_url && <video className="render-video" src={latest.output_url} controls />}
-          {latest.report?.error && <pre className="error small">{latest.report.error}</pre>}
-          {latest.report?.validation && (
-            <ul className="checks small">
-              {latest.report.validation.checks.map((c) => (
-                <li key={c.name} className={c.ok ? "ok" : "error"}>
-                  {c.ok ? "✓" : "✗"} {c.name} {c.actual ? `· ${c.actual}` : ""}
-                </li>
-              ))}
-            </ul>
-          )}
-          {latest.report?.credits && latest.report.credits.length > 0 && (
-            <div className="small">
-              <b>Credits</b> (paste into the video description):
-              <pre className="credits">{latest.report.credits.map((c) => `${c.attribution || c.name} (${c.licence})${c.source_url ? ` ${c.source_url}` : ""}`).join("\n")}</pre>
-            </div>
-          )}
-          {latest.report?.timings_s && (
-            <p className="muted small">
-              {latest.report.encoder && `encoder ${latest.report.encoder} · `}
-              {Object.entries(latest.report.timings_s).map(([k, v]) => `${k} ${v}s`).join(" · ")}
-            </p>
-          )}
+      {renders.data && renders.data.length > 1 && (
+        <div className="row wrap small">
+          {renders.data.slice(0, 12).map((r) => (
+            <button key={r.id} className={`link small ${shown?.id === r.id ? "on" : ""}`} onClick={() => setSel(r.id)}>
+              {r.variant_name ?? "As edited"} · {r.status === "succeeded" ? "✓" : r.status === "failed" ? "✗" : "…"} {new Date(r.created_at).toLocaleTimeString()}
+            </button>
+          ))}
         </div>
       )}
-      {renders.data && renders.data.length > 1 && (
-        <details>
-          <summary className="small">Earlier renders ({renders.data.length - 1})</summary>
-          <ul className="small">
-            {renders.data.slice(1).map((r) => (
-              <li key={r.id}>
-                {new Date(r.created_at).toLocaleString()} · {r.status}{" "}
-                {r.output_url && <a href={r.output_url} download>download</a>}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      {shown && <RenderDetails r={shown} />}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 A local web app that turns recorded VALORANT gameplay into edited, captioned 1080×1920 Shorts.
 The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs/decisions.md`
-(that log wins over the prompt where they differ). M1–M5 are implemented; D-027..D-029 cover M3, D-030..D-031 M4, D-032..D-033 M5.
+(that log wins over the prompt where they differ). M1–M6 are implemented; D-027..D-029 cover M3, D-030..D-031 M4, D-032..D-033 M5, D-034..D-035 M6. YouTube upload is deliberately not built (D-035).
 
 ## Commands
 | Command | What it does |
@@ -21,7 +21,7 @@ The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs
 | `studio add FILE [--title T \| --project ID] [--copy]` | register in DB + queue ingest job |
 | `studio worker [--once \| --until-idle]` | job worker (one job at a time) |
 | `studio jobs` | recent jobs with status/progress/first error line |
-| `studio render PROJECT.json -o OUT.mp4` | headless render of a project.json (paths relative to the JSON) |
+| `studio render PROJECT.json -o OUT.mp4 [--variant ID]` | headless render of a project.json (paths relative to the JSON) |
 
 Run the CLI as `uv --directory backend run studio …`. Every command honours `STUDIO_STORAGE_DIR`.
 
@@ -45,6 +45,7 @@ polled by one `studio worker` process (no Redis/Celery).
 - `packages/composition/src/identity.ts::resolveSpeaker`: the one place that turns a player id / chat sender into name + portrait and applies `privacy.hide_non_friends`.
 - `studio/highlights.py`: streamed signals (comms spikes, killfeed change, transcript laughter) → ranked moments (`highlights` job, `POST /media/{id}/highlights`). `media/ffmpeg.py::stream_ffmpeg` yields raw pipe output in chunks.
 - `studio/assistant.py`: RFC 6902 `apply_patch`, `protected_changes` (checked on the result), prompt + `AnthropicProvider` (optional SDK, `set_provider` for tests), `propose` with one retry. Accept = `POST /projects/{id}/composition/patch`.
+- M6: `Composition.variants` + `with_variant()`; `studio/variants.py` (suggestions), `services.queue_render` (variant + batch), `/renders/batch`, `/batches/{id}`, `studio/publish.py` (upload package).
 - Identity (D-028): `players` table (person) ≠ `roster.players[].agent_id` (per Short) ≠ `Source` (recording). Portraits come only from the library (`agent_portrait`), never bundled.
 - `docker/`, `compose.yaml`, `compose.gpu.yaml`: untested build (no disk locally); see D-023.
 - `studio/db/models.py`: Project, MediaAsset, AudioStream, Job, Render. Audio labels: `game|my_mic|voice_chat|music|ignore|player:<id>`. OBS track titles pre-fill labels via `guess_audio_label`.

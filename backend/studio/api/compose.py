@@ -10,7 +10,7 @@ from sqlmodel import Session
 
 from studio import compose, services
 from studio.api.schemas import JobOut, RenderOut
-from studio.db.models import JobType, Render
+from studio.db.models import JobType
 from studio.db.session import get_session
 from studio.worker import queue
 
@@ -113,17 +113,40 @@ class RenderCreated(RenderOut):
     job: JobOut
 
 
+class RenderIn(BaseModel):
+    variant_id: str | None = None
+
+
 @router.post("/projects/{project_id}/renders", response_model=RenderCreated, status_code=201)
-def create_render(project_id: str, s: Session = Depends(get_session)):
-    _require_composition(s, project_id)
-    r = Render(project_id=project_id)
-    s.add(r)
-    s.commit()
-    job = queue.enqueue(s, JobType.render, {"render_id": r.id}, project_id)
-    r.job_id = job.id
-    s.add(r)
-    s.commit()
+def create_render(project_id: str, body: RenderIn | None = None,
+                  s: Session = Depends(get_session)):
+    try:
+        r, job = services.queue_render(s, project_id, body.variant_id if body else None)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
     return RenderCreated(**RenderOut.of(r).model_dump(), job=JobOut.of(job))
+
+
+@router.post("/projects/{project_id}/variants/suggest")
+def suggest_variants(project_id: str, s: Session = Depends(get_session)) -> dict:
+    """2–3 hook variants around the clip's payoff (deterministic presets, not saved)."""
+    from sqlmodel import col, select
+
+    from studio.db.models import Job, JobStatus
+    from studio.variants import suggest_variants as suggest
+
+    c = compose.get_composition(services.get_project(s, project_id))
+    if c is None:
+        raise HTTPException(409, "pick a clip first (no composition yet)")
+    last = s.exec(select(Job).where(Job.type == JobType.highlights,
+                                    Job.status == JobStatus.succeeded,
+                                    Job.project_id == project_id)
+                  .order_by(col(Job.created_at).desc())).first()
+    media_id = c.source(c.clip.source_id).media_id
+    moments = (last.result.get("moments", [])
+               if last and last.result and last.result.get("media_id") == media_id else [])
+    vs, why = suggest(c, moments)
+    return {"variants": [v.model_dump(mode="json") for v in vs], "payoff": why}
 
 
 # ---------- M5: edit-by-chat ----------

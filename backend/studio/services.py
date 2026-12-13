@@ -170,3 +170,28 @@ def apply_audio_ingest(s: Session, asset: MediaAsset, res) -> MediaAsset:  # noq
 def audio_streams(s: Session, asset_id: str) -> list[AudioStream]:
     return list(s.exec(select(AudioStream).where(AudioStream.asset_id == asset_id)
                        .order_by(AudioStream.stream_index)).all())
+
+
+def queue_render(s: Session, project_id: str, variant_id: str | None = None,
+                 batch_id: str | None = None):  # noqa: ANN201
+    """Create a Render row + its job. `variant_id` must name a hook variant of the project."""
+    from studio import compose
+    from studio.db.models import JobType, Render
+
+    c = compose.get_composition(get_project(s, project_id))
+    if c is None:
+        raise ValueError("pick a clip first (no composition yet)")
+    name = None
+    if variant_id is not None:
+        v = next((x for x in c.variants if x.id == variant_id), None)
+        if v is None:
+            raise ValueError(f"no variant {variant_id!r} in this project")
+        name = v.name
+    r = Render(project_id=project_id, variant_id=variant_id, variant_name=name, batch_id=batch_id)
+    s.add(r)
+    s.commit()
+    job = enqueue(s, JobType.render, {"render_id": r.id}, project_id)
+    r.job_id = job.id
+    s.add(r)
+    s.commit()
+    return r, job

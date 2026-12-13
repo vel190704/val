@@ -19,6 +19,10 @@ export interface Composition {
    */
   sources: [Source, ...Source[]];
   title_bar: TitleBar;
+  /**
+   * at most 6
+   */
+  variants: HookVariant[];
 }
 export interface AudioMix {
   ducking: Ducking;
@@ -672,6 +676,37 @@ export interface TitleBar {
   text: string | null;
 }
 /**
+ * An alternative opening/hook treatment of the same Short (M6): rendering it swaps in these
+ * hooks (and title text). Same clip, captions and overlays.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "HookVariant".
+ */
+export interface HookVariant {
+  hooks: Hooks1;
+  id: string;
+  name: string;
+  /**
+   * None = keep the Short's title bar text
+   */
+  title_text: string | null;
+}
+/**
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "Hooks".
+ */
+export interface Hooks1 {
+  cold_open: ColdOpen | null;
+  /**
+   * white flash after the cold open
+   */
+  flash_ms: number;
+  freeze_frames: FreezeFrame[];
+  loop_ending: LoopEnding;
+  replays: Replay[];
+  speed_ramps: SpeedRamp[];
+}
+/**
  * This interface was referenced by `Composition`'s JSON-Schema
  * via the `definition` "AudioMix".
  */
@@ -797,21 +832,6 @@ export interface Ducking1 {
   music_gain_ducked: number;
   music_gain_normal: number;
   release_ms: number;
-}
-/**
- * This interface was referenced by `Composition`'s JSON-Schema
- * via the `definition` "Hooks".
- */
-export interface Hooks1 {
-  cold_open: ColdOpen | null;
-  /**
-   * white flash after the cold open
-   */
-  flash_ms: number;
-  freeze_frames: FreezeFrame[];
-  loop_ending: LoopEnding;
-  replays: Replay[];
-  speed_ramps: SpeedRamp[];
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema

@@ -487,7 +487,7 @@ def _render(ctx: JobContext) -> dict:
         paths = ProjectPaths.for_project(r.project_id).ensure()
         out = paths.render(rid)
         try:
-            c = _load_composition(s, r.project_id)
+            c = _load_composition(s, r.project_id).with_variant(r.variant_id)
             rep = render_composition(c, out, DbResolver(s, r.project_id),
                                      paths.root / "work" / f"render-{rid}",
                                      on_progress=lambda f, st: ctx.progress(f, st))
