@@ -38,6 +38,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
   const { comp, loaded, state, errors, update, replace, flush } = useComposition(projectId);
   const [step, setStep] = useState<Step>("clip");
   const [safeZone, setSafeZone] = useState(true);
+  const [showOriginal, setShowOriginal] = useState(false);
   const [preview, setPreview] = useState<PreviewMedia | null>(null);
   const [assets, setAssets] = useState<Record<string, AssetSrc>>({});
   const [logoSrc, setLogoSrc] = useState<string | null>(null);
@@ -85,9 +86,12 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
   return (
     <div className="editor">
       <div className="editor-preview">
-        <Preview ref={player} comp={comp} media={preview} safeZone={safeZone} assets={assets} logoSrc={logoSrc} portraits={portraits} />
+        <Preview ref={player} comp={comp} media={preview && showOriginal ? { ...preview, showOriginal } : preview} safeZone={safeZone} assets={assets} logoSrc={logoSrc} portraits={portraits} />
         <div className="row small">
           <label><input type="checkbox" checked={safeZone} onChange={(e) => setSafeZone(e.target.checked)} /> safe-zone guide</label>
+          {showOriginal && (
+            <label className="warn"><input type="checkbox" checked onChange={() => setShowOriginal(false)} /> showing without cleanup</label>
+          )}
           <span className={`save ${state}`}>{{ idle: "", dirty: "editing…", saving: "saving…", saved: "saved", error: "not saved" }[state]}</span>
         </div>
         {errors.length > 0 && <ul className="error small">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
@@ -99,7 +103,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
           ))}
         </nav>
         {step === "clip" && <ClipPanel comp={comp} media={media} update={update} />}
-        {step === "layout" && <LayoutPanel comp={comp} update={update} projectId={projectId} flush={flush} />}
+        {step === "layout" && <LayoutPanel comp={comp} update={update} projectId={projectId} flush={flush} showOriginal={showOriginal} setShowOriginal={setShowOriginal} />}
         {step === "roster" && <RosterPanel comp={comp} update={update} projectId={projectId} flush={flush} seek={seek} playheadMs={playheadMs} />}
         {step === "chat" && <ChatPanel comp={comp} update={update} projectId={projectId} flush={flush} seek={seek} playheadMs={playheadMs} />}
         {step === "captions" && (

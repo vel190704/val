@@ -373,6 +373,67 @@ def _highlights(ctx: JobContext) -> dict:
     }
 
 
+@handler(JobType.cleanup_scan)
+def _cleanup_scan(ctx: JobContext) -> dict:
+    """Find still bands in a recording (a replay/player control bar, black borders) and suggest a
+    cleanup. A draft: nothing changes until the creator applies it."""
+    import numpy as np
+
+    from studio import services
+    from studio.db.models import MediaAsset
+    from studio.media import cleanup
+    from studio.media.ffmpeg import stream_ffmpeg
+    from studio.media.source_ref import require_source
+
+    p = ctx.payload
+    with session_scope() as s:
+        a = s.get(MediaAsset, p["media_id"])
+        if a is None or a.kind != "video" or not a.duration_ms:
+            raise ValueError("pick an ingested recording")
+        ref = services.source_fingerprint(a)
+        if ref is not None:
+            require_source(ref, rehash=False)
+        src = services.source_abs_path(a)
+        duration = a.duration_ms
+    times = cleanup.scan_times(duration, start_ms=p.get("in_ms") or 0, end_ms=p.get("out_ms"))
+    frames = []
+    for i, t in enumerate(times):
+        size = cleanup.SCAN_W * cleanup.SCAN_H
+        raw = b"".join(stream_ffmpeg(cleanup.gray_frame_args(src, t), size))
+        if len(raw) == cleanup.SCAN_W * cleanup.SCAN_H:
+            frames.append(np.frombuffer(raw, np.uint8).reshape(cleanup.SCAN_H, cleanup.SCAN_W))
+        ctx.progress(0.8 * (i + 1) / len(times), "frames")
+    if len(frames) < 8:
+        raise ValueError("couldn't read enough frames from the recording")
+    res = cleanup.suggest(np.stack(frames))
+    res["media_id"] = p["media_id"]
+    res["label"] = None
+    band = res["cut_band"]
+    if band:  # name it when OCR can read the replay bar's round counter / speed
+        try:
+            res["label"] = _band_label(src, times[len(times) // 2], band)
+        except Exception as e:  # OCR is optional; the band stands on its own
+            log.info("cleanup scan: no band label (%s)", e)
+    ctx.progress(1.0, "done")
+    return res
+
+
+def _band_label(src, at_ms: int, band: dict) -> str | None:  # noqa: ANN001
+    import tempfile
+
+    from studio import ocr
+    from studio.media import cleanup
+    from studio.media.ffmpeg import run_ffmpeg
+
+    with tempfile.TemporaryDirectory() as d:
+        img = Path(d) / "band.png"
+        h = band["y1"] - band["y0"]
+        run_ffmpeg(["-ss", f"{at_ms / 1000:.3f}", "-i", src, "-frames:v", "1", "-an", "-vf",
+                    f"crop=iw:ih*{h:.4f}:0:ih*{band['y0']:.4f},scale=iw*2:ih*2", img])
+        texts = [b.text for b in ocr.get_engine().read(img)]
+    return "valorant_replay_bar" if cleanup.looks_like_replay_bar(texts) else None
+
+
 @handler(JobType.assist)
 def _assist(ctx: JobContext) -> dict:
     """Edit-by-chat: ask the model for a JSON Patch to project.json. Returns a proposal for the

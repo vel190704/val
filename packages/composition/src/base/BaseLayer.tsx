@@ -1,6 +1,6 @@
 import type React from "react";
 import { AbsoluteFill, Audio, Freeze, interpolate, OffthreadVideo, Sequence, useCurrentFrame, Video, useVideoConfig } from "remotion";
-import { blurFillPanel, centerCropRect, dualTopHeight, hudPanelGeom, pipInsetRect } from "../layout";
+import { blurFillPanel, centerCropRect, cleanupGeom, dualTopHeight, hudPanelGeom, isIdentityClean, pipInsetRect, type CleanGeom } from "../layout";
 import { msToFrame, type PreviewMedia } from "../props";
 import type { EditList, Piece } from "../timeline";
 import type { Composition, Layout } from "../types.generated";
@@ -172,31 +172,63 @@ export function LaidOut({ L, W, H, video, second }: { L: Layout; W: number; H: n
   );
 }
 
-/** Preview: the source proxy laid out with CSS, edited with the same pieces as the render. */
-export function PreviewBase({ c, media, el, loopTailMs }: { c: Composition; media: PreviewMedia; el: EditList; loopTailMs: number }) {
+/** A cleaned recording (edges trimmed, a band cut out) drawn into `style`'s box: one clipped
+ * copy of the video per kept row range, stacked. Mirrors cleanup_chain() in cleanup.py. */
+function cleaned(style: React.CSSProperties, key: string, g: CleanGeom, srcW: number, srcH: number,
+  draw: (style: React.CSSProperties, key: string) => React.ReactNode): React.ReactNode {
+  if (isIdentityClean(srcW, srcH, g)) return draw(style, key);
+  const { objectFit: _f, maxWidth: _m, ...box } = style;
+  const sx = Number(style.width) / g.w;
+  const sy = Number(style.height) / g.h;
+  let top = 0;
+  return (
+    <div key={key} style={{ ...box, overflow: "hidden" }}>
+      {g.parts.map(([y, h], i) => {
+        const part = (
+          <div key={i} style={{ position: "absolute", left: 0, top: top * sy, width: g.w * sx, height: h * sy, overflow: "hidden" }}>
+            {draw({ position: "absolute", left: -g.x * sx, top: -y * sy, width: srcW * sx, height: srcH * sy, maxWidth: "none" }, `${key}-${i}`)}
+          </div>
+        );
+        top += h;
+        return part;
+      })}
+    </div>
+  );
+}
+
+/** Preview: the source proxy laid out with CSS, edited with the same pieces as the render.
+ * `raw` shows the recordings without cleanup (before/after). */
+export function PreviewBase({ c, media, el, loopTailMs, raw = false }: { c: Composition; media: PreviewMedia; el: EditList; loopTailMs: number; raw?: boolean }) {
   const { fps } = useVideoConfig();
+  const cleanupOf = (id: string | null | undefined) => (raw ? null : c.sources.find((s) => s.id === id)?.cleanup);
+  const g1 = cleanupGeom(media.sourceWidth, media.sourceHeight, cleanupOf(c.clip.source_id));
+  const secondId = c.layout.type === "dual_pov" ? c.layout.dual.second_source_id : null;
+  const g2 = media.second ? cleanupGeom(media.second.sourceWidth, media.second.sourceHeight, cleanupOf(secondId)) : null;
   return (
     <AbsoluteFill style={{ backgroundColor: "black", overflow: "hidden" }}>
       <Pieces el={el} loopTailMs={loopTailMs}>
         {(p) => (
           <LaidOut
             L={c.layout}
-            W={media.sourceWidth}
-            H={media.sourceHeight}
-            second={media.second ? { w: media.second.sourceWidth, h: media.second.sourceHeight } : null}
+            W={g1.w}
+            H={g1.h}
+            second={g2 ? { w: g2.w, h: g2.h } : null}
             video={(style, key, which) => {
               const two = which === "second" && media.second;
               const at = c.clip.in_ms + p.src_start_ms + (two ? media.second!.offsetMs : 0);
-              return (
+              const draw = (st: React.CSSProperties, k: string) => (
                 <Video
-                  key={key}
+                  key={k}
                   src={two ? media.second!.proxySrc : media.proxySrc}
                   startFrom={Math.max(0, msToFrame(at, fps))}
                   playbackRate={p.speed || 1}
                   muted
-                  style={style}
+                  style={st}
                 />
               );
+              return two
+                ? cleaned(style, key, g2!, media.second!.sourceWidth, media.second!.sourceHeight, draw)
+                : cleaned(style, key, g1, media.sourceWidth, media.sourceHeight, draw);
             }}
           />
         )}

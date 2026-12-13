@@ -93,3 +93,42 @@ export function pipInsetRect(
   const y = Math.round(clamp(pip.y * outH - h / 2, 0, outH - h));
   return { rect: { x, y, w, h }, border: Math.min(pip.border_px, Math.floor(Math.min(w, h) / 4)) };
 }
+
+/** Mirrors cleanup_geom() in backend/studio/media/cleanup.py (pinned by cleanup.cases.json). */
+export interface CleanGeom {
+  x: number;
+  w: number;
+  /** [y, h] row ranges kept, top to bottom */
+  parts: [number, number][];
+  h: number;
+}
+
+export interface CleanupParams {
+  trim: { left: number; top: number; right: number; bottom: number };
+  cut_band: { y0: number; y1: number } | null;
+}
+
+const ev2 = (v: number) => Math.floor(v / 2) * 2;
+
+export function cleanupGeom(srcW: number, srcH: number, cl: CleanupParams | null | undefined): CleanGeom {
+  if (!cl) return { x: 0, w: srcW, parts: [[0, srcH]], h: srcH };
+  const t = cl.trim;
+  const x0 = ev2(t.left * srcW);
+  const x1 = srcW - ev2(t.right * srcW);
+  const y0 = ev2(t.top * srcH);
+  const y1 = srcH - ev2(t.bottom * srcH);
+  const w = Math.floor((x1 - x0) / 2) * 2;
+  if (w < 0.2 * srcW || y1 - y0 < 0.2 * srcH) return { x: 0, w: srcW, parts: [[0, srcH]], h: srcH };
+  let parts: [number, number][] = [[y0, y1 - y0]];
+  if (cl.cut_band) {
+    const b0 = Math.min(Math.max(ev2(cl.cut_band.y0 * srcH), y0), y1);
+    const b1 = Math.min(Math.max(ev2(cl.cut_band.y1 * srcH), y0), y1);
+    parts = [[y0, b0 - y0], [b1, y1 - b1]];
+  }
+  parts = parts.filter(([, h]) => h >= 2).map(([y, h]) => [y, Math.floor(h / 2) * 2] as [number, number]);
+  if (!parts.length) return { x: 0, w: srcW, parts: [[0, srcH]], h: srcH };
+  return { x: x0, w, parts, h: parts.reduce((a, [, h]) => a + h, 0) };
+}
+
+export const isIdentityClean = (srcW: number, srcH: number, g: CleanGeom) =>
+  g.x === 0 && g.w === srcW && g.parts.length === 1 && g.parts[0]?.[0] === 0 && g.parts[0]?.[1] === srcH;

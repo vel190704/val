@@ -47,7 +47,7 @@ export function ShortComposition(props: ShortProps) {
         {render && props.baseVideoSrc ? (
           <RenderBase src={props.baseVideoSrc} el={el} loopTailMs={loopTail} />
         ) : media ? (
-          <PreviewBase c={raw} media={media} el={el} loopTailMs={loopTail} />
+          <PreviewBase c={raw} media={media} el={el} loopTailMs={loopTail} raw={!!media.showOriginal} />
         ) : null}
         <BlurLayer boxes={blurs} />
       </ZoomPunchWrap>

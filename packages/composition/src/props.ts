@@ -31,6 +31,8 @@ export interface PreviewMedia {
   audio: PreviewAudio[];
   /** dual_pov: the teammate POV's proxy; offsetMs = its time - main time */
   second?: { proxySrc: string; sourceWidth: number; sourceHeight: number; offsetMs: number } | null;
+  /** before/after: show the recordings without their cleanup (trim / cut band) */
+  showOriginal?: boolean;
 }
 
 export interface ShortProps {

@@ -5,7 +5,7 @@ export const SAMPLE: Composition = {
   schema_version: 1,
   project: { id: "sample", title: "sample" },
   output: { width: 1080, height: 1920, fps: 30, codec: "h264", crf_or_cq: 20, audio_bitrate_kbps: 256 },
-  sources: [{ id: "src", media_id: null, path: "clip.mkv", role: "my_pov", sync_offset_ms: 0, audio_tracks: [] }],
+  sources: [{ id: "src", media_id: null, path: "clip.mkv", role: "my_pov", sync_offset_ms: 0, audio_tracks: [], cleanup: { trim: { left: 0, top: 0, right: 0, bottom: 0 }, cut_band: null } }],
   clip: { source_id: "src", in_ms: 0, out_ms: 4000 },
   layout: {
     type: "center_crop",

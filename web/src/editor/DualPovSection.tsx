@@ -35,7 +35,8 @@ export function DualPovSection({ comp, update, projectId, flush }: { comp: Compo
     update((c) => {
       let src = c.sources.find((s) => s.media_id === mediaId && s.role === "teammate_pov");
       if (!src) {
-        src = { id: `pov_${mediaId.slice(0, 8)}`, media_id: mediaId, path: null, role: "teammate_pov", sync_offset_ms: 0, audio_tracks: [] };
+        src = { id: `pov_${mediaId.slice(0, 8)}`, media_id: mediaId, path: null, role: "teammate_pov", sync_offset_ms: 0, audio_tracks: [],
+          cleanup: { trim: { left: 0, top: 0, right: 0, bottom: 0 }, cut_band: null } };
         c.sources.push(src);
       }
       c.layout.dual.second_source_id = src.id;

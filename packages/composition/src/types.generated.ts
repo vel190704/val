@@ -648,6 +648,7 @@ export interface RosterPlayer {
  */
 export interface Source {
   audio_tracks: SourceAudioTrackLabel[];
+  cleanup: SourceCleanup;
   id: string;
   media_id: string | null;
   /**
@@ -670,6 +671,35 @@ export interface SourceAudioTrackLabel {
    */
   index: number;
   label: string;
+}
+/**
+ * Applied to a recording before any layout: the layouts see the cleaned frame.
+ */
+export interface SourceCleanup {
+  cut_band: Band | null;
+  trim: Insets;
+}
+/**
+ * A horizontal band removed from inside the frame; the rows above and below are joined.
+ * Used for an overlay that sits between the gameplay and the HUD (VALORANT's replay bar),
+ * so the HUD below it survives.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "Band".
+ */
+export interface Band {
+  y0: number;
+  y1: number;
+}
+/**
+ * Edges cut off a recording (fractions of its width/height): black borders, a player's
+ * control bar at the very bottom, a stats overlay at the top.
+ */
+export interface Insets {
+  bottom: number;
+  left: number;
+  right: number;
+  top: number;
 }
 export interface TitleBar {
   style: "default";
@@ -842,6 +872,19 @@ export interface HudRemix1 {
   panels: HudPanel[];
 }
 /**
+ * Edges cut off a recording (fractions of its width/height): black borders, a player's
+ * control bar at the very bottom, a stats overlay at the top.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "Insets".
+ */
+export interface Insets1 {
+  bottom: number;
+  left: number;
+  right: number;
+  top: number;
+}
+/**
  * This interface was referenced by `Composition`'s JSON-Schema
  * via the `definition` "Layout".
  */
@@ -922,6 +965,16 @@ export interface Privacy1 {
 export interface Roster1 {
   match_id: string | null;
   players: RosterPlayer[];
+}
+/**
+ * Applied to a recording before any layout: the layouts see the cleaned frame.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "SourceCleanup".
+ */
+export interface SourceCleanup1 {
+  cut_band: Band | null;
+  trim: Insets;
 }
 /**
  * Every field is optional: None means "use the preset's value".

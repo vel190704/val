@@ -59,6 +59,7 @@ class JobType(StrEnum):
     scoreboard_ocr = "scoreboard_ocr"
     highlights = "highlights"
     assist = "assist"
+    cleanup_scan = "cleanup_scan"
 
 
 # game | my_mic | voice_chat | music | ignore | player:<id>

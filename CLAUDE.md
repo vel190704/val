@@ -2,7 +2,7 @@
 
 A local web app that turns recorded VALORANT gameplay into edited, captioned 1080×1920 Shorts.
 The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs/decisions.md`
-(that log wins over the prompt where they differ). M1–M6 are implemented; D-027..D-029 cover M3, D-030..D-031 M4, D-032..D-033 M5, D-034..D-035 M6. YouTube upload is deliberately not built (D-035).
+(that log wins over the prompt where they differ). M1–M6 are implemented; D-027..D-029 cover M3, D-030..D-031 M4, D-032..D-033 M5, D-034..D-035 M6, D-036 first-Short fixes, D-037 recording cleanup (roadmap A1, see `docs/ROADMAP.md`). YouTube upload is deliberately not built (D-035).
 
 ## Commands
 | Command | What it does |
@@ -40,6 +40,7 @@ polled by one `studio worker` process (no Redis/Celery).
 - `studio/timeline.py` ↔ `packages/composition/src/timeline.ts`: hooks → edit list (clip time → output time). Keep both in sync; `timeline.cases.json` pins them (`STUDIO_UPDATE_GOLDENS=1` regenerates). Base video + source audio stay on clip time; Remotion and the mix apply the edit list.
 - `studio/library.py`: library items (licence required, GIF→MP4), brand kit (`app_settings`), asset-id resolution (project media or library), credits.
 - `web/src/editor/`: the per-project editor (Remotion `<Player>` preview + step panels); `useComposition` does debounced PUTs. The editor's clip = the composition's `my_pov` source (later videos are teammate POVs). `OffsetControl` is shared by dual POV + voice files.
+- `studio/media/cleanup.py` ↔ `layout.ts::cleanupGeom`: per-source `cleanup` (edge trims + a cut-out band, applied before any layout; layouts see the cleaned size) and still-band detection (`cleanup_scan` job, `POST /media/{id}/cleanup-scan`). `cleanup.cases.json` pins the geometry for both.
 - `studio/sync.py`: onset cross-correlation → offset suggestion (`sync` job, `POST /projects/{id}/sync-suggest`). `sync_offset_ms` = other recording's time − main time; `pipeline.sync_source()` turns it into seek + black lead-in.
 - `studio/ocr.py`: OCR engine protocol (RapidOCR optional, `set_engine` for tests) + pure chat parsing / merging / name matching; jobs `chat_ocr`, `scoreboard_ocr` (`POST /projects/{id}/ocr/{chat,scoreboard}`) return drafts only.
 - `packages/composition/src/identity.ts::resolveSpeaker`: the one place that turns a player id / chat sender into name + portrait and applies `privacy.hide_non_friends`.

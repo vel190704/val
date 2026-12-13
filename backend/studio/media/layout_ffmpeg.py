@@ -17,8 +17,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from studio.media.cleanup import cleanup_chain
 from studio.media.encoder import Encoder, h264_args
-from studio.schema.layout import BlurFillParams, CropParams, DualPov, HudPanel, Layout
+from studio.schema.layout import (
+    BlurFillParams,
+    CropParams,
+    DualPov,
+    HudPanel,
+    Layout,
+    SourceCleanup,
+)
 
 
 @dataclass(frozen=True)
@@ -188,12 +196,14 @@ class SecondPov:
     src_h: int
     seek_ms: int
     lead_ms: int = 0
+    cleanup: SourceCleanup | None = None
 
 
 def base_video_args(
     src: Path, dst: Path, *, video_index: int, src_w: int, src_h: int, layout: Layout,
     fps: int, seek_ms: int, duration_ms: int, encoder: Encoder, quality: int = 16,
     out_w: int = 1080, out_h: int = 1920, second: SecondPov | None = None,
+    cleanup: SourceCleanup | None = None,
 ) -> list:
     """Encode the laid-out base video (no audio) for [seek, seek+duration] of `src`.
 
@@ -201,6 +211,13 @@ def base_video_args(
     """
     dur = f"{duration_ms / 1000:.3f}"
     inputs: list = ["-ss", f"{seek_ms / 1000:.3f}", "-t", dur, "-i", src]
+    pre: list[str] = []  # cleanup chains run before the layout sees the frames
+    main_in = f"[0:{video_index}]"
+    if cleanup is not None:
+        chain, src_w, src_h = cleanup_chain(main_in, "[clean0]", src_w, src_h, cleanup, "c0")
+        if chain:
+            pre.append(chain)
+            main_in = "[clean0]"
     if layout.type == "dual_pov":
         if second is None:
             raise ValueError("dual_pov: the second POV is missing")
@@ -209,11 +226,18 @@ def base_video_args(
         if second.lead_ms:
             prep += f",tpad=start_duration={second.lead_ms / 1000:.3f}:color=black"
         prep += f",tpad=stop_mode=clone:stop_duration={dur},trim=duration={dur}"
-        graph = (f"[1:{second.video_index}]{prep},setpts=PTS-STARTPTS[pov2];"
-                 + dual_pov_graph(layout.dual, f"[0:{video_index}]", "[pov2]", (src_w, src_h),
-                                  (second.src_w, second.src_h), out_w, out_h, "[v]"))
+        pre.append(f"[1:{second.video_index}]{prep},setpts=PTS-STARTPTS[pov2]")
+        pov2, w2, h2 = "[pov2]", second.src_w, second.src_h
+        if second.cleanup is not None:
+            chain, w2, h2 = cleanup_chain("[pov2]", "[clean1]", w2, h2, second.cleanup, "c1")
+            if chain:
+                pre.append(chain)
+                pov2 = "[clean1]"
+        graph = ";".join([*pre, dual_pov_graph(layout.dual, main_in, pov2, (src_w, src_h),
+                                               (w2, h2), out_w, out_h, "[v]")])
     else:
-        graph = layout_graph(layout, f"[0:{video_index}]", src_w, src_h, out_w, out_h, "[v]")
+        graph = ";".join([*pre, layout_graph(layout, main_in, src_w, src_h, out_w, out_h,
+                                             "[v]")])
     return [
         *inputs,
         "-filter_complex", graph, "-map", "[v]", "-an", "-t", dur,

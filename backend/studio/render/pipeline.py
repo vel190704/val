@@ -279,7 +279,8 @@ def render_composition(
         if s2.rs.info.video is None:
             raise ValueError(f"source {second_id} has no video")
         second = SecondPov(path=Path(s2.ex.path), video_index=0, src_w=s2.rs.info.video.width,
-                           src_h=s2.rs.info.video.height, seek_ms=s2.seek_ms, lead_ms=s2.lead_ms)
+                           src_h=s2.rs.info.video.height, seek_ms=s2.seek_ms, lead_ms=s2.lead_ms,
+                           cleanup=c.source(second_id).cleanup)
 
     t0 = time.monotonic()
     enc = detect_h264_encoder()
@@ -287,7 +288,8 @@ def render_composition(
     run_ffmpeg(base_video_args(
         Path(ex.path), base, video_index=0, src_w=rs.info.video.width,
         src_h=rs.info.video.height, layout=c.layout, fps=c.output.fps,
-        seek_ms=main.seek_ms, duration_ms=clip_ms, encoder=enc, quality=16, second=second),
+        seek_ms=main.seek_ms, duration_ms=clip_ms, encoder=enc, quality=16, second=second,
+        cleanup=c.source(c.clip.source_id).cleanup),
         duration_ms=clip_ms, on_progress=stage("base"))
     timed("base", t0)
 

@@ -126,3 +126,4 @@ label.button.disabled { opacity: 0.5; cursor: not-allowed; }
 .credits { background: var(--bg); border: 1px solid var(--line); padding: 6px 8px; border-radius: 6px; white-space: pre-wrap; }
 .mono { font-family: ui-monospace, monospace; font-size: 12px; }
 .panel table td { padding: 2px 14px 2px 0; }
+.cleanup-card { border-top: 1px solid var(--line, #2a2f3a); padding: 6px 0; }

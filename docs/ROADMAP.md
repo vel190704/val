@@ -1,0 +1,115 @@
+# Enhancement roadmap: status and plan
+
+Status of the enhancement roadmap against the code as of 2026-12-13 (after M1–M6, D-036 and A1 / D-037).
+**Done** = works today · **Partial** = the base exists, the item needs more · **New** = not started.
+Items marked ⚠ have a concern noted under *Concerns*.
+
+## What to build first
+
+The first real Short (two VALORANT *replay* recordings, dual POV) showed what hurts most, so the order is:
+
+| Phase | What | Why first |
+|---|---|---|
+| **A1** ✅ | Replay-UI cleanup (done, D-037): detect the replay control bar (OCR of its round counter / speed), remove it without losing the HUD (cut the band out and close the gap, or crop above it), per-POV edge trim, black-border detection, before/after preview | The bar was in both POVs of the first Short |
+| **A2** | Replay-clock sync: read the replay timestamp (`00:14:29 / 00:29:07`) in both POVs and line them up exactly; round banners (`DEFENDERS WON`, `BUY PHASE`) as sync markers | Exact, and both POVs of the first Short were replays of the same match |
+| **A3** | QA warnings: black frames, frozen frames, overlapping overlays, text outside safe zones | Cheap ffmpeg checks; same pattern as the new `audible` check |
+| **B** | Layout polish (separator, rounded corners, POV name + agent labels, presets) · accept/reject individual AI changes · undo/redo | Editing comfort |
+| **C** | Music mood + beat detection · meme bounce/shake + "don't cover the HUD" · profanity filter · cover-frame suggestion · saved publishing metadata | Content quality |
+| **D** | Editing presets/profiles · transitions · intro/outro templates · version history | Scale |
+
+## Status by section
+
+### P0
+**1. Source footage cleanup**
+| Item | Status | Notes |
+|---|---|---|
+| Detect embedded player controls | Done (A1) | *Scan for a bar / borders* finds still, dark bands; OCR of the band ("9 / 18", "1.0x") labels VALORANT's replay bar |
+| Configurable crop boundaries per POV | Done (A1) | Per-recording edge trims + a cut-out band, before any layout |
+| Manual crop adjustment + preview | Done | Sliders for trims and the band, centre/zoom, live preview |
+| Safe-area detection for HUD | Partial | YouTube safe-zone guide exists; HUD rectangles are manual (HUD remix) |
+| Black borders / padding | Done (A1) | Black still edges found by the same scan (not `cropdetect`: one pass finds bars and borders) |
+| Preserve aspect ratio | Done | *blurred fill* layout |
+| Per-POV crop, scale, position | Partial | crop + zoom per POV; position via split / PiP |
+| Before/after preview | Done (A1) | *Show the recordings without cleanup* toggle |
+
+**2. Dual-POV sync**
+| Item | Status | Notes |
+|---|---|---|
+| Sync by shared gameplay events | New → A2 | Replay clock OCR (exact for replays); round banners |
+| Manual offsets | Done | ±10/±100 ms buttons |
+| Audio waveform comparison | Partial | Onset cross-correlation suggests an offset; no waveform display |
+| Detect kills / plants / defuses / round ends | Partial ⚠ | Killfeed-change detector (no event type); round banners via OCR in A2 |
+| Sync markers on the timeline | New → A2 | |
+| Independent start/end per POV | Done | Offset + black lead-in; no shared start assumed |
+| One POV as master timeline | Done | Your POV is the clip timeline |
+| Sync kept after trim / speed changes | Done | Both POVs go through the same edit list |
+
+**3. Vertical layout engine**
+| Item | Status | Notes |
+|---|---|---|
+| Stacked dual POV | Done | |
+| Side-by-side | New ⚠ | |
+| Single POV | Done | centre crop, blurred fill, HUD remix |
+| Adjustable split | Done | |
+| Borders / separators | Partial | PiP + HUD panel borders; no separator between stacked POVs |
+| Rounded corners | New → B | |
+| Independent zoom + crop | Done | |
+| Player-name labels | Partial | Speaker tags while someone talks; no permanent POV label (B) |
+| Agent icons | Partial | Same as above |
+| Animated POV switching | New | |
+| Layout presets | New → B | |
+
+### P1
+**4. Context-aware captions**: from voice chat **Done** · individual speakers **Partial ⚠** (per-friend voice files; no diarisation of one mixed track) · speakers ↔ players **Done** · custom fonts **Partial** (Montserrat, Anton; no upload) · white text + purple outline **Done** (`purple_outline_bold`) · word highlight **Done** · word timing **Done** · position **Done** · profanity filter **New → C** · animation presets **Done** (pop, bounce, fade) · manual correction **Done**.
+
+**5. Player + agent recognition**: profiles + in-game IDs **Done** · agent portraits **Done** (your own images; Riot art isn't bundled) · voices ↔ players **Done** · portrait when a friend speaks **Done** · ID next to portrait **Done** · animated speaker tag **Partial** · unknown speakers **Done** ("?" badge) · manual correction **Done**.
+
+**6. Meme placement**: funny-moment detection **Partial** (comms spikes, laughter, killfeed) · meme suggestions **Partial** (AI edit picks from the library) · library **Done** · PNG + GIF **Done** (GIF → MP4) · animations **Partial** (pop, fade, slide-up; bounce/shake → C) · duration **Done** · manual placement **Done** · don't hide gameplay info **New → C** · several memes **Done** · AI suggestions for approval **Done**.
+
+**7. SFX + audio**: moment detection **Partial** · SFX suggestions **Partial** (AI edit) · SFX kinds **Done** (any licensed file in the library) · ducking **Done** · separate tracks **Done** · volumes **Done** · fades **Done** · clipping + loudness checks **Done** (−14 LUFS, −1 dBTP) · silent / missing audio **Done** (D-036) · SFX timing **Done**.
+
+**8. Music**: library **Done** · mood / energy **Partial** (free tags) · recommendation **New → C** · beat detection **New → C** · effects on beats **New** · ducking under speech **Done** · licence metadata **Done** (licence required, credits) · user-owned / royalty-free **Done**.
+
+### P2
+**9. Brand kit**: logo / watermark **Done** · typography presets **Partial** · purple/white identity **Partial** · transition presets **New** · subtitle presets **Done** · meme style presets **New** · intro/outro templates **New → D** · per-project overrides **Done** · branding preview **Done** (live preview).
+
+**10. Motion graphics**: animated player intro **New** · agent portrait pop-ups **Partial** (speaker tags) · kill / clutch callouts **New ⚠** · animated text emphasis **Done** · punch-in **Done** (zoom punch) · dynamic zoom around moments **Partial** (manual) · motion blur **New ⚠** · scene transitions **New → D**.
+
+### P3
+**11. AI edit**: analyse the whole recording **Partial** (moment finder scans everything; the assistant sees the moments inside the clip) · strongest moments **Done** · proposed timeline **Partial** · hook text **Partial** · meme placement **Done** · subtitle emphasis **Done** · music + SFX **Partial** (SFX yes; music is protected from AI changes) · crop / layout **Done** · a reason per change **Partial** (one summary + "unsure" list) · accept / reject single changes **New → B** · keep manual edits on regenerate **Done** (patches apply to the current project, stale ones are refused) · undo / redo **New → B**.
+
+**12. Presets + profiles**: all **New → D** (the brand kit covers part of "saved configuration").
+
+### P4
+**13. Render quality**: 1080×1920 **Done** · 30/60 fps **Done** (follows the source) · H.264 **Done** · bitrate / quality **Partial** (in project.json, no UI) · A/V sync check **New → A3** · GPU (NVENC) **Done** · CPU fallback **Done** · progress **Done**, time remaining **New** · cancel **Done**, resume **Partial** (interrupted jobs are re-queued) · temp cleanup **Done** · logs + error reports **Done** (report.json, job errors).
+
+**14. Automated QA**: black frames **New → A3** · frozen frames **New → A3** · missing audio **Done** · clipped subtitles **New → A3** · text outside safe zones **Partial** (captions are kept inside by design) · overlapping overlays **New → A3** · duration **Done** · A/V sync **New → A3** · resolution + fps **Done** · quality report **Done**.
+
+**15. Batch**: import several recordings **Partial** (one at a time) · recordings ↔ players **Done** · independent processing **Done** · shared presets **Done** (brand kit) · several candidates **Done** (hook variants) · queue + monitor **Done** (Batch page) · retry **Done** · organised export folders **New**.
+
+### P5
+**16. Publishing prep**: title / description / hashtags **Done** (upload package) · cover frame **New → C** · vertical mobile preview **Partial** (preview + safe-zone guide) · manual approval **Done** (nothing is ever uploaded automatically) · saved publishing metadata **New → C**.
+
+**17. Project + assets**: saved state **Done** · source recordings preserved **Done** (read in place) · asset dependencies **Partial** (credits list) · player profiles **Done** · meme/SFX libraries **Done** · version history **New → D** · reopen + edit **Done**.
+
+## Concerns
+- **Side-by-side in 9:16.** Two POVs side by side are 540 px wide each: the HUD and crosshair become unreadable. Stacked or PiP fit vertical video; drop this item unless there's a specific use for it.
+- **Detecting kills / plants / defuses from pixels** is unreliable across resolutions, settings and agents. The replay clock and round banners are text: OCR reads them reliably. Killfeed *changes* stay a "something happened" signal.
+- **Kill / clutch callouts** must come from the creator or a confirmed signal, never from the AI's guess (master rule 6: AI must not invent match events). The AI can suggest a callout at a moment *you* marked.
+- **Speaker identification from one mixed voice-chat track** (diarisation) needs a heavy model (GPU, an extra account token) and does poorly on game comms with overlapping voices. Per-friend voice files (e.g. a Discord recording bot) are already supported and exact.
+- **Motion blur** in Remotion renders several sub-frames per frame (render time × 5–10) for little visible gain at Shorts sizes. Low priority.
+- **Thumbnails:** a Short's cover is picked from a frame in the YouTube app; a *cover-frame suggestion* is useful, a designed thumbnail isn't used.
+
+## Definition of done → checks
+| Rule | Enforced by |
+|---|---|
+| 1. POVs synchronized | sync suggestion + markers (A2) |
+| 2. HUD visible | HUD-preserving band removal (A1), overlay-over-HUD warning (C) |
+| 3. Clean vertical composition | replay-bar / border detection (A1) |
+| 4. Captions timed | word timings + manual review (done) |
+| 5. Identities correct | roster + speaker review (done) |
+| 6. Memes / effects timed | manual + AI suggestions (done) |
+| 7. Audio balanced | loudness, true peak, audible (done) |
+| 8. Branding consistent | brand kit (done) |
+| 9. No black frames / stray overlays | A3 |
+| 10. Validation + manual preview | render report + Render step (done) |

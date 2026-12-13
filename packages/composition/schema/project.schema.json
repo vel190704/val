@@ -201,6 +201,28 @@
       "title": "AudioTrack",
       "type": "object"
     },
+    "Band": {
+      "additionalProperties": false,
+      "description": "A horizontal band removed from inside the frame; the rows above and below are joined.\nUsed for an overlay that sits between the gameplay and the HUD (VALORANT's replay bar),\nso the HUD below it survives.",
+      "properties": {
+        "y0": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "y1": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "y0",
+        "y1"
+      ],
+      "title": "Band",
+      "type": "object"
+    },
     "BlurBox": {
       "additionalProperties": false,
       "description": "Blur a rectangle of the laid-out picture (fractions of the canvas), e.g. a stranger's name\nin the killfeed. Sits under captions/cards and zooms with the gameplay.",
@@ -1086,6 +1108,44 @@
       "title": "HudRemix",
       "type": "object"
     },
+    "Insets": {
+      "additionalProperties": false,
+      "description": "Edges cut off a recording (fractions of its width/height): black borders, a player's\ncontrol bar at the very bottom, a stats overlay at the top.",
+      "properties": {
+        "bottom": {
+          "default": 0,
+          "maximum": 0.4,
+          "minimum": 0,
+          "type": "number"
+        },
+        "left": {
+          "default": 0,
+          "maximum": 0.4,
+          "minimum": 0,
+          "type": "number"
+        },
+        "right": {
+          "default": 0,
+          "maximum": 0.4,
+          "minimum": 0,
+          "type": "number"
+        },
+        "top": {
+          "default": 0,
+          "maximum": 0.4,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "left",
+        "top",
+        "right",
+        "bottom"
+      ],
+      "title": "Insets",
+      "type": "object"
+    },
     "Layout": {
       "additionalProperties": false,
       "properties": {
@@ -1872,6 +1932,18 @@
           },
           "type": "array"
         },
+        "cleanup": {
+          "$ref": "#/$defs/SourceCleanup",
+          "default": {
+            "cut_band": null,
+            "trim": {
+              "bottom": 0.0,
+              "left": 0.0,
+              "right": 0.0,
+              "top": 0.0
+            }
+          }
+        },
         "id": {
           "maxLength": 128,
           "minLength": 1,
@@ -1922,7 +1994,8 @@
         "path",
         "role",
         "sync_offset_ms",
-        "audio_tracks"
+        "audio_tracks",
+        "cleanup"
       ],
       "title": "Source",
       "type": "object"
@@ -1945,6 +2018,38 @@
         "label"
       ],
       "title": "SourceAudioTrackLabel",
+      "type": "object"
+    },
+    "SourceCleanup": {
+      "additionalProperties": false,
+      "description": "Applied to a recording before any layout: the layouts see the cleaned frame.",
+      "properties": {
+        "cut_band": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Band"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "trim": {
+          "$ref": "#/$defs/Insets",
+          "default": {
+            "bottom": 0.0,
+            "left": 0.0,
+            "right": 0.0,
+            "top": 0.0
+          }
+        }
+      },
+      "required": [
+        "trim",
+        "cut_band"
+      ],
+      "title": "SourceCleanup",
       "type": "object"
     },
     "SpeedRamp": {

@@ -130,6 +130,24 @@ def extract(asset_id: str, body: ExtractIn, s: Session = Depends(get_session)):
     return JobOut.of(job)
 
 
+class CleanupScanIn(BaseModel):
+    in_ms: int | None = Field(None, ge=0)
+    out_ms: int | None = Field(None, ge=0)
+
+
+@router.post("/media/{asset_id}/cleanup-scan", response_model=JobOut, status_code=201)
+def cleanup_scan(asset_id: str, body: CleanupScanIn | None = None,
+                 s: Session = Depends(get_session)):
+    """Look for a control bar / black borders to remove (a suggestion, nothing is changed)."""
+    a = services.get_asset(s, asset_id)
+    if a.kind != "video":
+        raise HTTPException(422, "only recordings can be scanned")
+    b = body or CleanupScanIn()
+    job = queue.enqueue(s, JobType.cleanup_scan,
+                        {"media_id": a.id, "in_ms": b.in_ms, "out_ms": b.out_ms}, a.project_id)
+    return JobOut.of(job)
+
+
 class HighlightsIn(BaseModel):
     killfeed_region: list[float] | None = Field(
         None, min_length=4, max_length=4, description="x, y, w, h of the source frame (fractions)")

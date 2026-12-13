@@ -15,7 +15,7 @@ from studio.schema.audio import AudioMix
 from studio.schema.base import AudioLabel, Id, Ms, Strict
 from studio.schema.captions import Captions
 from studio.schema.hooks import Hooks
-from studio.schema.layout import Layout
+from studio.schema.layout import Layout, SourceCleanup
 from studio.schema.overlays import Overlay
 from studio.schema.roster import Privacy, Roster
 
@@ -49,6 +49,7 @@ class Source(Strict):
     sync_offset_ms: int = Field(
         0, description="this source's time - the main (clip) source's time at the same moment")
     audio_tracks: list[SourceAudioTrackLabel] = Field(default_factory=list)
+    cleanup: SourceCleanup = SourceCleanup()
 
     @model_validator(mode="after")
     def _ref(self) -> Source:

@@ -4,9 +4,41 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from studio.schema.base import Color, Id, Strict, Unit
+
+
+class Insets(Strict):
+    """Edges cut off a recording (fractions of its width/height): black borders, a player's
+    control bar at the very bottom, a stats overlay at the top."""
+
+    left: float = Field(0, ge=0, le=0.4)
+    top: float = Field(0, ge=0, le=0.4)
+    right: float = Field(0, ge=0, le=0.4)
+    bottom: float = Field(0, ge=0, le=0.4)
+
+
+class Band(Strict):
+    """A horizontal band removed from inside the frame; the rows above and below are joined.
+    Used for an overlay that sits between the gameplay and the HUD (VALORANT's replay bar),
+    so the HUD below it survives."""
+
+    y0: Unit
+    y1: Unit
+
+    @model_validator(mode="after")
+    def _order(self) -> Band:
+        if not 0.01 <= self.y1 - self.y0 <= 0.3:
+            raise ValueError("cut band: y1 must be 1–30 % of the height below y0")
+        return self
+
+
+class SourceCleanup(Strict):
+    """Applied to a recording before any layout: the layouts see the cleaned frame."""
+
+    trim: Insets = Insets()
+    cut_band: Band | None = None
 
 
 class CropParams(Strict):

@@ -1,4 +1,5 @@
 import type { Composition, HudPanel } from "@studio/composition";
+import { CleanupSection } from "./CleanupSection";
 import { DualPovSection } from "./DualPovSection";
 import { Slider } from "./fields";
 
@@ -39,15 +40,20 @@ export function LayoutPanel({
   update,
   projectId,
   flush,
+  showOriginal,
+  setShowOriginal,
 }: {
   comp: Composition;
   update: (fn: (c: Composition) => Composition) => void;
   projectId: string;
   flush: () => Promise<void>;
+  showOriginal: boolean;
+  setShowOriginal: (v: boolean) => void;
 }) {
   const L = comp.layout;
   return (
     <div className="panel-body">
+      <CleanupSection comp={comp} update={update} showOriginal={showOriginal} setShowOriginal={setShowOriginal} />
       <div className="row">
         {(["center_crop", "blurred_fill", "hud_remix", "dual_pov"] as const).map((t) => (
           <label key={t} className="radio">
