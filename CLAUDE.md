@@ -2,7 +2,7 @@
 
 A local web app that turns recorded VALORANT gameplay into edited, captioned 1080×1920 Shorts.
 The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs/decisions.md`
-(that log wins over the prompt where they differ). M1–M3 are implemented; D-027..D-029 cover M3.
+(that log wins over the prompt where they differ). M1–M4 are implemented; D-027..D-029 cover M3, D-030..D-031 M4.
 
 ## Commands
 | Command | What it does |
@@ -41,6 +41,8 @@ polled by one `studio worker` process (no Redis/Celery).
 - `studio/library.py`: library items (licence required, GIF→MP4), brand kit (`app_settings`), asset-id resolution (project media or library), credits.
 - `web/src/editor/`: the per-project editor (Remotion `<Player>` preview + step panels); `useComposition` does debounced PUTs. The editor's clip = the composition's `my_pov` source (later videos are teammate POVs). `OffsetControl` is shared by dual POV + voice files.
 - `studio/sync.py`: onset cross-correlation → offset suggestion (`sync` job, `POST /projects/{id}/sync-suggest`). `sync_offset_ms` = other recording's time − main time; `pipeline.sync_source()` turns it into seek + black lead-in.
+- `studio/ocr.py`: OCR engine protocol (RapidOCR optional, `set_engine` for tests) + pure chat parsing / merging / name matching; jobs `chat_ocr`, `scoreboard_ocr` (`POST /projects/{id}/ocr/{chat,scoreboard}`) return drafts only.
+- `packages/composition/src/identity.ts::resolveSpeaker`: the one place that turns a player id / chat sender into name + portrait and applies `privacy.hide_non_friends`.
 - Identity (D-028): `players` table (person) ≠ `roster.players[].agent_id` (per Short) ≠ `Source` (recording). Portraits come only from the library (`agent_portrait`), never bundled.
 - `docker/`, `compose.yaml`, `compose.gpu.yaml`: untested build (no disk locally); see D-023.
 - `studio/db/models.py`: Project, MediaAsset, AudioStream, Job, Render. Audio labels: `game|my_mic|voice_chat|music|ignore|player:<id>`. OBS track titles pre-fill labels via `guess_audio_label`.
@@ -67,6 +69,7 @@ polled by one `studio worker` process (no Redis/Celery).
 - NVENC verified working on the RTX 4060 with Ubuntu ffmpeg 8.0.1; `STUDIO_FORCE_ENCODER=libx264` forces the fallback.
 - Never use `-avoid_negative_ts make_zero` on re-encodes to MKV: it zeroes the first DTS, so B-frame delay makes every stream start at ~50 ms and breaks "extract t=0 == window.start_ms". Tests assert `start_time == 0`.
 - Contact sheet = 16 sequential single-frame seeks + one tile pass. A single process with 16 seeked inputs used ~750 MB at 1080p; keyframe-only decode repeated frames.
+- `pnpm --silent typecheck` hides tsc's error output: check the exit status (or drop `--silent`).
 - `get_settings()` is cached: tests must use the `storage` fixture (sets env + clears cache).
 - Windows NTFS partition mounts read-only if Windows hibernated / Fast Startup is on. Reference mode copes; nothing should ever try to write there.
 - Web dev talks to the API only through Vite's `/api` proxy (`STUDIO_API_URL`), so there's no CORS setup. Keep it that way.

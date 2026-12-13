@@ -1,6 +1,6 @@
 """Timeline overlays, a discriminated union on `type`, positioned on the clip timeline and
-mapped to output time through the edit list. M2 renders meme, sfx and zoom_punch; player_dialogue
-and chat_card arrive in M3/M4. Time-changing hooks (freeze, replay) live in `hooks.py`."""
+mapped to output time through the edit list. Time-changing hooks (freeze, replay) live in
+`hooks.py`."""
 
 from __future__ import annotations
 
@@ -34,11 +34,29 @@ class PlayerDialogue(_Timed):
 
 
 class ChatCard(_Timed):
+    """An in-game chat message. Rule 3: the sender resolves through the roster (`sender_player_id`)
+    to agent portrait + username; an unresolved sender shows the typed/OCR'd name only.
+    Cards visible at the same time at the same position stack like a chat log."""
+
     type: Literal["chat_card"] = "chat_card"
-    sender_username: str
-    message: str
+    sender_username: str = Field(min_length=1, max_length=64)
+    sender_player_id: Id | None = None
+    message: str = Field(min_length=1, max_length=300)
     channel: Literal["team", "all", "party"] = "team"
     highlight: bool = True
+    position: Literal["top", "middle", "bottom"] = "middle"
+
+
+class BlurBox(_Timed):
+    """Blur a rectangle of the laid-out picture (fractions of the canvas), e.g. a stranger's name
+    in the killfeed. Sits under captions/cards and zooms with the gameplay."""
+
+    type: Literal["blur_box"] = "blur_box"
+    x: Unit
+    y: Unit
+    w: float = Field(gt=0, le=1)
+    h: float = Field(gt=0, le=1)
+    strength: int = Field(24, ge=4, le=80, description="blur radius in px")
 
 
 class _AssetRef(Strict):
@@ -80,6 +98,6 @@ class ZoomPunch(_Timed):
 
 
 Overlay = Annotated[
-    PlayerDialogue | ChatCard | Meme | Sfx | ZoomPunch,
+    PlayerDialogue | ChatCard | Meme | Sfx | ZoomPunch | BlurBox,
     Field(discriminator="type"),
 ]

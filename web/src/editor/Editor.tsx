@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, type Media } from "../api";
 import { AudioPanel } from "./AudioPanel";
 import { CaptionsPanel } from "./CaptionsPanel";
+import { ChatPanel } from "./ChatPanel";
 import { ClipPanel } from "./ClipPanel";
 import { HooksPanel } from "./HooksPanel";
 import { LayoutPanel } from "./LayoutPanel";
@@ -20,12 +21,13 @@ const STEPS = [
   ["layout", "2 · Layout"],
   ["roster", "3 · Roster & voices"],
   ["captions", "4 · Captions"],
-  ["hooks", "5 · Hooks"],
-  ["memes", "6 · Memes & SFX"],
-  ["narration", "7 · Narration"],
-  ["audio", "8 · Audio"],
-  ["style", "9 · Style"],
-  ["render", "10 · Render"],
+  ["chat", "5 · Chat & privacy"],
+  ["hooks", "6 · Hooks"],
+  ["memes", "7 · Memes & SFX"],
+  ["narration", "8 · Narration"],
+  ["audio", "9 · Audio"],
+  ["style", "10 · Style"],
+  ["render", "11 · Render"],
 ] as const;
 type Step = (typeof STEPS)[number][0];
 
@@ -96,7 +98,8 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
         </nav>
         {step === "clip" && <ClipPanel comp={comp} media={media} update={update} />}
         {step === "layout" && <LayoutPanel comp={comp} update={update} projectId={projectId} flush={flush} />}
-        {step === "roster" && <RosterPanel comp={comp} update={update} projectId={projectId} flush={flush} seek={seek} />}
+        {step === "roster" && <RosterPanel comp={comp} update={update} projectId={projectId} flush={flush} seek={seek} playheadMs={playheadMs} />}
+        {step === "chat" && <ChatPanel comp={comp} update={update} projectId={projectId} flush={flush} seek={seek} playheadMs={playheadMs} />}
         {step === "captions" && (
           <CaptionsPanel comp={comp} projectId={projectId} update={update} seek={seek} playheadMs={playheadMs} />
         )}

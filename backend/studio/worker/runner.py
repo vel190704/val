@@ -245,6 +245,95 @@ def _sync(ctx: JobContext) -> dict:
             "source_id": p.get("source_id"), "track_id": p.get("track_id")}
 
 
+@handler(JobType.chat_ocr)
+def _chat_ocr(ctx: JobContext) -> dict:
+    """Read in-game chat from the clip: sample the chat region at 2 fps, OCR, parse, merge
+    repeated readings, match senders to the roster. Returns drafts only (rule 4)."""
+    import shutil
+
+    from studio import ocr
+    from studio.compose import DbResolver
+    from studio.media.ffmpeg import run_ffmpeg
+
+    p = ctx.payload
+    engine = ocr.get_engine()  # fail fast with the install hint
+    with session_scope() as s:
+        c = _load_composition(s, p["project_id"])
+        resolver = DbResolver(s, p["project_id"])
+        src = resolver.source(c.source(c.clip.source_id))
+        frames_dir = resolver.work_root / "work" / f"chat-{ctx.job_id}"
+    clip_ms = c.clip.duration_ms
+    a, b = max(0, int(p.get("from_ms") or 0)), min(clip_ms, int(p.get("to_ms") or clip_ms))
+    if b <= a:
+        raise ValueError("empty range to read chat from")
+    reg = ocr.Region(**p["region"]) if p.get("region") else ocr.CHAT_REGION
+    fps = float(p.get("fps") or 2.0)
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        ctx.progress(0.05, "frames")
+        run_ffmpeg(ocr.sample_frames_args(src.path, c.clip.in_ms + a, b - a, reg, fps,
+                                          frames_dir / "f%05d.png"))
+        files = sorted(frames_dir.glob("f*.png"))
+        seen = []
+        for i, f in enumerate(files):
+            t = a + round(int(f.stem[1:]) * 1000 / fps)
+            seen.append((t, ocr.group_rows(engine.read(f))))
+            ctx.progress(0.1 + 0.85 * (i + 1) / max(1, len(files)), "reading chat")
+    finally:
+        shutil.rmtree(frames_dir, ignore_errors=True)
+    drafts = ocr.merge_chat(seen)
+    roster = [(rp.player_id, rp.username) for rp in c.roster.players]
+    out = []
+    for d in drafts:
+        d.player_id, _ = ocr.match_player(d.sender, roster)
+        out.append({"channel": d.channel, "sender": d.sender, "message": d.message,
+                    "first_ms": d.first_ms, "last_ms": d.last_ms, "conf": round(d.conf, 2),
+                    "frames": d.frames, "player_id": d.player_id, "uncertain": d.uncertain})
+    return {"frames": len(seen), "drafts": out}
+
+
+@handler(JobType.scoreboard_ocr)
+def _scoreboard_ocr(ctx: JobContext) -> dict:
+    """Player names from a scoreboard: a screenshot file, or the recording at a clip time.
+    Matches against the Players list; agents are left for the creator to pick."""
+    import shutil
+
+    from sqlmodel import select
+
+    from studio import ocr
+    from studio.compose import DbResolver
+    from studio.db.models import Player
+    from studio.media.ffmpeg import run_ffmpeg
+
+    p = ctx.payload
+    engine = ocr.get_engine()
+    with session_scope() as s:
+        players = [(pl.id, pl.username) for pl in s.exec(select(Player)).all()]
+        tmp = None
+        if p.get("path"):
+            image = Path(p["path"])
+        else:
+            c = _load_composition(s, p["project_id"])
+            resolver = DbResolver(s, p["project_id"])
+            src = resolver.source(c.source(c.clip.source_id))
+            tmp = resolver.work_root / "work" / f"scoreboard-{ctx.job_id}"
+            tmp.mkdir(parents=True, exist_ok=True)
+            image = tmp / "frame.png"
+            at = c.clip.in_ms + int(p.get("at_ms") or 0)
+            run_ffmpeg(ocr.frame_grab_args(src.path, at, image))
+    try:
+        ctx.progress(0.3, "reading names")
+        # one box per name: joining boxes into rows can glue header words onto names
+        bs = sorted(engine.read(image), key=lambda b: (round((b.y0 + b.y1) / 20), b.x0))
+        rows = [ocr.Row(b.text, b.conf, (b.y0 + b.y1) / 2) for b in bs]
+    finally:
+        if tmp is not None:
+            shutil.rmtree(tmp, ignore_errors=True)
+    names = ocr.scoreboard_names(rows, players)
+    return {"candidates": [{"text": n.text, "conf": round(n.conf, 2), "player_id": n.player_id,
+                            "username": n.username, "score": n.score} for n in names]}
+
+
 @handler(JobType.tts)
 def _tts(ctx: JobContext) -> dict:
     """Narration audio + draft captions from the exact script (never rewritten by AI here)."""

@@ -20,3 +20,13 @@ class RosterPlayer(Strict):
 class Roster(Strict):
     match_id: Id | None = None
     players: list[RosterPlayer] = Field(default_factory=list)
+
+
+class Privacy(Strict):
+    """`hide_non_friends`: anyone not on the roster as a friend (enemies, randoms, unknown chat
+    senders) is shown as "Teammate"/"Enemy"/"Player" (`rename`) or with a blurred name (`blur`)
+    in chat cards, dialogue cards and speaker tags. Names inside the gameplay picture need a
+    blur_box."""
+
+    hide_non_friends: bool = False
+    mode: Literal["rename", "blur"] = "rename"

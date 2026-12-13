@@ -17,7 +17,7 @@ from studio.schema.captions import Captions
 from studio.schema.hooks import Hooks
 from studio.schema.layout import Layout
 from studio.schema.overlays import Overlay
-from studio.schema.roster import Roster
+from studio.schema.roster import Privacy, Roster
 
 SCHEMA_VERSION = 1
 
@@ -109,6 +109,7 @@ class Composition(Strict):
     captions: Captions = Captions()
     narration: Narration | None = None
     roster: Roster = Roster()
+    privacy: Privacy = Privacy()
     overlays: list[Overlay] = Field(default_factory=list)
     hooks: Hooks = Hooks()
     title_bar: TitleBar = TitleBar()
@@ -148,6 +149,8 @@ class Composition(Strict):
         for o in self.overlays:
             if getattr(o, "player_id", None) and o.player_id not in players:
                 raise ValueError(f"overlay {o.id}: player not in roster")
+            if getattr(o, "sender_player_id", None) and o.sender_player_id not in players:
+                raise ValueError(f"chat card {o.id}: sender not in roster")
             if o.start_ms >= dur:
                 raise ValueError(f"overlay {o.id} starts after the clip ends ({dur} ms)")
         ov_ids = [o.id for o in self.overlays]

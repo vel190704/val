@@ -9,7 +9,8 @@ export interface Composition {
   layout: Layout;
   narration: Narration | null;
   output: Output;
-  overlays: (PlayerDialogue | ChatCard | Meme | Sfx | ZoomPunch)[];
+  overlays: (PlayerDialogue | ChatCard | Meme | Sfx | ZoomPunch | BlurBox)[];
+  privacy: Privacy;
   project: ProjectMeta;
   roster: Roster;
   schema_version: 1;
@@ -470,6 +471,10 @@ export interface PlayerDialogue {
   type: "player_dialogue";
 }
 /**
+ * An in-game chat message. Rule 3: the sender resolves through the roster (`sender_player_id`)
+ * to agent portrait + username; an unresolved sender shows the typed/OCR'd name only.
+ * Cards visible at the same time at the same position stack like a chat log.
+ *
  * This interface was referenced by `Composition`'s JSON-Schema
  * via the `definition` "ChatCard".
  */
@@ -482,6 +487,8 @@ export interface ChatCard {
   highlight: boolean;
   id: string;
   message: string;
+  position: "top" | "middle" | "bottom";
+  sender_player_id: string | null;
   sender_username: string;
   /**
    * integer milliseconds
@@ -564,6 +571,43 @@ export interface ZoomPunch {
   start_ms: number;
   type: "zoom_punch";
   zoom: number;
+}
+/**
+ * Blur a rectangle of the laid-out picture (fractions of the canvas), e.g. a stranger's name
+ * in the killfeed. Sits under captions/cards and zooms with the gameplay.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "BlurBox".
+ */
+export interface BlurBox {
+  /**
+   * integer milliseconds
+   */
+  end_ms: number;
+  h: number;
+  id: string;
+  /**
+   * integer milliseconds
+   */
+  start_ms: number;
+  /**
+   * blur radius in px
+   */
+  strength: number;
+  type: "blur_box";
+  w: number;
+  x: number;
+  y: number;
+}
+/**
+ * `hide_non_friends`: anyone not on the roster as a friend (enemies, randoms, unknown chat
+ * senders) is shown as "Teammate"/"Enemy"/"Player" (`rename`) or with a blurred name (`blur`)
+ * in chat cards, dialogue cards and speaker tags. Names inside the gameplay picture need a
+ * blur_box.
+ */
+export interface Privacy {
+  hide_non_friends: boolean;
+  mode: "rename" | "blur";
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema
@@ -837,6 +881,19 @@ export interface PipBox1 {
   w: number;
   x: number;
   y: number;
+}
+/**
+ * `hide_non_friends`: anyone not on the roster as a friend (enemies, randoms, unknown chat
+ * senders) is shown as "Teammate"/"Enemy"/"Player" (`rename`) or with a blurred name (`blur`)
+ * in chat cards, dialogue cards and speaker tags. Names inside the gameplay picture need a
+ * blur_box.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "Privacy".
+ */
+export interface Privacy1 {
+  hide_non_friends: boolean;
+  mode: "rename" | "blur";
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema

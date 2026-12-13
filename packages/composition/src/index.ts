@@ -8,3 +8,5 @@ export { PRESETS, resolveCaptionStyle } from "./captions/presets";
 export { blurFillPanel, centerCropRect, dualTopHeight, hudPanelGeom, pipInsetRect } from "./layout";
 export { CAPTION_SAFE, UI_ZONES } from "./safeZones";
 export { AGENTS, agentById, type Agent } from "./agents";
+export { anonName, findRosterPlayer, resolveSpeaker, type Speaker } from "./identity";
+export { CHANNEL } from "./overlays/ChatLayer";

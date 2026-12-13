@@ -88,6 +88,68 @@ def sync_suggest(project_id: str, body: SyncIn, s: Session = Depends(get_session
         raise HTTPException(409, "pick a clip first (no composition yet)")
     if bool(body.source_id) == bool(body.track_id):
         raise HTTPException(422, "give exactly one of source_id / track_id")
-    job = queue.enqueue(s, JobType.sync, {"project_id": project_id, **body.model_dump()},
-                        project_id)
+    job = queue.enqueue(
+        s, JobType.sync, {"project_id": project_id, **body.model_dump()}, project_id
+    )
+    return JobOut.of(job)
+
+
+# ---------- M4: OCR drafts ----------
+
+
+class RegionIn(BaseModel):
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    w: float = Field(gt=0, le=1)
+    h: float = Field(gt=0, le=1)
+
+
+class ChatOcrIn(BaseModel):
+    from_ms: int | None = Field(None, ge=0, description="clip time; default whole clip")
+    to_ms: int | None = Field(None, ge=0)
+    region: RegionIn | None = Field(None, description="chat box in the source frame (fractions)")
+    fps: float = Field(2.0, ge=0.5, le=5)
+
+
+class ScoreboardIn(BaseModel):
+    at_ms: int | None = Field(None, ge=0, description="clip time of a frame showing the scoreboard")
+    path: str | None = Field(None, description="or a screenshot file under a source root")
+
+
+def _need_comp(s: Session, project_id: str):  # noqa: ANN202
+    c = compose.get_composition(services.get_project(s, project_id))
+    if c is None:
+        raise HTTPException(409, "pick a clip first (no composition yet)")
+    return c
+
+
+@router.post("/projects/{project_id}/ocr/chat", response_model=JobOut, status_code=201)
+def chat_ocr(project_id: str, body: ChatOcrIn, s: Session = Depends(get_session)):
+    """Read in-game chat from the clip → draft chat cards for the creator to confirm."""
+    _need_comp(s, project_id)
+    if body.region and (body.region.x + body.region.w > 1 or body.region.y + body.region.h > 1):
+        raise HTTPException(422, "region must lie inside the frame")
+    job = queue.enqueue(
+        s, JobType.chat_ocr, {"project_id": project_id, **body.model_dump(mode="json")}, project_id
+    )
+    return JobOut.of(job)
+
+
+@router.post("/projects/{project_id}/ocr/scoreboard", response_model=JobOut, status_code=201)
+def scoreboard_ocr(project_id: str, body: ScoreboardIn, s: Session = Depends(get_session)):
+    """Player names from a scoreboard frame or screenshot → roster suggestions."""
+    from studio.api.fs import ensure_under_roots
+
+    if (body.at_ms is None) == (body.path is None):
+        raise HTTPException(422, "give exactly one of at_ms / path")
+    payload: dict = {"project_id": project_id}
+    if body.path is not None:
+        p = ensure_under_roots(body.path)
+        if p.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
+            raise HTTPException(422, "pick an image (png / jpg / webp)")
+        payload["path"] = str(p)
+    else:
+        _need_comp(s, project_id)
+        payload["at_ms"] = body.at_ms
+    job = queue.enqueue(s, JobType.scoreboard_ocr, payload, project_id)
     return JobOut.of(job)

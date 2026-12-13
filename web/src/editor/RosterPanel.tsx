@@ -7,16 +7,36 @@ import { FilePicker } from "./FilePicker";
 import { TimeInput } from "./fields";
 import { OffsetControl } from "./OffsetControl";
 
+/** job errors carry a traceback after the message */
+const firstLine = (e: string | null) => (e ?? "failed").split("\n")[0]!;
 type Update = (fn: (c: Composition) => Composition) => void;
 const AUDIO_EXTS = [".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"];
 
 /** Match roster (who played which agent), per-speaker comms files, dialogue cards. */
-export function RosterPanel({ comp, update, projectId, flush, seek }: { comp: Composition; update: Update; projectId: string; flush: () => Promise<void>; seek: (ms: number) => void }) {
+interface Candidate { text: string; conf: number; player_id: string | null; username: string | null; score: number }
+const IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".webp", ".bmp"];
+
+export function RosterPanel({ comp, update, projectId, flush, seek, playheadMs }: { comp: Composition; update: Update; projectId: string; flush: () => Promise<void>; seek: (ms: number) => void; playheadMs: () => number }) {
   const profiles = useLoad(() => api.players(), []);
   const [newName, setNewName] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [speakerFor, setSpeakerFor] = useState<string | null>(null);
   const [ingest, setIngest] = useState<{ jobId: string; mediaId: string; playerId: string } | null>(null);
+  const [sbJob, setSbJob] = useState<string | null>(null);
+  const [sbPick, setSbPick] = useState(false);
+  const [cands, setCands] = useState<(Candidate & { name: string })[] | null>(null);
+  useJob(sbJob, (j: Job) => {
+    if (j.status === "succeeded") setCands(((j.result?.candidates as Candidate[]) ?? []).map((c) => ({ ...c, name: c.text })));
+    else if (j.status === "failed") setErr(firstLine(j.error));
+    if (j.status === "succeeded" || j.status === "failed") setSbJob(null);
+  });
+  const scoreboard = async (body: { at_ms: number } | { path: string }) => {
+    setErr(null); setCands(null); setSbPick(false);
+    try {
+      await flush();
+      setSbJob((await api.post<Job>(`/projects/${projectId}/ocr/scoreboard`, body)).id);
+    } catch (e) { setErr((e as Error).message); }
+  };
   const roster = comp.roster.players;
   const inRoster = new Set(roster.map((p) => p.player_id));
   const clip = comp.clip.out_ms - comp.clip.in_ms;
@@ -111,6 +131,50 @@ export function RosterPanel({ comp, update, projectId, flush, seek }: { comp: Co
           }
         }}>create + add</button>
       </div>
+      <div className="row wrap">
+        <span className="small muted">Fill from a scoreboard (OCR):</span>
+        <button className="secondary small" disabled={!!sbJob} onClick={() => scoreboard({ at_ms: playheadMs() })}>frame at playhead</button>
+        <button className="secondary small" disabled={!!sbJob} onClick={() => setSbPick((x) => !x)}>screenshot…</button>
+        {sbJob && <span className="small muted">reading names…</span>}
+      </div>
+      {sbPick && <FilePicker exts={IMAGE_EXTS} onPick={(path) => scoreboard({ path })} />}
+      {cands && (
+        <div className="hook-card">
+          {cands.length === 0 && <p className="small muted">No names found.</p>}
+          {cands.map((c, i) => {
+            const there = c.player_id ? inRoster.has(c.player_id) : false;
+            return (
+              <div className="hook-row" key={i}>
+                <span className="small muted" title={`OCR confidence ${c.conf}`}>“{c.text}”</span>
+                {c.player_id ? (
+                  <>→ <b>{c.username}</b>
+                    {there ? <span className="small muted">on the roster</span> : (
+                      <button className="secondary small" onClick={() => {
+                        const p = profiles.data?.find((x) => x.id === c.player_id);
+                        addToRoster(c.player_id!, c.username!, p?.main_agent_id ?? null);
+                      }}>add</button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <input value={c.name} style={{ width: 170 }} onChange={(e) => setCands((cs) => cs!.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                    <button className="secondary small" disabled={!c.name.trim()} onClick={async () => {
+                      try {
+                        const p = await api.createPlayer({ username: c.name.trim(), is_friend: false });
+                        profiles.reload();
+                        update((cc) => (cc.roster.players.push({ player_id: p.id, username: p.username, agent_id: "jett", is_friend: false, team: "enemy" }), cc));
+                        setCands((cs) => cs!.map((x, j) => (j === i ? { ...x, player_id: p.id, username: p.username } : x)));
+                      } catch (e) { setErr((e as Error).message); }
+                    }}>new player (not a friend)</button>
+                  </>
+                )}
+              </div>
+            );
+          })}
+          <p className="small muted">Pick each player's agent above: agents aren't read from the scoreboard.</p>
+          <button className="link small" onClick={() => setCands(null)}>close</button>
+        </div>
+      )}
       {err && <p className="error">{err}</p>}
 
       {speakers.length > 0 && <h4>Voice files</h4>}

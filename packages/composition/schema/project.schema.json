@@ -201,6 +201,72 @@
       "title": "AudioTrack",
       "type": "object"
     },
+    "BlurBox": {
+      "additionalProperties": false,
+      "description": "Blur a rectangle of the laid-out picture (fractions of the canvas), e.g. a stranger's name\nin the killfeed. Sits under captions/cards and zooms with the gameplay.",
+      "properties": {
+        "end_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "start_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "strength": {
+          "default": 24,
+          "description": "blur radius in px",
+          "maximum": 80,
+          "minimum": 4,
+          "type": "integer"
+        },
+        "type": {
+          "const": "blur_box",
+          "default": "blur_box",
+          "type": "string"
+        },
+        "w": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "start_ms",
+        "end_ms",
+        "type",
+        "x",
+        "y",
+        "w",
+        "h",
+        "strength"
+      ],
+      "title": "BlurBox",
+      "type": "object"
+    },
     "BlurFillParams": {
       "additionalProperties": false,
       "properties": {
@@ -462,6 +528,7 @@
     },
     "ChatCard": {
       "additionalProperties": false,
+      "description": "An in-game chat message. Rule 3: the sender resolves through the roster (`sender_player_id`)\nto agent portrait + username; an unresolved sender shows the typed/OCR'd name only.\nCards visible at the same time at the same position stack like a chat log.",
       "properties": {
         "channel": {
           "default": "team",
@@ -487,9 +554,35 @@
           "type": "string"
         },
         "message": {
+          "maxLength": 300,
+          "minLength": 1,
           "type": "string"
         },
+        "position": {
+          "default": "middle",
+          "enum": [
+            "top",
+            "middle",
+            "bottom"
+          ],
+          "type": "string"
+        },
+        "sender_player_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "sender_username": {
+          "maxLength": 64,
+          "minLength": 1,
           "type": "string"
         },
         "start_ms": {
@@ -509,9 +602,11 @@
         "end_ms",
         "type",
         "sender_username",
+        "sender_player_id",
         "message",
         "channel",
-        "highlight"
+        "highlight",
+        "position"
       ],
       "title": "ChatCard",
       "type": "object"
@@ -1497,6 +1592,30 @@
       "title": "PlayerDialogue",
       "type": "object"
     },
+    "Privacy": {
+      "additionalProperties": false,
+      "description": "`hide_non_friends`: anyone not on the roster as a friend (enemies, randoms, unknown chat\nsenders) is shown as \"Teammate\"/\"Enemy\"/\"Player\" (`rename`) or with a blurred name (`blur`)\nin chat cards, dialogue cards and speaker tags. Names inside the gameplay picture need a\nblur_box.",
+      "properties": {
+        "hide_non_friends": {
+          "default": false,
+          "type": "boolean"
+        },
+        "mode": {
+          "default": "rename",
+          "enum": [
+            "rename",
+            "blur"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "hide_non_friends",
+        "mode"
+      ],
+      "title": "Privacy",
+      "type": "object"
+    },
     "ProjectMeta": {
       "additionalProperties": false,
       "properties": {
@@ -2291,6 +2410,7 @@
       "items": {
         "discriminator": {
           "mapping": {
+            "blur_box": "#/$defs/BlurBox",
             "chat_card": "#/$defs/ChatCard",
             "meme": "#/$defs/Meme",
             "player_dialogue": "#/$defs/PlayerDialogue",
@@ -2314,10 +2434,20 @@
           },
           {
             "$ref": "#/$defs/ZoomPunch"
+          },
+          {
+            "$ref": "#/$defs/BlurBox"
           }
         ]
       },
       "type": "array"
+    },
+    "privacy": {
+      "$ref": "#/$defs/Privacy",
+      "default": {
+        "hide_non_friends": false,
+        "mode": "rename"
+      }
     },
     "project": {
       "$ref": "#/$defs/ProjectMeta"
@@ -2360,6 +2490,7 @@
     "captions",
     "narration",
     "roster",
+    "privacy",
     "overlays",
     "hooks",
     "title_bar",

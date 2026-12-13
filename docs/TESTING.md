@@ -84,6 +84,9 @@ Follow **Make a Short in the web app** in the README. For each clip, tick what w
 - [ ] **Two POVs** (if a friend sends you their recording of the same round): add it under *Layout → Two POVs*, press **Suggest from audio**. Was the suggested offset right, close, or "unsure"? Note the final offset you used. Try both stacked and picture-in-picture.
 - [ ] **Roster & voices**: add your squad with their agents. If you have per-person voice files (e.g. Craig / a Discord recorder bot), attach one, sync it, transcribe, and check every line got the right speaker. Without voice files, set speakers per line and make one dialogue card.
 - [ ] **Agent portraits**: add one or two to the Library (kind *Agent portrait*); speaker tags should use them, others fall back to a coloured badge.
+- [ ] **Chat cards**: type one, then (if OCR is installed) **Read chat** on a clip where people typed. How many lines did it find, how many were wrong, did the ⚠ marks point at the wrong ones? If it found nothing, adjust *Chat box position* and tell us the numbers that worked for your HUD.
+- [ ] **Scoreboard → roster** (OCR): hold Tab in a recording, use *frame at playhead*. Did it list the right names?
+- [ ] **Hide non-friends**: turn it on, check enemies/randoms show as *Enemy* / *Player* (or blurred) in the render; add a blur box over a killfeed name.
 - [ ] **Library**: add a meme image, a GIF and a sound effect (with licences). Place them in a Short; the render lists them under Credits.
 - [ ] **Brand kit**: set a logo + @handle, then create a new project. It should start branded.
 - [ ] **Render** succeeds and every check is ✓. **Watch the MP4 on your phone**: audio in sync, captions in time, nothing cut off.

@@ -1,8 +1,7 @@
 import { AbsoluteFill, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { agentById } from "../agents";
 import { msToFrame } from "../props";
 import type { PlayerDialogue } from "../types.generated";
-import { Portrait, type Speaker } from "./SpeakerTag";
+import { agentOf, nameStyle, Portrait, type Speaker } from "./SpeakerTag";
 
 const TOP = { top: 330, middle: 820, bottom: 1240 } as const;
 
@@ -10,7 +9,7 @@ function Card({ d, s }: { d: PlayerDialogue; s: Speaker }) {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
   const k = spring({ frame: f, fps, config: { damping: 14, stiffness: 170 } });
-  const a = agentById(s.agent_id);
+  const a = agentOf(s);
   return (
     <div
       style={{
@@ -28,7 +27,7 @@ function Card({ d, s }: { d: PlayerDialogue; s: Speaker }) {
       <Portrait s={s} size={110} />
       <div style={{ background: "rgba(10,12,18,0.86)", borderLeft: `8px solid ${a.color}`, borderRadius: 18, padding: "14px 22px", maxWidth: 700 }}>
         <div style={{ fontFamily: "Montserrat", fontWeight: 800, fontSize: 30, color: a.color }}>
-          {s.username} <span style={{ color: "#aaa", fontWeight: 700, fontSize: 24 }}>· {a.name}</span>
+          <span style={nameStyle(s)}>{s.username}</span>{a.name && <span style={{ color: "#aaa", fontWeight: 700, fontSize: 24 }}> · {a.name}</span>}
         </div>
         <div style={{ fontFamily: "Montserrat", fontWeight: 800, fontSize: 44, color: "white", lineHeight: 1.15 }}>{d.text}</div>
       </div>

@@ -57,6 +57,7 @@ export const SAMPLE: Composition = {
   },
   narration: null,
   roster: { match_id: null, players: [] },
+  privacy: { hide_non_friends: false, mode: "rename" },
   overlays: [],
   hooks: { cold_open: null, freeze_frames: [], replays: [], speed_ramps: [], loop_ending: { enabled: false, crossfade_ms: 400 }, flash_ms: 120 },
   title_bar: { text: null, style: "default" },

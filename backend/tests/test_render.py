@@ -176,3 +176,52 @@ def test_headless_render_dual_pov_with_speaker(storage, fixture_path, tmp_path):
                              tmp_path / "w")
     assert rep.ok, [ch for ch in rep.validation.checks if not ch.ok]
     assert rep.duration_ms == 4000 + 2800
+
+
+def _gray(png, w=270, h=480):
+    import numpy as np
+
+    from studio.media.ffmpeg import run_ffmpeg
+
+    raw = png.with_suffix(".gray")
+    run_ffmpeg(["-i", png, "-vf", f"scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "gray", raw])
+    return np.frombuffer(raw.read_bytes(), dtype=np.uint8).reshape(h, w).astype(float)
+
+
+@pytest.mark.ffmpeg
+@pytest.mark.slow
+@pytest.mark.remotion
+@needs_remotion
+def test_headless_render_chat_cards_and_blur_box(storage, fixture_path, tmp_path):
+    """M4: chat cards render, and a blur_box really blurs the gameplay under it (CSS
+    backdrop-filter must survive Remotion's headless capture)."""
+    from studio.render.pipeline import FileResolver, render_composition
+    from studio.render.validate import extract_frame
+    from studio.schema import Composition
+
+    d = fixture_path("cfr_720p30_2a.mkv").parent
+    c = Composition.model_validate({
+        "project": {"id": "chat"},
+        "sources": [{"id": "s", "path": "cfr_720p30_2a.mkv"}],
+        "clip": {"source_id": "s", "in_ms": 0, "out_ms": 2000},
+        "roster": {"players": [{"player_id": "p1", "username": "JettMain#123",
+                                "agent_id": "jett"}]},
+        "privacy": {"hide_non_friends": True},
+        "overlays": [
+            {"id": "c1", "type": "chat_card", "start_ms": 0, "end_ms": 2000,
+             "sender_username": "JettMain", "sender_player_id": "p1", "message": "one shot B",
+             "position": "bottom"},
+            {"id": "c2", "type": "chat_card", "start_ms": 0, "end_ms": 2000,
+             "sender_username": "stranger", "message": "ez", "channel": "all",
+             "position": "bottom"},
+            {"id": "b", "type": "blur_box", "start_ms": 0, "end_ms": 2000,
+             "x": 0, "y": 0, "w": 1, "h": 0.25, "strength": 40}],
+    })
+    out = tmp_path / "chat.mp4"
+    rep = render_composition(c, out, FileResolver(d, tmp_path / "root"), tmp_path / "w")
+    assert rep.ok, [ch for ch in rep.validation.checks if not ch.ok]
+    g = _gray(extract_frame(out, 1500, tmp_path / "f.png"))
+    # the sharpest step per row: bar edges are hard in the gameplay, soft under the blur
+    edges = lambda a: float(abs(a[:, 1:] - a[:, :-1]).max(axis=1).mean())  # noqa: E731
+    blurred, sharp = g[10:100], g[130:220]  # inside the box vs the gameplay below it
+    assert edges(blurred) < 0.5 * edges(sharp)
