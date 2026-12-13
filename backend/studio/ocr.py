@@ -2,7 +2,7 @@
 
 Everything here produces *drafts* (rule 4): the creator confirms each chat line and each roster
 match. The OCR engine is pluggable; the default is RapidOCR (PP-OCR models on onnxruntime), an
-optional install (`uv --directory backend pip install rapidocr-onnxruntime`). Parsing,
+optional extra (`uv --directory backend sync --extra ocr`). Parsing,
 grouping and matching are pure functions, testable without any engine.
 """
 
@@ -74,7 +74,7 @@ def get_engine() -> OcrEngine:
         except ImportError as e:
             raise OcrUnavailable(
                 "OCR isn't installed. It needs RapidOCR (about 100 MB, runs locally): "
-                "`uv --directory backend pip install rapidocr-onnxruntime`, "
+                "`uv --directory backend sync --extra ocr` (or `make setup`), "
                 "then restart the worker."
             ) from e
     return _rapid

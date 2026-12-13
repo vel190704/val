@@ -6,7 +6,7 @@ sees the creator's brief, the project, its transcript and the cheap highlight si
 not to invent events (rule 6) and to list what it is unsure about.
 
 The model is called through the official `anthropic` SDK, an optional install like OCR
-(`uv --directory backend pip install anthropic`); credentials come from `ant auth login` or
+(`uv --directory backend sync --extra ai`); credentials come from `ant auth login` or
 `ANTHROPIC_API_KEY`. Tests plug in a fake provider.
 """
 
@@ -227,20 +227,30 @@ class AssistantUnavailable(RuntimeError):
     pass
 
 
+NOT_SIGNED_IN = (
+    "Not signed in to the Claude API: run `ant auth login` "
+    "(or set ANTHROPIC_API_KEY), then restart the worker."
+)
+
+
 class AnthropicProvider:
     """Claude via the official SDK. Refusals fall back server-side (`fallbacks: "default"`)."""
 
-    def __init__(self, model: str = DEFAULT_MODEL, effort: str = "high") -> None:
+    def __init__(
+        self, model: str = DEFAULT_MODEL, effort: str = "high", api_key: str = ""
+    ) -> None:
         try:
             import anthropic
         except ImportError as e:
             raise AssistantUnavailable(
                 "The assistant needs the Anthropic SDK: "
-                "`uv --directory backend pip install anthropic`, then restart the worker. "
+                "`uv --directory backend sync --extra ai` (or `make setup`), "
+                "then restart the worker. "
                 "Sign in with `ant auth login` (or set ANTHROPIC_API_KEY)."
             ) from e
         self._anthropic = anthropic
-        self._client = anthropic.Anthropic()
+        # explicit key (from .env) or the SDK's own lookup (env var / `ant auth login` profile)
+        self._client = anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
         self.model = model
         self.effort = effort
 
@@ -258,9 +268,11 @@ class AnthropicProvider:
                 messages=[{"role": "user", "content": user}],
             )
         except a.AuthenticationError as e:
-            raise AssistantUnavailable(
-                "Not signed in to the Claude API: run `ant auth login` "
-                "(or set ANTHROPIC_API_KEY), then restart the worker.") from e
+            raise AssistantUnavailable(NOT_SIGNED_IN) from e
+        except TypeError as e:  # the SDK found no credentials at all
+            if "authentication" not in str(e):
+                raise
+            raise AssistantUnavailable(NOT_SIGNED_IN) from e
         except a.RateLimitError as e:
             raise AssistantUnavailable("Claude API rate limit: try again in a minute.") from e
         except a.APIConnectionError as e:
@@ -286,7 +298,8 @@ def get_provider() -> Provider:
     from studio.config import get_settings
 
     st = get_settings()
-    return AnthropicProvider(model=st.llm_model, effort=st.llm_effort)
+    return AnthropicProvider(model=st.llm_model, effort=st.llm_effort,
+                             api_key=st.anthropic_api_key.get_secret_value())
 
 
 # ---------- proposals ----------

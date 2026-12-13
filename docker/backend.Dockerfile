@@ -28,7 +28,7 @@ WORKDIR /app
 # python deps (cached layer)
 COPY backend/pyproject.toml backend/uv.lock backend/
 RUN uv --directory backend python install 3.12 \
- && uv --directory backend sync --frozen --no-dev --no-install-project
+ && uv --directory backend sync --frozen --no-dev --all-extras --no-install-project
 RUN if [ "$WITH_CUDA" = "1" ]; then \
       uv pip install --python /opt/venv/bin/python "nvidia-cublas-cu12" "nvidia-cudnn-cu12==9.*"; fi
 # ctranslate2 dlopens libcublas/libcudnn; harmless when the wheels are absent
@@ -43,7 +43,7 @@ RUN pnpm install --frozen-lockfile --filter @studio/composition \
 
 COPY backend backend
 COPY packages/composition packages/composition
-RUN uv --directory backend sync --frozen --no-dev
+RUN uv --directory backend sync --frozen --no-dev --all-extras
 
 ENV STUDIO_STORAGE_DIR=/data STUDIO_SOURCE_ROOTS=/clips
 EXPOSE 8000

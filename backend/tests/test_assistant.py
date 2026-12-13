@@ -167,8 +167,18 @@ def test_missing_sdk_gives_install_hint(monkeypatch):
         return real(name, *a, **k)
 
     monkeypatch.setattr(builtins, "__import__", no_sdk)
-    with pytest.raises(asst.AssistantUnavailable, match="pip install anthropic"):
+    with pytest.raises(asst.AssistantUnavailable, match="sync --extra ai"):
         asst.AnthropicProvider()
+
+
+def test_no_credentials_gives_sign_in_hint(monkeypatch, tmp_path):
+    pytest.importorskip("anthropic")
+    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE",
+              "ANTHROPIC_CONFIG_DIR", "XDG_CONFIG_HOME"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))  # no `ant auth login` profile either
+    with pytest.raises(asst.AssistantUnavailable, match="ant auth login"):
+        asst.AnthropicProvider().complete("s", "u")
 
 
 # ---------- API ----------
@@ -238,3 +248,16 @@ def test_assist_propose_review_accept(client, fixture_path):
                         json={"patch": r["patch"], "base_hash": r["base_hash"]})
     assert stale.status_code == 409
     assert c["clip"]["out_ms"] == 3000
+
+
+def test_api_key_from_dotenv_reaches_the_client(storage, monkeypatch, tmp_path):
+    pytest.importorskip("anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-from-settings")
+    from studio.config import get_settings
+
+    get_settings.cache_clear()
+    st = get_settings()
+    assert "sk-test" not in repr(st)  # secret stays out of logs / reprs
+    p = asst.get_provider()
+    assert p._client.api_key == "sk-test-from-settings"
+    get_settings.cache_clear()

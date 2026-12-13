@@ -18,7 +18,7 @@ Everything runs on your own machine. Nothing is uploaded, and nothing is publish
 - **HUD remix:** float the killfeed, minimap, health bar or score from the recording on top of the gameplay.
 - **Two POVs:** your recording and a teammate's, stacked or picture-in-picture, lined up with an offset you set (or let the app suggest from the audio).
 - **Match roster and speakers:** who played which agent. Speaker tags and dialogue cards show the agent portrait + in-game name, never a photo. One voice file per friend (e.g. from a Discord recorder bot) gives captions with the right speaker on each line; otherwise you pick the speaker per line.
-- **Chat cards:** in-game chat lines as cards with the sender's agent portrait. Type them, or let local OCR read the chat box and confirm the lines it found. The roster can be filled from a scoreboard screenshot the same way. (OCR is an optional install, see below.)
+- **Chat cards:** in-game chat lines as cards with the sender's agent portrait. Type them, or let local OCR read the chat box and confirm the lines it found. The roster can be filled from a scoreboard screenshot the same way. (OCR runs locally; installed by `make setup`.)
 - **Hide non-friends:** anyone who isn't a friend on the roster shows as *Teammate* / *Enemy* / *Player* or with a blurred name. Blur boxes hide names inside the gameplay (killfeed, scoreboard).
 - **Moment finder + AI edit:** scan a long recording for likely moments (no AI: loud comms, killfeed changes, laughter). Ask Claude for an edit in plain words and get a reviewable list of changes; nothing changes until you accept.
 - **Hook variants + batch:** 2–3 alternative openings per Short (cold open / freeze + replay / straight), rendered side by side; batch-render several Shorts. Each render comes with a title, description (with credits) and tags to paste into YouTube Studio.
@@ -59,7 +59,7 @@ cp .env.example .env        # set CLIPS_DIR to the folder with your OBS recordin
 docker compose up --build   # first build takes a while (Chrome, ffmpeg, Python deps)
 ```
 
-Open http://localhost:5173. Your recordings appear under `/clips` in the file picker, and they're read in place (mounted read-only).
+Open http://localhost:5173. For *AI edit*, also put `ANTHROPIC_API_KEY=...` in `.env` (the containers can't use an `ant auth login` sign-in). Your recordings appear under `/clips` in the file picker, and they're read in place (mounted read-only).
 Everything the app writes (DB, proxies, extracts, renders, Whisper models) goes into `./storage/docker`.
 
 With an **NVIDIA GPU** (NVIDIA Container Toolkit on Linux; Docker Desktop with the WSL2 backend on Windows):
@@ -70,22 +70,114 @@ docker compose -f compose.yaml -f compose.gpu.yaml up --build
 
 This gives NVENC encoding and CUDA Whisper. Without a usable GPU, the same containers fall back to libx264 and CPU Whisper automatically.
 
-## Setup (native Linux)
+## Setup, step by step (native Linux, e.g. Ubuntu 24.04)
 
-Requirements: **ffmpeg**, **Node 20+**, **pnpm 10**, **uv**. Optional: an NVIDIA GPU (NVENC encoding; CUDA Whisper needs the CUDA 12 runtime libraries) and `espeak-ng` (offline TTS; the tests also use it).
+This is the path to follow when you set the studio up on your own machine for the first time. Every step has a check, so you know it worked before going on. On **Windows**, use the Docker quick start above, or follow these steps inside WSL2 (Ubuntu).
 
-Optional AI edit: `uv --directory backend pip install anthropic`, then `ant auth login` (or set `ANTHROPIC_API_KEY`). It sends the project text, never the video, to the Claude API.
+**What you need:** about **6 GB free disk** (≈1.5 GB of dependencies, ≈0.5 GB for the Whisper model and Chrome downloaded on first use, plus the 2 GB every job keeps free), 8 GB+ RAM, and an internet connection for the install. An NVIDIA GPU is optional (faster encoding and transcription).
 
-Optional OCR (reading chat and scoreboards from the video): `uv --directory backend pip install rapidocr-onnxruntime` (about 100 MB, runs locally), then restart the worker. Without it everything else works and chat cards can be typed by hand.
+### 1. System tools
 
 ```bash
-sudo apt install ffmpeg espeak-ng   # Ubuntu
-make setup                          # uv sync + pnpm install
-make test                           # generates tiny test clips, runs the test suite
-make dev                            # API :8000 + worker + web :5173
+sudo apt update
+sudo apt install -y git make curl ffmpeg espeak-ng
 ```
 
-Then open http://127.0.0.1:5173.
+Check: `ffmpeg -version | head -1` prints a version.
+
+### 2. uv (Python manager; it installs Python 3.12 for the project by itself)
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+exec $SHELL -l        # reload PATH
+```
+
+Check: `uv --version`. Don't install Python yourself: the project pins 3.12 and uv downloads it on first `make setup`.
+
+### 3. Node.js 22 LTS and pnpm 10
+
+```bash
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+exec $SHELL -l
+nvm install 22
+npm install -g pnpm@10
+```
+
+Check: `node --version` (v20 or newer) and `pnpm --version` (10.x).
+
+### 4. Get the code and install everything
+
+```bash
+git clone https://github.com/vel190704/val.git valorant-shorts-studio
+cd valorant-shorts-studio
+make check-tools      # prints "tools ok", or names what's missing
+make setup            # Python deps (incl. OCR + AI extras) and JS deps; a few minutes
+```
+
+`make setup` installs everything, including the two optional features: **OCR** (RapidOCR, reads chat and scoreboards locally) and **AI edit** (the Anthropic SDK). Re-run `make setup` after every `git pull`.
+
+### 5. Run the tests (recommended once)
+
+```bash
+make test
+```
+
+This takes a few minutes. It generates tiny test clips, downloads the small Whisper `tiny.en` model (~75 MB) and Remotion's headless Chrome once, then runs about 200 Python tests and the TypeScript tests. It should finish with `passed` and no failures. A test that needs a missing tool is skipped, not failed.
+
+### 6. Configure
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and set at least:
+
+- `STUDIO_SOURCE_ROOTS`: the folder(s) with your OBS recordings, e.g. `STUDIO_SOURCE_ROOTS=/home/you/Videos/valorant`. The file picker only shows these folders. Recordings are read in place and never modified.
+- If your disk is tight, lower `STUDIO_MIN_FREE_BYTES` (e.g. `524288000` = 500 MB); jobs refuse to start below it.
+
+Every other setting has a working default; `.env.example` explains each one.
+
+### 7. Sign in to Claude (only for *AI edit*)
+
+The AI edit step sends the project's text (captions, overlays, timings; never the video) to the Claude API. It needs a Claude Console account (platform.claude.com), which is separate from a claude.ai subscription and billed per use. Pick one:
+
+- **Browser sign-in (recommended):** install Anthropic's `ant` CLI (macOS: `brew install anthropics/tap/ant`; Linux/WSL: the install command on the [CLI quickstart](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart); with Go: `go install github.com/anthropics/anthropic-cli/v2/cmd/ant@latest`), then run `ant auth login` and approve in the browser. Check with `ant auth status`. If `ant` prints `Buildfile: build.xml does not exist!`, that's Apache Ant: call Anthropic's by its full path.
+- **API key:** create one at https://platform.claude.com/keys/api-keys and put `ANTHROPIC_API_KEY=...` in `.env`. Never commit `.env`; it's already in `.gitignore`.
+
+Skip this step and everything else still works; the AI edit button then tells you to sign in.
+
+### 8. Start the studio
+
+```bash
+make dev
+```
+
+This starts the API (:8000), the job worker and the web app together in one terminal. Open **http://127.0.0.1:5173**. Stop everything with **Ctrl-C**.
+
+### 9. First run: check that it all works (≈10 minutes)
+
+1. **Pipeline without footage:** in a second terminal, `make e2e`. It builds a test clip with spoken comms and renders it to `storage/e2e/short.mp4`. Play it: captions should match the speech.
+2. **Your own clip:** *New project → Add clip*, pick a recording from your folder. Wait for the preview, set in/out (10–40 s) and press *Transcribe* in **Captions**. The first transcription downloads the `small` Whisper model (~460 MB) once.
+3. **OCR:** in **Chat & privacy**, press *Read chat* on a clip where the chat box shows messages. You should get draft lines to tick.
+4. **AI edit** (if you signed in): in **AI edit**, ask e.g. "add a zoom punch on the loudest moment". You get a list of proposed changes to accept or reject.
+5. **Render:** in **Render**, press *Render*. The finished MP4 shows a green checklist and a download link.
+
+Something failed? See *Troubleshooting* below, and report it as described in [docs/TESTING.md](docs/TESTING.md).
+
+### Troubleshooting
+
+| You see | Fix |
+|---|---|
+| `missing: ffmpeg` (or uv / pnpm) from `make check-tools` | redo step 1, 2 or 3; open a new terminal so PATH updates |
+| "OCR isn't installed" / "needs the Anthropic SDK" | run `make setup` again (a plain `uv sync` removes the extras), then restart `make dev` |
+| "Not signed in to the Claude API" | step 7, then restart `make dev` |
+| "Your credit balance is too low" | the Console organization needs credits (Billing at platform.claude.com) |
+| a job fails with "Not enough disk space" | free some space, or lower `STUDIO_MIN_FREE_BYTES` in `.env` |
+| the file picker doesn't show your recordings | set `STUDIO_SOURCE_ROOTS` in `.env` (step 6) and restart |
+| recording "missing" or "changed" | the original was moved or edited since it was added; put it back or add it again |
+| `address already in use` on :8000 or :5173 | another `make dev` is still running; stop it (Ctrl-C in its terminal) |
+| render is slow / no NVENC | normal without an NVIDIA GPU: libx264 and CPU Whisper are used automatically |
+| a Windows partition is read-only | Windows Fast Startup/hibernation; the studio only reads it, so it still works |
 
 Configuration comes from environment variables or a `.env` file in the repo root ([.env.example](.env.example) documents every setting). The most useful ones:
 

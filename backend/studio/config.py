@@ -3,6 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -28,6 +29,9 @@ class Settings(BaseSettings):
     whisper_model: str = "small"
     # edit-by-chat assistant (M5): Claude model + effort (low/medium/high/xhigh/max)
     llm_model: str = "claude-opus-5-5"
+    # Optional: an API key in .env (the SDK itself only reads the process environment).
+    # Empty = the SDK's own lookup (ANTHROPIC_API_KEY env var or the `ant auth login` profile).
+    anthropic_api_key: SecretStr = Field(SecretStr(""), validation_alias="ANTHROPIC_API_KEY")
     llm_effort: str = "high"
     whisper_device: str = "auto"
     models_dir: Path | None = None  # default: <storage_dir>/models

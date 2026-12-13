@@ -115,8 +115,26 @@ def test_engine_missing_gives_install_hint(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", no_rapid)
     monkeypatch.setattr(ocr, "_rapid", None)
     ocr.set_engine(None)
-    with pytest.raises(ocr.OcrUnavailable, match="rapidocr-onnxruntime"):
+    with pytest.raises(ocr.OcrUnavailable, match="sync --extra ocr"):
         ocr.get_engine()
+
+
+def test_real_engine_reads_a_chat_line(tmp_path):
+    """Smoke test of the installed RapidOCR (the `ocr` extra) on a drawn chat line."""
+    pytest.importorskip("rapidocr_onnxruntime")
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGB", (900, 120), (20, 24, 30))
+    font = ImageFont.load_default(size=40)
+    ImageDraw.Draw(img).text((20, 35), "(Team) Jett: rotate B now", fill=(240, 240, 240), font=font)
+    path = tmp_path / "chat.png"
+    img.save(path)
+    ocr.set_engine(None)
+    rows = ocr.group_rows(ocr.get_engine().read(path))
+    lines = [ocr.parse_chat_line(r.text) for r in rows]
+    line = next(x for x in lines if x)
+    assert line.sender.lower() == "jett"
+    assert "rotate" in line.message.lower()
 
 
 # ---------- schema ----------
@@ -257,3 +275,47 @@ def test_chat_and_scoreboard_ocr_jobs(client, fixture_path):
 
     work = get_settings().project_dir(pid) / "work"
     assert not [p for p in work.glob("*") if p.name.startswith(("chat-", "scoreboard-"))]
+
+
+@pytest.mark.ffmpeg
+def test_chat_ocr_job_with_the_real_engine(client, fixture_path, tmp_path):
+    """The installed RapidOCR end to end: chat drawn into the chat area of a recording."""
+    pytest.importorskip("rapidocr_onnxruntime")
+    import subprocess
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    w, h = 1280, 720
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
+    font = ImageFont.load_default(size=26)
+    x0, y0 = int(0.02 * w), int(0.62 * h)
+    d.rectangle((x0 - 6, y0 - 6, x0 + 420, y0 + 80), fill=(10, 12, 16, 230))
+    d.text((x0, y0), "(Team) JettMain: rotate B", fill=(240, 240, 240, 255), font=font)
+    d.text((x0, y0 + 40), "(All) enemyguy: ez", fill=(240, 240, 240, 255), font=font)
+    png = tmp_path / "chat.png"
+    overlay.save(png)
+    src = client.clips / "match.mkv"
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(fixture_path("cfr_720p30_2a.mkv")),
+                    "-i", str(png), "-filter_complex", "[0:v][1:v]overlay", "-map", "0:a",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "copy", str(src)],
+                   check=True)
+
+    ocr.set_engine(None)
+    pl = client.post("/api/players", json={"username": "JettMain#123"}).json()
+    pid = client.post("/api/projects", json={"title": "real ocr"}).json()["id"]
+    m = client.post(f"/api/projects/{pid}/media/local", json={"path": str(src)}).json()
+    _run_all()
+    c = client.post(f"/api/projects/{pid}/composition/init",
+                    json={"media_id": m["id"], "in_ms": 0, "out_ms": 2000}).json()
+    c["roster"]["players"] = [{"player_id": pl["id"], "username": pl["username"],
+                               "agent_id": "jett", "is_friend": True, "team": "ally"}]
+    assert client.put(f"/api/projects/{pid}/composition", json=c).status_code == 200
+    j = client.post(f"/api/projects/{pid}/ocr/chat", json={"fps": 1}).json()
+    _run_all()
+    job = client.get(f"/api/jobs/{j['id']}").json()
+    assert job["status"] == "succeeded", job["error"]
+    got = {(x["sender"], x["channel"]): x for x in job["result"]["drafts"]}
+    assert got[("JettMain", "team")]["player_id"] == pl["id"]
+    assert "rotate" in got[("JettMain", "team")]["message"].lower()
+    assert ("enemyguy", "all") in got

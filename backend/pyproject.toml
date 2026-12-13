@@ -14,6 +14,12 @@ dependencies = [
   "edge-tts>=7.0",
 ]
 
+[project.optional-dependencies]
+# OCR drafts for chat + scoreboard (M4). `uv sync --extra ocr`
+ocr = ["rapidocr-onnxruntime>=1.3", "opencv-python-headless>=4.8"]
+# AI edit proposals (M5). `uv sync --extra ai`
+ai = ["anthropic>=0.70"]
+
 [project.scripts]
 studio = "studio.cli:app"
 
@@ -23,6 +29,10 @@ dev = [
   "httpx>=0.27",
   "ruff>=0.6",
 ]
+
+[tool.uv]
+# rapidocr pulls the GUI build of OpenCV (needs libGL); the headless build provides the same cv2.
+override-dependencies = ["opencv-python; sys_platform == 'never'"]
 
 [build-system]
 requires = ["hatchling"]

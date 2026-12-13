@@ -16,7 +16,7 @@ jobs:
           cache: pnpm
       - name: system packages
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng
-      - run: uv --directory backend sync
+      - run: uv --directory backend sync --all-extras
       - run: pnpm install --frozen-lockfile
       - name: lint
         run: make lint

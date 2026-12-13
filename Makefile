@@ -11,8 +11,8 @@ help:  ## list targets
 check-tools:  ## verify ffmpeg/ffprobe/uv/pnpm are installed
 	@for t in ffmpeg ffprobe uv pnpm; do command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done; echo "tools ok"
 
-setup:  ## install python + js deps
-	$(UV) sync
+setup:  ## install python (incl. OCR + AI extras) + js deps
+	$(UV) sync --all-extras
 	pnpm install
 
 dev:  ## run API, worker and web together (Ctrl-C stops all)
