@@ -4,7 +4,7 @@ A local app that turns recorded VALORANT gameplay into edited, captioned, vertic
 
 Everything runs on your own machine. Nothing is uploaded, and nothing is published automatically.
 
-> **Status:** M1–M4 are done: add a clip → pick the moment → captions from the real comms / typed narration → hooks (cold open, freeze, replay, slow-mo, zoom punch, loop ending) → memes & SFX from your library → crop, HUD remix or two-POV layouts → match roster with agent portraits and per-speaker captions → chat cards (typed or read from the video) and hiding strangers' names → brand kit → render a validated 1080×1920 MP4. So far it has been tested on generated clips only; real OBS footage is the next test (see [docs/TESTING.md](docs/TESTING.md)).
+> **Status:** M1–M5 are done: add a clip → pick the moment → captions from the real comms / typed narration → hooks (cold open, freeze, replay, slow-mo, zoom punch, loop ending) → memes & SFX from your library → crop, HUD remix or two-POV layouts → match roster with agent portraits and per-speaker captions → chat cards (typed or read from the video) and hiding strangers' names → AI edit proposals you accept or reject → brand kit → render a validated 1080×1920 MP4. So far it has been tested on generated clips only; real OBS footage is the next test (see [docs/TESTING.md](docs/TESTING.md)).
 
 ## What it does
 
@@ -20,6 +20,7 @@ Everything runs on your own machine. Nothing is uploaded, and nothing is publish
 - **Match roster and speakers:** who played which agent. Speaker tags and dialogue cards show the agent portrait + in-game name, never a photo. One voice file per friend (e.g. from a Discord recorder bot) gives captions with the right speaker on each line; otherwise you pick the speaker per line.
 - **Chat cards:** in-game chat lines as cards with the sender's agent portrait. Type them, or let local OCR read the chat box and confirm the lines it found. The roster can be filled from a scoreboard screenshot the same way. (OCR is an optional install, see below.)
 - **Hide non-friends:** anyone who isn't a friend on the roster shows as *Teammate* / *Enemy* / *Player* or with a blurred name. Blur boxes hide names inside the gameplay (killfeed, scoreboard).
+- **Moment finder + AI edit:** scan a long recording for likely moments (no AI: loud comms, killfeed changes, laughter). Ask Claude for an edit in plain words and get a reviewable list of changes; nothing changes until you accept.
 - **Asset library:** memes (images, videos, GIFs), sound effects, music and logos, each with its licence. Every render lists credits.
 - **Brand kit:** logo, @handle, caption style, default music and ending applied to every new Short.
 - **Renders and validates** the MP4 (size, fps, duration, audio, loudness, full decode) and writes a JSON report next to it.
@@ -72,6 +73,8 @@ This gives NVENC encoding and CUDA Whisper. Without a usable GPU, the same conta
 
 Requirements: **ffmpeg**, **Node 20+**, **pnpm 10**, **uv**. Optional: an NVIDIA GPU (NVENC encoding; CUDA Whisper needs the CUDA 12 runtime libraries) and `espeak-ng` (offline TTS; the tests also use it).
 
+Optional AI edit: `uv --directory backend pip install anthropic`, then `ant auth login` (or set `ANTHROPIC_API_KEY`). It sends the project text, never the video, to the Claude API.
+
 Optional OCR (reading chat and scoreboards from the video): `uv --directory backend pip install rapidocr-onnxruntime` (about 100 MB, runs locally), then restart the worker. Without it everything else works and chat cards can be typed by hand.
 
 ```bash
@@ -98,7 +101,7 @@ Configuration comes from environment variables or a `.env` file in the repo root
 ## Make a Short in the web app
 
 1. **New project** → **Add clip**: browse to a recording (or upload one). Ingest makes a 540p preview, a contact sheet and one preview track per audio stream. Check the audio labels under *Recording & audio tracks* (`game`, `my_mic`, `voice_chat`, `music`, `ignore`).
-2. **Clip**: scrub the preview, then set in/out (buttons take the playhead) or type times. 10–40 s works best.
+2. **Clip**: scrub the preview, then set in/out (buttons take the playhead) or type times. 10–40 s works best. **Scan recording** lists likely moments (loud comms, killfeed changes, laughter) with a one-click clip around each.
 3. **Layout**: *center crop* (move the centre and zoom; the crosshair is in the middle), *blurred fill* (whole frame over a blurred copy), *HUD remix* (gameplay plus floating killfeed/minimap/health panels; adjust their rectangles to your HUD), or *Two POVs* (pick or add a teammate's recording, then set the offset: **Suggest from audio** proposes one, and the ±10/±100 ms buttons fine-tune it until the shots line up).
 4. **Roster & voices**: add the players in this match (from the **Players** list, new, or read from a scoreboard frame/screenshot) and the agent each played. **+ voice file** attaches that player's own voice recording; sync it like a POV.
 5. **Captions**: choose the tracks to transcribe (voice chat and voice files are preselected) and press **Transcribe**. Review the draft: fix words, delete lines, adjust times, click words to emphasise, set who said each line, or turn a line into a dialogue card (**→ card**). Lines marked ⚠ are ones Whisper was unsure about. Press **Use these captions**.
@@ -108,7 +111,8 @@ Configuration comes from environment variables or a `.env` file in the repo root
 9. **Narration** (optional): type the exact script, pick a voice, **Generate**, listen, then **Use this narration**. The captions come from your text, not from speech recognition.
 10. **Audio**: per-track volume and mute, add music, ducking under comms and narration.
 11. **Style**: caption preset, size, colours and position, title bar, logo and @handle, or *Apply brand kit*. Keep *safe-zone guide* on to see what YouTube's UI covers.
-12. **Render**: produces the MP4 plus a checklist (size, fps, loudness, full decode), credits for library assets, and a download link. Nothing is uploaded anywhere.
+12. **AI edit** (optional): describe the change you want; Claude proposes edits as a list you **accept or reject**. It never sees the video, and lists anything it guessed.
+13. **Render**: produces the MP4 plus a checklist (size, fps, loudness, full decode), credits for library assets, and a download link. Nothing is uploaded anywhere.
 
 Set up the **Library** (memes, SFX, music, logos, agent portraits), **Players** and the **Brand kit** from the top bar once; every project can use them. Agent portraits are not included (they're Riot's artwork): add the ones you have the right to use, otherwise a coloured badge is shown.
 

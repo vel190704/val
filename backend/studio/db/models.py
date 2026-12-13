@@ -57,6 +57,8 @@ class JobType(StrEnum):
     sync = "sync"
     chat_ocr = "chat_ocr"
     scoreboard_ocr = "scoreboard_ocr"
+    highlights = "highlights"
+    assist = "assist"
 
 
 # game | my_mic | voice_chat | music | ignore | player:<id>

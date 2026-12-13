@@ -2,6 +2,7 @@ import type { PlayerRef } from "@remotion/player";
 import { buildEditList, mapTime, msToFrame, unmapTime, type AssetSrc, type PreviewMedia } from "@studio/composition";
 import { useEffect, useRef, useState } from "react";
 import { api, type Media } from "../api";
+import { AssistantPanel } from "./AssistantPanel";
 import { AudioPanel } from "./AudioPanel";
 import { CaptionsPanel } from "./CaptionsPanel";
 import { ChatPanel } from "./ChatPanel";
@@ -27,7 +28,8 @@ const STEPS = [
   ["narration", "8 · Narration"],
   ["audio", "9 · Audio"],
   ["style", "10 · Style"],
-  ["render", "11 · Render"],
+  ["assist", "11 · AI edit"],
+  ["render", "12 · Render"],
 ] as const;
 type Step = (typeof STEPS)[number][0];
 
@@ -108,6 +110,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
         {step === "narration" && <NarrationPanel comp={comp} projectId={projectId} update={update} />}
         {step === "audio" && <AudioPanel comp={comp} media={media} projectId={projectId} update={update} />}
         {step === "style" && <StylePanel comp={comp} update={update} projectId={projectId} replace={replace} />}
+        {step === "assist" && <AssistantPanel comp={comp} projectId={projectId} flush={flush} replace={replace} />}
         {step === "render" && <RenderPanel projectId={projectId} flush={flush} />}
       </div>
     </div>

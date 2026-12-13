@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 20 * 1024**3
     # faster-whisper: model size (tiny/base/small/medium/large-v3, or *.en), device auto|cuda|cpu
     whisper_model: str = "small"
+    # edit-by-chat assistant (M5): Claude model + effort (low/medium/high/xhigh/max)
+    llm_model: str = "claude-opus-5-5"
+    llm_effort: str = "high"
     whisper_device: str = "auto"
     models_dir: Path | None = None  # default: <storage_dir>/models
     tts_provider: str = "edge"  # edge (online, en-IN/ta-IN voices) | espeak (offline)

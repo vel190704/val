@@ -11,7 +11,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 
 log = logging.getLogger("studio.ffmpeg")
@@ -108,3 +108,27 @@ def run_ffmpeg(
     if on_progress:
         on_progress(1.0)
     return stderr
+
+
+def stream_ffmpeg(args: Sequence[str | Path | int | float], chunk_bytes: int) -> Iterator[bytes]:
+    """Run `ffmpeg <args>` whose output is `pipe:1` raw data and yield it in fixed-size chunks
+    (the last may be short). Long recordings are analysed without ever being held in memory."""
+    argv = ["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", *_str_args(args)]
+    log.info("$ %s", shlex.join(argv))
+    with tempfile.TemporaryFile(mode="w+") as err:
+        proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=err, **_detach_kwargs())
+        assert proc.stdout is not None
+        try:
+            while True:
+                buf = proc.stdout.read(chunk_bytes)
+                if not buf:
+                    break
+                yield buf
+            rc = proc.wait()
+        finally:
+            if proc.poll() is None:  # consumer stopped early or an error
+                proc.kill()
+                proc.wait()
+        if rc != 0:
+            err.seek(0)
+            raise FFmpegError(argv, rc, err.read())

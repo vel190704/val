@@ -2,7 +2,7 @@
 
 A local web app that turns recorded VALORANT gameplay into edited, captioned 1080×1920 Shorts.
 The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs/decisions.md`
-(that log wins over the prompt where they differ). M1–M4 are implemented; D-027..D-029 cover M3, D-030..D-031 M4.
+(that log wins over the prompt where they differ). M1–M5 are implemented; D-027..D-029 cover M3, D-030..D-031 M4, D-032..D-033 M5.
 
 ## Commands
 | Command | What it does |
@@ -43,6 +43,8 @@ polled by one `studio worker` process (no Redis/Celery).
 - `studio/sync.py`: onset cross-correlation → offset suggestion (`sync` job, `POST /projects/{id}/sync-suggest`). `sync_offset_ms` = other recording's time − main time; `pipeline.sync_source()` turns it into seek + black lead-in.
 - `studio/ocr.py`: OCR engine protocol (RapidOCR optional, `set_engine` for tests) + pure chat parsing / merging / name matching; jobs `chat_ocr`, `scoreboard_ocr` (`POST /projects/{id}/ocr/{chat,scoreboard}`) return drafts only.
 - `packages/composition/src/identity.ts::resolveSpeaker`: the one place that turns a player id / chat sender into name + portrait and applies `privacy.hide_non_friends`.
+- `studio/highlights.py`: streamed signals (comms spikes, killfeed change, transcript laughter) → ranked moments (`highlights` job, `POST /media/{id}/highlights`). `media/ffmpeg.py::stream_ffmpeg` yields raw pipe output in chunks.
+- `studio/assistant.py`: RFC 6902 `apply_patch`, `protected_changes` (checked on the result), prompt + `AnthropicProvider` (optional SDK, `set_provider` for tests), `propose` with one retry. Accept = `POST /projects/{id}/composition/patch`.
 - Identity (D-028): `players` table (person) ≠ `roster.players[].agent_id` (per Short) ≠ `Source` (recording). Portraits come only from the library (`agent_portrait`), never bundled.
 - `docker/`, `compose.yaml`, `compose.gpu.yaml`: untested build (no disk locally); see D-023.
 - `studio/db/models.py`: Project, MediaAsset, AudioStream, Job, Render. Audio labels: `game|my_mic|voice_chat|music|ignore|player:<id>`. OBS track titles pre-fill labels via `guess_audio_label`.

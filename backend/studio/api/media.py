@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from studio import services
@@ -126,6 +127,25 @@ def extract(asset_id: str, body: ExtractIn, s: Session = Depends(get_session)):
         raise HTTPException(422, "out_ms must be greater than in_ms")
     job = queue.enqueue(s, JobType.extract, {"asset_id": a.id, "in_ms": body.in_ms,
                                              "out_ms": body.out_ms}, a.project_id)
+    return JobOut.of(job)
+
+
+class HighlightsIn(BaseModel):
+    killfeed_region: list[float] | None = Field(
+        None, min_length=4, max_length=4, description="x, y, w, h of the source frame (fractions)")
+
+
+@router.post("/media/{asset_id}/highlights", response_model=JobOut, status_code=201)
+def find_highlights(asset_id: str, body: HighlightsIn, s: Session = Depends(get_session)):
+    """Rank likely moments in a recording (comms spikes, killfeed changes, laughter)."""
+    a = services.get_asset(s, asset_id)
+    if a.kind != "video" or a.status != "ready":
+        raise HTTPException(409, "the recording must be ingested first")
+    r = body.killfeed_region
+    if r and (any(v < 0 for v in r) or r[0] + r[2] > 1 or r[1] + r[3] > 1 or min(r[2:]) <= 0):
+        raise HTTPException(422, "killfeed_region must lie inside the frame")
+    job = queue.enqueue(s, JobType.highlights, {"media_id": a.id, "killfeed_region": r},
+                        a.project_id)
     return JobOut.of(job)
 
 

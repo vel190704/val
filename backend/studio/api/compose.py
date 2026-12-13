@@ -124,3 +124,52 @@ def create_render(project_id: str, s: Session = Depends(get_session)):
     s.add(r)
     s.commit()
     return RenderCreated(**RenderOut.of(r).model_dump(), job=JobOut.of(job))
+
+
+# ---------- M5: edit-by-chat ----------
+
+
+class AssistIn(BaseModel):
+    brief: str = Field(min_length=3, max_length=4000)
+
+
+class PatchIn(BaseModel):
+    patch: list[dict]
+    base_hash: str | None = Field(None, description="the proposal's base; 409 if it changed")
+
+
+@router.post("/projects/{project_id}/assist", response_model=JobOut, status_code=201)
+def assist(project_id: str, body: AssistIn, s: Session = Depends(get_session)):
+    """Ask the assistant for an edit proposal (a JSON Patch to review, never applied here)."""
+    if compose.get_composition(services.get_project(s, project_id)) is None:
+        raise HTTPException(409, "pick a clip first (no composition yet)")
+    job = queue.enqueue(s, JobType.assist, {"project_id": project_id, "brief": body.brief},
+                        project_id)
+    return JobOut.of(job)
+
+
+@router.post("/projects/{project_id}/composition/patch")
+def patch_composition(project_id: str, body: PatchIn, s: Session = Depends(get_session)) -> dict:
+    """Accept a proposal: apply the JSON Patch with the same validation as a manual edit."""
+    from studio import assistant
+
+    p = services.get_project(s, project_id)
+    c = compose.get_composition(p)
+    if c is None:
+        raise HTTPException(404, "no composition yet")
+    doc = c.model_dump(mode="json")
+    if body.base_hash and body.base_hash != assistant.doc_hash(doc):
+        raise HTTPException(409, "the project changed since this proposal: ask again")
+    try:
+        after = assistant.apply_patch(doc, body.patch)
+    except assistant.PatchError as e:
+        raise HTTPException(422, str(e)) from e
+    bad = assistant.protected_changes(doc, after)
+    if bad:
+        raise HTTPException(422, f"the patch changes protected fields: {bad}")
+    try:
+        new = compose.validate_for_project(s, project_id, after)
+    except compose.CompositionInvalid as e:
+        raise _invalid(e) from e
+    compose.save_composition(s, p, new)
+    return new.model_dump(mode="json")

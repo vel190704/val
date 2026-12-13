@@ -1,0 +1,374 @@
+"""Edit-by-chat (M5): an LLM proposes changes to project.json as an RFC 6902 JSON Patch.
+
+The creator stays in control (rule 4): a proposal is only *shown*; nothing changes until they
+accept it, and the patch is applied through the same validation as a manual edit. The model only
+sees the creator's brief, the project, its transcript and the cheap highlight signals, and is told
+not to invent events (rule 6) and to list what it is unsure about.
+
+The model is called through the official `anthropic` SDK, an optional install like OCR
+(`uv --directory backend pip install anthropic`); credentials come from `ant auth login` or
+`ANTHROPIC_API_KEY`. Tests plug in a fake provider.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+DEFAULT_MODEL = "claude-opus-5-5"
+
+
+class PatchError(ValueError):
+    pass
+
+
+# ---------- RFC 6902 ----------
+
+
+def _tokens(pointer: str) -> list[str]:
+    if pointer == "":
+        return []
+    if not pointer.startswith("/"):
+        raise PatchError(f"bad JSON pointer {pointer!r}")
+    return [t.replace("~1", "/").replace("~0", "~") for t in pointer[1:].split("/")]
+
+
+def _index(container: list, tok: str, *, for_add: bool) -> int:
+    if tok == "-" and for_add:
+        return len(container)
+    if not re.fullmatch(r"0|[1-9][0-9]*", tok):
+        raise PatchError(f"bad array index {tok!r}")
+    i = int(tok)
+    if i > len(container) or (i == len(container) and not for_add):
+        raise PatchError(f"array index {i} out of range")
+    return i
+
+
+def _parent(doc: Any, pointer: str) -> tuple[Any, str]:
+    toks = _tokens(pointer)
+    if not toks:
+        raise PatchError("operations on the whole document are not allowed")
+    cur = doc
+    for t in toks[:-1]:
+        if isinstance(cur, list):
+            cur = cur[_index(cur, t, for_add=False)]
+        elif isinstance(cur, dict) and t in cur:
+            cur = cur[t]
+        else:
+            raise PatchError(f"path {pointer!r} does not exist")
+    return cur, toks[-1]
+
+
+def _get(doc: Any, pointer: str) -> Any:
+    cur = doc
+    for t in _tokens(pointer):
+        if isinstance(cur, list):
+            cur = cur[_index(cur, t, for_add=False)]
+        elif isinstance(cur, dict) and t in cur:
+            cur = cur[t]
+        else:
+            raise PatchError(f"path {pointer!r} does not exist")
+    return cur
+
+
+def _add(doc: Any, pointer: str, value: Any) -> None:
+    parent, last = _parent(doc, pointer)
+    if isinstance(parent, list):
+        parent.insert(_index(parent, last, for_add=True), value)
+    elif isinstance(parent, dict):
+        parent[last] = value
+    else:
+        raise PatchError(f"cannot add below a value at {pointer!r}")
+
+
+def _remove(doc: Any, pointer: str) -> Any:
+    parent, last = _parent(doc, pointer)
+    if isinstance(parent, list):
+        return parent.pop(_index(parent, last, for_add=False))
+    if isinstance(parent, dict) and last in parent:
+        return parent.pop(last)
+    raise PatchError(f"path {pointer!r} does not exist")
+
+
+def apply_patch(doc: Any, ops: list[dict]) -> Any:
+    """Apply a JSON Patch to a deep copy (all or nothing)."""
+    out = copy.deepcopy(doc)
+    if not isinstance(ops, list):
+        raise PatchError("a patch is a list of operations")
+    for n, op in enumerate(ops):
+        if not isinstance(op, dict) or "op" not in op or "path" not in op:
+            raise PatchError(f"operation {n}: needs 'op' and 'path'")
+        kind, path = op["op"], op["path"]
+        try:
+            if kind == "add":
+                _add(out, path, copy.deepcopy(op["value"]))
+            elif kind == "remove":
+                _remove(out, path)
+            elif kind == "replace":
+                _remove(out, path)
+                _add(out, path, copy.deepcopy(op["value"]))
+            elif kind == "move":
+                if path.startswith(op["from"] + "/"):
+                    raise PatchError("cannot move a value into itself")
+                _add(out, path, _remove(out, op["from"]))
+            elif kind == "copy":
+                _add(out, path, copy.deepcopy(_get(out, op["from"])))
+            elif kind == "test":
+                if _get(out, path) != op["value"]:
+                    raise PatchError(f"test failed at {path!r}")
+            else:
+                raise PatchError(f"unknown op {kind!r}")
+        except KeyError as e:
+            raise PatchError(f"operation {n} ({kind}): missing {e.args[0]!r}") from e
+        except PatchError as e:
+            raise PatchError(f"operation {n} ({kind} {path}): {e}") from e
+    return out
+
+
+# ---------- what the assistant may touch ----------
+
+# Identity, sources and output format are the creator's (rules 1, 5); asset references must come
+# from the creator's library, not be made up. Checked on the *result*, so replacing a parent
+# (e.g. all of /captions) can't sneak a change through.
+_TRACK_IDENTITY = ("id", "kind", "source_id", "stream_index", "asset_id", "path", "label",
+                   "sync_offset_ms")
+
+
+def protected_view(doc: dict) -> dict:
+    return {
+        "schema_version": doc.get("schema_version"), "project": doc.get("project"),
+        "output": doc.get("output"), "sources": doc.get("sources"), "roster": doc.get("roster"),
+        "privacy": doc.get("privacy"), "narration": doc.get("narration"),
+        "music": (doc.get("audio") or {}).get("music"),
+        "tracks": [{k: t.get(k) for k in _TRACK_IDENTITY}
+                   for t in (doc.get("audio") or {}).get("tracks", [])],
+        "transcript_track_ids": (doc.get("captions") or {}).get("transcript_track_ids"),
+        "logo": (doc.get("branding") or {}).get("logo_asset_id"),
+    }
+
+
+def protected_changes(before: dict, after: dict) -> list[str]:
+    a, b = protected_view(before), protected_view(after)
+    return [k for k in a if a[k] != b[k]]
+
+
+def _new_asset_refs(before: dict, after: dict) -> list[str]:
+    """Overlay asset ids the patch introduces that weren't in the project already."""
+    def ids(d: dict) -> set[str]:
+        return {o["asset_id"] for o in d.get("overlays", []) if o.get("asset_id")}
+    return sorted(ids(after) - ids(before))
+
+
+def doc_hash(doc: dict) -> str:
+    return hashlib.sha256(json.dumps(doc, sort_keys=True).encode()).hexdigest()[:16]
+
+
+# ---------- prompt ----------
+
+SYSTEM = """You edit VALORANT YouTube Shorts for a creator. The Short is described by a JSON \
+document (project.json) whose JSON Schema is below. You propose changes as an RFC 6902 JSON Patch.
+
+Rules:
+- The creator decides. Make only the changes the brief asks for (or that clearly serve it); keep \
+everything else as it is. If the brief is unclear, make a minimal proposal and say what you assumed.
+- Never invent match events, kills, clutches or quotes. Use only the creator's brief, the \
+transcript lines and the highlight signals given to you. A signal such as "killfeed changed" or \
+"comms got loud" says something happened, not what. If you rely on a guess, list it in "uncertain".
+- Times are integer milliseconds on the clip timeline (0 = clip start, see clip.in_ms/out_ms; \
+caption, overlay and hook times are all relative to the clip start, and must stay inside the clip).
+- Do not touch: schema_version, project, output, sources, roster, privacy, narration, audio.music, \
+audio track identity fields (id/kind/source_id/stream_index/asset_id/path/label/sync_offset_ms), \
+captions.transcript_track_ids. You may change gain_db/mute/fades of existing tracks.
+- Only reference library assets (asset_id) listed under "library". New ids for overlays/hooks: \
+short lowercase strings like "ai_freeze_1".
+- Caption text must stay faithful to what was said; you may shorten, split, fix spelling, or set \
+emphasis on words.
+
+Reply with only a JSON object, no prose around it:
+{"summary": "<one or two sentences for the creator>", \
+"patch": [<RFC 6902 operations>], "uncertain": ["<anything you guessed>"]}
+
+JSON Schema of project.json:
+"""
+
+
+def schema_text() -> str:
+    from studio.schema import Composition
+
+    return json.dumps(Composition.model_json_schema(), separators=(",", ":"))
+
+
+def build_user_message(doc: dict, brief: str, moments: list[dict], library: list[dict]) -> str:
+    slim = copy.deepcopy(doc)
+    for seg in slim.get("captions", {}).get("segments", []):
+        seg.pop("words", None)  # word timings are bulky; indexes are unchanged
+    parts = [
+        "Creator's brief:\n" + brief.strip(),
+        "project.json (caption word timings omitted):\n" + json.dumps(slim, separators=(",", ":")),
+        "Highlight signals inside the clip (clip time):\n" + (json.dumps(moments) if moments
+                                                              else "none"),
+        "library (assets you may reference):\n" + (json.dumps(library) if library else "none"),
+    ]
+    return "\n\n".join(parts)
+
+
+# ---------- providers ----------
+
+
+class Provider(Protocol):
+    def complete(self, system: str, user: str) -> str: ...
+
+
+class AssistantUnavailable(RuntimeError):
+    pass
+
+
+class AnthropicProvider:
+    """Claude via the official SDK. Refusals fall back server-side (`fallbacks: "default"`)."""
+
+    def __init__(self, model: str = DEFAULT_MODEL, effort: str = "high") -> None:
+        try:
+            import anthropic
+        except ImportError as e:
+            raise AssistantUnavailable(
+                "The assistant needs the Anthropic SDK: "
+                "`uv --directory backend pip install anthropic`, then restart the worker. "
+                "Sign in with `ant auth login` (or set ANTHROPIC_API_KEY)."
+            ) from e
+        self._anthropic = anthropic
+        self._client = anthropic.Anthropic()
+        self.model = model
+        self.effort = effort
+
+    def complete(self, system: str, user: str) -> str:
+        a = self._anthropic
+        try:
+            r = self._client.beta.messages.create(
+                model=self.model,
+                max_tokens=16000,
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+                output_config={"effort": self.effort},
+                # the schema + rules never change: cache them
+                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+                messages=[{"role": "user", "content": user}],
+            )
+        except a.AuthenticationError as e:
+            raise AssistantUnavailable(
+                "Not signed in to the Claude API: run `ant auth login` "
+                "(or set ANTHROPIC_API_KEY), then restart the worker.") from e
+        except a.RateLimitError as e:
+            raise AssistantUnavailable("Claude API rate limit: try again in a minute.") from e
+        except a.APIConnectionError as e:
+            raise AssistantUnavailable("Couldn't reach the Claude API (offline?).") from e
+        if r.stop_reason == "refusal":
+            raise AssistantUnavailable("The model declined this request.")
+        if r.stop_reason == "max_tokens":
+            raise ValueError("the proposal was cut off (too long): ask for fewer changes")
+        return "".join(b.text for b in r.content if b.type == "text")
+
+
+_override: Provider | None = None
+
+
+def set_provider(p: Provider | None) -> None:
+    global _override
+    _override = p
+
+
+def get_provider() -> Provider:
+    if _override is not None:
+        return _override
+    from studio.config import get_settings
+
+    st = get_settings()
+    return AnthropicProvider(model=st.llm_model, effort=st.llm_effort)
+
+
+# ---------- proposals ----------
+
+
+@dataclass
+class Proposal:
+    summary: str
+    patch: list[dict]
+    uncertain: list[str] = field(default_factory=list)
+    attempts: int = 1
+
+
+def parse_reply(text: str) -> dict:
+    m = re.search(r"\{.*\}", text, re.S)  # tolerate a code fence around the object
+    if not m:
+        raise ValueError("the model did not return a JSON object")
+    try:
+        obj = json.loads(m.group(0))
+    except json.JSONDecodeError as e:
+        raise ValueError(f"the reply was not valid JSON: {e}") from e
+    if not isinstance(obj, dict) or not isinstance(obj.get("patch"), list):
+        raise ValueError('the reply needs a "patch" list')
+    return obj
+
+
+def check_patch(doc: dict, ops: list[dict], validate) -> dict:  # noqa: ANN001
+    """Apply + validate; returns the patched document or raises ValueError with reasons."""
+    after = apply_patch(doc, ops)
+    bad = protected_changes(doc, after)
+    if bad:
+        raise ValueError(f"the patch changes fields the assistant may not change: {bad}")
+    validate(after)
+    return after
+
+
+def propose(doc: dict, brief: str, *, moments: list[dict], library: list[dict],
+            validate, provider: Provider | None = None, retries: int = 1) -> Proposal:  # noqa: ANN001
+    """Ask for a patch; if it doesn't apply or validate, show the model the error once."""
+    prov = provider or get_provider()
+    library_ids = {x["id"] for x in library}
+    system = SYSTEM + schema_text()
+    user = build_user_message(doc, brief, moments, library)
+    last_err = ""
+    for attempt in range(1, retries + 2):
+        msg = user if not last_err else (
+            f"{user}\n\nYour previous patch was rejected: {last_err}\n"
+            "Reply again with a corrected JSON object.")
+        try:
+            obj = parse_reply(prov.complete(system, msg))
+            ops = obj["patch"]
+            after = check_patch(doc, ops, validate)
+            unknown = [a for a in _new_asset_refs(doc, after) if a not in library_ids]
+            if unknown:
+                raise ValueError(f"unknown asset ids (not in the library): {unknown}")
+        except (ValueError, PatchError) as e:
+            last_err = str(e)[:1500]
+            continue
+        return Proposal(str(obj.get("summary", "")).strip(), ops,
+                        [str(u) for u in obj.get("uncertain", []) if str(u).strip()], attempt)
+    raise ValueError(f"no valid proposal after {retries + 1} tries: {last_err}")
+
+
+def describe(doc: dict, ops: list[dict]) -> list[str]:
+    """One human-readable line per operation, for the review list."""
+    out = []
+    for op in ops:
+        p, kind = op.get("path", ""), op.get("op")
+        val = op.get("value")
+        short = json.dumps(val)[:120] if val is not None else ""
+        if kind == "replace":
+            try:
+                old = json.dumps(_get(doc, p))[:60]
+            except PatchError:
+                old = "?"
+            out.append(f"change {p}: {old} → {short}")
+        elif kind == "add":
+            out.append(f"add {p}: {short}")
+        elif kind == "remove":
+            out.append(f"remove {p}")
+        elif kind in ("move", "copy"):
+            out.append(f"{kind} {op.get('from')} → {p}")
+        else:
+            out.append(f"{kind} {p}")
+    return out

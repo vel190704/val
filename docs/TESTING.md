@@ -87,6 +87,8 @@ Follow **Make a Short in the web app** in the README. For each clip, tick what w
 - [ ] **Chat cards**: type one, then (if OCR is installed) **Read chat** on a clip where people typed. How many lines did it find, how many were wrong, did the ⚠ marks point at the wrong ones? If it found nothing, adjust *Chat box position* and tell us the numbers that worked for your HUD.
 - [ ] **Scoreboard → roster** (OCR): hold Tab in a recording, use *frame at playhead*. Did it list the right names?
 - [ ] **Hide non-friends**: turn it on, check enemies/randoms show as *Enemy* / *Player* (or blurred) in the render; add a blur box over a killfeed name.
+- [ ] **Find moments**: on a long recording, **Scan recording**. Were the top moments actually the good bits? Which were noise?
+- [ ] **AI edit** (if set up): try each idea button once. Was the proposal sensible? Did it invent anything that didn't happen? Were the ⚠ notes useful?
 - [ ] **Library**: add a meme image, a GIF and a sound effect (with licences). Place them in a Short; the render lists them under Credits.
 - [ ] **Brand kit**: set a logo + @handle, then create a new project. It should start branded.
 - [ ] **Render** succeeds and every check is ✓. **Watch the MP4 on your phone**: audio in sync, captions in time, nothing cut off.

@@ -334,6 +334,90 @@ def _scoreboard_ocr(ctx: JobContext) -> dict:
                             "username": n.username, "score": n.score} for n in names]}
 
 
+@handler(JobType.highlights)
+def _highlights(ctx: JobContext) -> dict:
+    """Rank likely moments in a whole recording (comms spikes, killfeed changes, laughter in an
+    existing transcript). Signals with their evidence, never claims about what happened."""
+    from sqlmodel import select
+
+    from studio import compose, highlights, services
+    from studio.db.models import AudioStream, MediaAsset
+    from studio.media.source_ref import require_source
+
+    p = ctx.payload
+    with session_scope() as s:
+        a = s.get(MediaAsset, p["media_id"])
+        if a is None or a.kind != "video" or not a.duration_ms:
+            raise ValueError("pick an ingested recording")
+        ref = services.source_fingerprint(a)
+        if ref is not None:
+            require_source(ref, rehash=False)
+        src = services.source_abs_path(a)
+        streams = s.exec(select(AudioStream).where(AudioStream.asset_id == a.id)).all()
+        comms = [st.stream_index for st in streams
+                 if st.label in ("voice_chat", "my_mic") or (st.label or "").startswith("player:")]
+        duration = a.duration_ms
+        transcript: list[tuple[int, str]] = []
+        c = compose.get_composition(services.get_project(s, a.project_id))
+        if c is not None and c.source(c.clip.source_id).media_id == a.id:
+            transcript = [(c.clip.in_ms + seg.start_ms, seg.text) for seg in c.captions.segments]
+    region = tuple(p["killfeed_region"]) if p.get("killfeed_region") else highlights.KILLFEED_REGION
+    ctx.progress(0.05, "comms")
+    moments = highlights.analyse(src, duration, comms, region, transcript, on_progress=ctx.progress)
+    return {
+        "media_id": p["media_id"], "comms_streams": comms,
+        "moments": [{"t_ms": m.t_ms, "score": m.score, "start_ms": m.start_ms, "end_ms": m.end_ms,
+                     "signals": [{"t_ms": x.t_ms, "kind": x.kind, "score": x.score,
+                                  "evidence": x.evidence} for x in m.signals]}
+                    for m in moments],
+    }
+
+
+@handler(JobType.assist)
+def _assist(ctx: JobContext) -> dict:
+    """Edit-by-chat: ask the model for a JSON Patch to project.json. Returns a proposal for the
+    creator to review; nothing is saved here (rule 4)."""
+    from sqlmodel import col, select
+
+    from studio import assistant, compose, services
+    from studio.db.models import Job, JobStatus, LibraryItem
+
+    p = ctx.payload
+    pid = p["project_id"]
+    with session_scope() as s:
+        c = _load_composition(s, pid)
+        doc = c.model_dump(mode="json")
+        media_id = c.source(c.clip.source_id).media_id
+        last = s.exec(select(Job).where(Job.type == JobType.highlights,
+                                        Job.status == JobStatus.succeeded,
+                                        Job.project_id == pid)
+                      .order_by(col(Job.created_at).desc())).first()
+        moments = []
+        if last and last.result and last.result.get("media_id") == media_id:
+            for m in last.result.get("moments", []):
+                t = m["t_ms"] - c.clip.in_ms
+                if 0 <= t < c.clip.duration_ms:
+                    moments.append({"t_ms": t, "score": m["score"],
+                                    "evidence": [x["evidence"] for x in m["signals"]]})
+        library = [{"id": it.id, "kind": it.kind, "name": it.name, "tags": it.tags,
+                    "duration_ms": it.duration_ms}
+                   for it in s.exec(select(LibraryItem)).all()
+                   if it.kind in ("meme_image", "meme_video", "sfx")]
+
+    def validate(d: dict) -> None:
+        with session_scope() as s2:
+            compose.validate_for_project(s2, pid, d)
+
+    ctx.progress(0.1, "asking the model")
+    prop = assistant.propose(doc, p["brief"], moments=moments, library=library,
+                             validate=validate)
+    with session_scope() as s:
+        services.get_project(s, pid)  # still exists
+    return {"summary": prop.summary, "patch": prop.patch, "uncertain": prop.uncertain,
+            "changes": assistant.describe(doc, prop.patch), "attempts": prop.attempts,
+            "base_hash": assistant.doc_hash(doc)}
+
+
 @handler(JobType.tts)
 def _tts(ctx: JobContext) -> dict:
     """Narration audio + draft captions from the exact script (never rewritten by AI here)."""
