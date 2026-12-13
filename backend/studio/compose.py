@@ -94,7 +94,10 @@ def default_composition(project: Project, media: MediaAsset, s: Session,
             "id": f"a_{st.stream_index}", "kind": "source", "source_id": SOURCE_ID,
             "stream_index": st.stream_index, "label": st.label,
             "gain_db": -6.0 if st.label == "game" else 0.0,
-            "mute": st.label is None,  # unlabelled: present but muted until the creator decides
+            # Unlabelled tracks of a multi-track (OBS) file start muted until the creator labels
+            # them (track 1 is often a mix of the others). A file with a single audio track
+            # (phone/screen recording, exported MP4) is the whole game sound: keep it audible.
+            "mute": st.label is None and len(streams) > 1,
         })
     fps = media.cfr_fps if media.cfr_fps in STANDARD_OUT_FPS else 30
     i = in_ms if in_ms is not None else 0

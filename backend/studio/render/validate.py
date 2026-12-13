@@ -18,6 +18,11 @@ class Check(BaseModel):
     ok: bool
     expected: str | None = None
     actual: str | None = None
+    # a failed warning is shown to the creator but doesn't fail the render
+    warning: bool = False
+
+
+SILENT_BELOW_LUFS = -60.0
 
 
 class ValidationReport(BaseModel):
@@ -72,8 +77,15 @@ def validate_output(
     if expect_audio:
         rep.audio_codec = a.get("codec_name") if a else None
         checks.append(Check(name="has_audio", ok=a is not None, actual=rep.audio_codec))
-        if a and target_lufs is not None:
+        if a:
             rep.loudness = measure_loudness(path)
+            i = rep.loudness["integrated_lufs"]
+            # an audio stream full of silence (e.g. every track muted) still "has audio"
+            checks.append(Check(name="audible", ok=i is not None and i > SILENT_BELOW_LUFS,
+                                warning=True, expected="sound in the mix",
+                                actual="silent" if i is None or i <= SILENT_BELOW_LUFS
+                                else f"{i} LUFS"))
+        if a and target_lufs is not None:
             i, tp = rep.loudness["integrated_lufs"], rep.loudness["true_peak_dbtp"]
             checks.append(Check(name="loudness", ok=i is not None and abs(i - target_lufs) <= 1.5,
                                 expected=f"{target_lufs}±1.5 LUFS", actual=f"{i} LUFS"))
@@ -88,7 +100,7 @@ def validate_output(
             checks.append(Check(name="full_decode", ok=True))
         except FFmpegError as e:
             checks.append(Check(name="full_decode", ok=False, actual=e.stderr[-500:]))
-    rep.ok = bool(checks) and all(c.ok for c in checks)
+    rep.ok = bool(checks) and all(c.ok or c.warning for c in checks)
     return rep
 
 

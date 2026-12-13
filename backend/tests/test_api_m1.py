@@ -112,3 +112,30 @@ def test_m1_flow_through_api(client, fixture_path):
     assert r["report"]["validation"]["width"] == 1080
     f = client.get(r["output_url"])
     assert f.status_code == 200 and f.content[4:8] == b"ftyp"
+
+
+@pytest.mark.ffmpeg
+def test_single_unlabelled_track_is_audible_by_default(client, fixture_path):
+    """A plain MP4 with one unnamed audio track is the whole game sound: don't start it muted.
+    Unnamed tracks of a multi-track file still start muted until the creator labels them."""
+    import subprocess
+
+    def strip(out, audio):  # copy the fixture without track names (so nothing is pre-labelled)
+        subprocess.run(["ffmpeg", "-v", "error", "-i", str(fixture_path("cfr_720p30_2a.mkv")),
+                        "-map", "0:v", *audio, "-c", "copy", "-map_metadata", "-1",
+                        "-metadata:s:a", "title=", str(out)], check=True)
+
+    one, two = client.clips / "phone clip.mp4", client.clips / "unnamed tracks.mkv"
+    strip(one, ["-map", "0:a:0"])
+    strip(two, ["-map", "0:a"])
+    pid = client.post("/api/projects", json={"title": "tracks"}).json()["id"]
+    got = {}
+    for name, f in (("one", one), ("two", two)):
+        m = client.post(f"/api/projects/{pid}/media/local", json={"path": str(f)}).json()
+        _run_all()
+        streams = client.get(f"/api/media/{m['id']}").json()["audio_streams"]
+        assert all(s["label"] is None for s in streams), streams
+        c = client.post(f"/api/projects/{pid}/composition/init",
+                        json={"media_id": m["id"], "in_ms": 0, "out_ms": 2000}).json()
+        got[name] = [t["mute"] for t in c["audio"]["tracks"]]
+    assert got == {"one": [False], "two": [True, True]}

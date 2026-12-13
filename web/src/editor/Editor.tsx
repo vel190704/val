@@ -111,7 +111,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
         {step === "audio" && <AudioPanel comp={comp} media={media} projectId={projectId} update={update} />}
         {step === "style" && <StylePanel comp={comp} update={update} projectId={projectId} replace={replace} />}
         {step === "assist" && <AssistantPanel comp={comp} projectId={projectId} flush={flush} replace={replace} />}
-        {step === "render" && <RenderPanel projectId={projectId} flush={flush} variants={comp.variants} />}
+        {step === "render" && <RenderPanel projectId={projectId} flush={flush} comp={comp} />}
       </div>
     </div>
   );

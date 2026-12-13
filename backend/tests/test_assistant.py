@@ -261,3 +261,28 @@ def test_api_key_from_dotenv_reaches_the_client(storage, monkeypatch, tmp_path):
     p = asst.get_provider()
     assert p._client.api_key == "sk-test-from-settings"
     get_settings.cache_clear()
+
+
+def test_added_captions_get_switched_on():
+    """Adding a caption while captions are off would change nothing on screen: the proposal
+    also turns them on, as a visible operation the creator can reject."""
+    d = _doc()
+    d["captions"]["enabled"] = False
+    seg = {"op": "add", "path": "/captions/segments/-",
+           "value": {"id": "ai_caption_1", "start_ms": 0, "end_ms": 2000,
+                     "text": "trash vs garbage"}}
+    reply = json.dumps({"summary": "Added the caption.", "patch": [seg], "uncertain": []})
+    p = asst.propose(d, "add a caption", moments=[], library=[], validate=_validate,
+                     provider=Scripted(reply))
+    assert p.patch == [seg, {"op": "replace", "path": "/captions/enabled", "value": True}]
+    assert "turns them on" in p.summary
+    # captions already on, or a patch that doesn't touch captions: unchanged
+    d["captions"]["enabled"] = True
+    p = asst.propose(d, "add a caption", moments=[], library=[], validate=_validate,
+                     provider=Scripted(reply))
+    assert p.patch == [seg]
+    d["captions"]["enabled"] = False
+    reply2 = json.dumps({"summary": "Froze.", "patch": [FREEZE], "uncertain": []})
+    p = asst.propose(d, "freeze", moments=[], library=[], validate=_validate,
+                     provider=Scripted(reply2))
+    assert p.patch == [FREEZE]

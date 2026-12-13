@@ -1,10 +1,21 @@
-import type { HookVariant } from "@studio/composition";
+import type { Composition, HookVariant } from "@studio/composition";
 import { useEffect, useState } from "react";
 import { api, type Job } from "../api";
 import { JobBar } from "../components/JobBar";
 import { useJob, useLoad } from "../hooks";
 
-interface Check { name: string; ok: boolean; expected: string | null; actual: string | null }
+interface Check { name: string; ok: boolean; expected: string | null; actual: string | null; warning?: boolean }
+
+const CHECK_HINTS: Record<string, string> = {
+  audible: "The Short has no sound. In Audio, tick a track (or add music), then render again.",
+};
+
+/** True when nothing in the edit can make a sound (every track muted, no music/sfx/meme audio). */
+export function isSilent(c: Composition): boolean {
+  if (c.audio.music) return false;
+  if (c.audio.tracks.some((t) => !t.mute)) return false;
+  return !c.overlays.some((o) => o.type === "sfx" || (o.type === "meme" && !o.muted));
+}
 interface Credit { id: string; name: string; licence: string; attribution: string | null; source_url: string | null }
 export interface Render {
   id: string; project_id: string; status: string; output_url: string | null; created_at: string; job_id: string | null;
@@ -54,7 +65,10 @@ function RenderDetails({ r }: { r: Render }) {
       {r.report?.validation && (
         <ul className="checks small">
           {r.report.validation.checks.map((c) => (
-            <li key={c.name} className={c.ok ? "ok" : "error"}>{c.ok ? "✓" : "✗"} {c.name} {c.actual ? `· ${c.actual}` : ""}</li>
+            <li key={c.name} className={c.ok ? "ok" : c.warning ? "warn" : "error"}>
+              {c.ok ? "✓" : c.warning ? "⚠" : "✗"} {c.name} {c.actual ? `· ${c.actual}` : ""}
+              {!c.ok && CHECK_HINTS[c.name] && <span> — {CHECK_HINTS[c.name]}</span>}
+            </li>
           ))}
         </ul>
       )}
@@ -72,7 +86,8 @@ function RenderDetails({ r }: { r: Render }) {
   );
 }
 
-export function RenderPanel({ projectId, flush, variants }: { projectId: string; flush: () => Promise<void>; variants: HookVariant[] }) {
+export function RenderPanel({ projectId, flush, comp }: { projectId: string; flush: () => Promise<void>; comp: Composition }) {
+  const variants: HookVariant[] = comp.variants;
   const renders = useLoad(() => api.get<Render[]>(`/projects/${projectId}/renders`), [projectId]);
   const [err, setErr] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -100,6 +115,12 @@ export function RenderPanel({ projectId, flush, variants }: { projectId: string;
 
   return (
     <div className="panel-body">
+      {isSilent(comp) && (
+        <p className="warn small">
+          ⚠ This Short will have no sound: every audio track is muted and there's no music. Tick a
+          track in the <b>Audio</b> step (or add music) unless you want it silent.
+        </p>
+      )}
       <div className="row wrap">
         <button onClick={() => go(() => api.post<Render & { job: Job }>(`/projects/${projectId}/renders`, {}))}>Render 1080×1920 MP4</button>
         {variants.map((v) => (

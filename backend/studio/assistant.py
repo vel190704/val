@@ -187,6 +187,8 @@ captions.transcript_track_ids. You may change gain_db/mute/fades of existing tra
 short lowercase strings like "ai_freeze_1".
 - Caption text must stay faithful to what was said; you may shorten, split, fix spelling, or set \
 emphasis on words.
+- Captions are drawn only while captions.enabled is true. If you add or change caption segments \
+and it is false, also set /captions/enabled to true.
 
 Reply with only a JSON object, no prose around it:
 {"summary": "<one or two sentences for the creator>", \
@@ -336,6 +338,18 @@ def check_patch(doc: dict, ops: list[dict], validate) -> dict:  # noqa: ANN001
     return after
 
 
+def _show_new_captions(doc: dict, ops: list[dict], after: dict, validate):  # noqa: ANN001
+    """Caption segments the patch adds or edits are invisible while captions are switched off.
+    Add the switch as one more (reviewable) operation instead of shipping an edit that does
+    nothing on screen."""
+    cap_b, cap_a = doc.get("captions") or {}, after.get("captions") or {}
+    if cap_a.get("enabled") or not cap_a.get("segments") \
+            or cap_a.get("segments") == cap_b.get("segments"):
+        return ops, after, ""
+    ops = [*ops, {"op": "replace", "path": "/captions/enabled", "value": True}]
+    return ops, check_patch(doc, ops, validate), "Captions were off, so this also turns them on."
+
+
 def propose(doc: dict, brief: str, *, moments: list[dict], library: list[dict],
             validate, provider: Provider | None = None, retries: int = 1) -> Proposal:  # noqa: ANN001
     """Ask for a patch; if it doesn't apply or validate, show the model the error once."""
@@ -355,10 +369,12 @@ def propose(doc: dict, brief: str, *, moments: list[dict], library: list[dict],
             unknown = [a for a in _new_asset_refs(doc, after) if a not in library_ids]
             if unknown:
                 raise ValueError(f"unknown asset ids (not in the library): {unknown}")
+            ops, after, note = _show_new_captions(doc, ops, after, validate)
         except (ValueError, PatchError) as e:
             last_err = str(e)[:1500]
             continue
-        return Proposal(str(obj.get("summary", "")).strip(), ops,
+        summary = str(obj.get("summary", "")).strip()
+        return Proposal(f"{summary} {note}".strip() if note else summary, ops,
                         [str(u) for u in obj.get("uncertain", []) if str(u).strip()], attempt)
     raise ValueError(f"no valid proposal after {retries + 1} tries: {last_err}")
 
