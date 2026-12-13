@@ -1,6 +1,6 @@
 import type { PlayerRef } from "@remotion/player";
-import { buildEditList, mapTime, msToFrame, unmapTime, type AssetSrc, type PreviewMedia } from "@studio/composition";
-import { useEffect, useRef, useState } from "react";
+import { buildEditList, compositionQa, mapTime, msToFrame, unmapTime, type AssetSrc, type PreviewMedia } from "@studio/composition";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Media } from "../api";
 import { AssistantPanel } from "./AssistantPanel";
 import { AudioPanel } from "./AudioPanel";
@@ -62,6 +62,17 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
   const mainId = comp?.sources.find((s) => s.role === "my_pov")?.media_id;
   const media = videos.find((v) => v.id === mainId) ?? fallback;
 
+  // A3: what in the edit may look wrong (estimates; the Render step lists them)
+  const qa = useMemo(() => {
+    if (!comp) return [];
+    const sec = comp.layout.dual.second_source_id ? comp.sources.find((s) => s.id === comp.layout.dual.second_source_id) : null;
+    const dur = preview?.second?.durationMs;
+    return compositionQa(comp, {
+      second: sec && dur ? { durationMs: dur, offsetMs: sec.sync_offset_ms } : null,
+      videoAssets: new Set(Object.entries(assets).filter(([, a]) => a.video).map(([k]) => k)),
+    });
+  }, [comp, preview, assets]);
+
   if (!loaded) return <p className="muted">loading…</p>;
   if (!comp) {
     return (
@@ -82,6 +93,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
   const el = buildEditList(comp.hooks, comp.clip.out_ms - comp.clip.in_ms);
   const seek = (clipMs: number) => player.current?.seekTo(msToFrame(mapTime(el, clipMs), fps));
   const playheadMs = () => unmapTime(el, Math.round(((player.current?.getCurrentFrame() ?? 0) / fps) * 1000));
+  const seekOut = (outMs: number) => player.current?.seekTo(msToFrame(outMs, fps));
 
   return (
     <div className="editor">
@@ -99,7 +111,10 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
       <div className="editor-side panel">
         <nav className="steps">
           {STEPS.map(([id, label]) => (
-            <button key={id} className={step === id ? "on" : ""} onClick={() => setStep(id)}>{label}</button>
+            <button key={id} className={step === id ? "on" : ""} onClick={() => setStep(id)}
+              title={id === "render" && qa.length ? `${qa.length} thing(s) to check before rendering` : undefined}>
+              {label}{id === "render" && qa.length > 0 && <span className="warn"> ⚠{qa.length}</span>}
+            </button>
           ))}
         </nav>
         {step === "clip" && <ClipPanel comp={comp} media={media} update={update} />}
@@ -115,7 +130,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
         {step === "audio" && <AudioPanel comp={comp} media={media} projectId={projectId} update={update} />}
         {step === "style" && <StylePanel comp={comp} update={update} projectId={projectId} replace={replace} />}
         {step === "assist" && <AssistantPanel comp={comp} projectId={projectId} flush={flush} replace={replace} />}
-        {step === "render" && <RenderPanel projectId={projectId} flush={flush} comp={comp} />}
+        {step === "render" && <RenderPanel projectId={projectId} flush={flush} comp={comp} qa={qa} onSeek={seekOut} />}
       </div>
     </div>
   );

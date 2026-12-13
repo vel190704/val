@@ -1,6 +1,6 @@
 # Enhancement roadmap: status and plan
 
-Status of the enhancement roadmap against the code as of 2026-12-13 (after M1–M6, D-036, A1 / D-037 and A2 / D-038).
+Status of the enhancement roadmap against the code as of 2026-12-13 (after M1–M6, D-036, A1 / D-037, A2 / D-038 and A3 / D-039).
 **Done** = works today · **Partial** = the base exists, the item needs more · **New** = not started.
 Items marked ⚠ have a concern noted under *Concerns*.
 
@@ -12,7 +12,7 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 |---|---|---|
 | **A1** ✅ | Replay-UI cleanup (done, D-037): detect the replay control bar (OCR of its round counter / speed), remove it without losing the HUD (cut the band out and close the gap, or crop above it), per-POV edge trim, black-border detection, before/after preview | The bar was in both POVs of the first Short |
 | **A2** ✅ | Replay-clock sync (done, D-038): read the replay timestamp (`00:14:29 / 00:29:07`) in both POVs and line them up to one frame. Round banners as sync markers: deferred (see D-038) | Exact, and both POVs of the first Short were replays of the same match |
-| **A3** | QA warnings: black frames, frozen frames, overlapping overlays, text outside safe zones | Cheap ffmpeg checks; same pattern as the new `audible` check |
+| **A3** ✅ | QA warnings (done, D-039): black frames, frozen gameplay, A/V alignment (render); overlaps, YouTube UI areas, long captions, POV gaps (before rendering) | Cheap ffmpeg checks; same pattern as the new `audible` check |
 | **B** | Layout polish (separator, rounded corners, POV name + agent labels, presets) · accept/reject individual AI changes · undo/redo | Editing comfort |
 | **C** | Music mood + beat detection · meme bounce/shake + "don't cover the HUD" · profanity filter · cover-frame suggestion · saved publishing metadata | Content quality |
 | **D** | Editing presets/profiles · transitions · intro/outro templates · version history | Scale |
@@ -81,9 +81,9 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 **12. Presets + profiles**: all **New → D** (the brand kit covers part of "saved configuration").
 
 ### P4
-**13. Render quality**: 1080×1920 **Done** · 30/60 fps **Done** (follows the source) · H.264 **Done** · bitrate / quality **Partial** (in project.json, no UI) · A/V sync check **New → A3** · GPU (NVENC) **Done** · CPU fallback **Done** · progress **Done**, time remaining **New** · cancel **Done**, resume **Partial** (interrupted jobs are re-queued) · temp cleanup **Done** · logs + error reports **Done** (report.json, job errors).
+**13. Render quality**: 1080×1920 **Done** · 30/60 fps **Done** (follows the source) · H.264 **Done** · bitrate / quality **Partial** (in project.json, no UI) · A/V sync check **Done** (container-level start/end, A3) · GPU (NVENC) **Done** · CPU fallback **Done** · progress **Done**, time remaining **New** · cancel **Done**, resume **Partial** (interrupted jobs are re-queued) · temp cleanup **Done** · logs + error reports **Done** (report.json, job errors).
 
-**14. Automated QA**: black frames **New → A3** · frozen frames **New → A3** · missing audio **Done** · clipped subtitles **New → A3** · text outside safe zones **Partial** (captions are kept inside by design) · overlapping overlays **New → A3** · duration **Done** · A/V sync **New → A3** · resolution + fps **Done** · quality report **Done**.
+**14. Automated QA**: black frames **Done** (A3) · frozen frames **Done** (per POV, freeze hooks excluded; A3) · missing audio **Done** · clipped subtitles **Done** (captions wrapping onto 3+ lines; estimate; A3) · text outside safe zones **Done** (cards, title, logo, moved captions, memes; A3) · overlapping overlays **Done** (A3) · duration **Done** · A/V sync **Done** (A3) · resolution + fps **Done** · quality report **Done**.
 
 **15. Batch**: import several recordings **Partial** (one at a time) · recordings ↔ players **Done** · independent processing **Done** · shared presets **Done** (brand kit) · several candidates **Done** (hook variants) · queue + monitor **Done** (Batch page) · retry **Done** · organised export folders **New**.
 
@@ -111,5 +111,5 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 | 6. Memes / effects timed | manual + AI suggestions (done) |
 | 7. Audio balanced | loudness, true peak, audible (done) |
 | 8. Branding consistent | brand kit (done) |
-| 9. No black frames / stray overlays | A3 |
+| 9. No black frames / stray overlays | render checks + *Before you render* list (done, A3) |
 | 10. Validation + manual preview | render report + Render step (done) |

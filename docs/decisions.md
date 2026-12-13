@@ -219,3 +219,17 @@ VALORANT's replay viewer shows the match time (`00:14:29 / 00:29:07`, H:MM:SS). 
 - **The other recording's window** is found from one rough reading (±1 s) of its clock, so the recordings can start at different match times. Their recording must contain the clip's match time.
 - **First Short:** −333 ms, sure (13/13 and 14/14 ticks within a frame). Audio cross-correlation gave −320 ms, but only at confidence 1.47 (below auto-apply).
 - **Deferred:** round banners (`ROUND WON`, `BUY PHASE`) as sync markers. A 10–40 s clip rarely contains one, live (non-replay) POVs already have audio sync, and banner timing differs per client by network latency.
+
+## D-039 QA warnings (2026-12-13)
+Two kinds of check, both **warnings** (shown with a hint; never fail a render, never block it):
+- **Before rendering, on the edit** (`packages/composition/src/qa.ts`, pure TypeScript, run live in the editor; the Render step lists them with a time to jump to, and the step tab shows ⚠N):
+  - overlays overlapping in space and time (meme / chat stack / dialogue / title bar / logo / captions; > 15 % of the smaller box for ≥ 200 ms), once per pair;
+  - text under YouTube's UI zones (top bar, right-hand buttons, title area); memes > 30 % under them or > 25 % off screen;
+  - captions that wrap onto 3+ lines;
+  - dual POV: the teammate's recording starts after / ends before the clip (their half is black).
+  The boxes reuse the overlay components' fixed geometry; text widths are estimates (average glyph width per font, no font measuring), so messages say "may". TypeScript, not Python, because the components own the geometry: a Python copy would drift.
+- **After rendering, measured** (`studio/render/qa.py`, in the validation report):
+  - `black_frames`: whole frame ≥ 98 % near black for ≥ 0.25 s (`blackdetect`), in the full-decode pass that already ran (no extra decode);
+  - `frozen_gameplay`: `freezedetect` (−50 dB, ≥ 1 s) on each POV's own source window, so freeze-frame hooks don't count; ranges reported in output time. Found 2.97–4.53 s for a 3.0–4.5 s freeze in compressed real footage, nothing in the untouched recording;
+  - `av_sync`: audio starts within 45 ms and ends within 100 ms of the video (container level). Lip-sync drift *inside* a recording can't be measured without a reference; extracts are CFR, and the mix and the overlay use the same edit list.
+- First Short (dual POV, 14.5 s): all clean, `av_sync` +0 / −18 ms; validation adds ~2 s.

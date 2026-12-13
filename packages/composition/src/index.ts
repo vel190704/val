@@ -10,3 +10,4 @@ export { CAPTION_SAFE, UI_ZONES } from "./safeZones";
 export { AGENTS, agentById, type Agent } from "./agents";
 export { anonName, findRosterPlayer, resolveSpeaker, type Speaker } from "./identity";
 export { CHANNEL } from "./overlays/ChatLayer";
+export { compositionQa, fmtMs, type QaInput, type QaKind, type QaWarning } from "./qa.ts";

@@ -223,7 +223,8 @@ def preview_payload(s: Session, c: Composition) -> dict:  # noqa: C901
         b = s.get(MediaAsset, s2.media_id) if s2.media_id else None
         if b is not None and b.proxy_path:
             second = {"proxySrc": f"/api/media/{b.id}/proxy", "sourceWidth": b.width,
-                      "sourceHeight": b.height, "offsetMs": s2.sync_offset_ms}
+                      "sourceHeight": b.height, "offsetMs": s2.sync_offset_ms,
+                      "durationMs": b.duration_ms}
     agents = sorted({p.agent_id for p in c.roster.players})
     found = portrait_items(s, agents) if agents else {}
     logo = c.branding.logo_asset_id

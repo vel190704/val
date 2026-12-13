@@ -105,6 +105,7 @@ def test_m3_flow(client, fixture_path):
 
     pv = client.get(f"/api/projects/{pid}/preview").json()
     assert pv["preview"]["second"]["offsetMs"] == c["sources"][1]["sync_offset_ms"]
+    assert pv["preview"]["second"]["durationMs"] > 0  # A3: black-gap warning in the editor
     spk_audio = next(a for a in pv["preview"]["audio"] if a["id"] == "spk")
     assert spk_audio["source"] is True and spk_audio["seekMs"] == 500 + r2["result"]["offset_ms"]
 

@@ -1,4 +1,4 @@
-import type { Composition, HookVariant } from "@studio/composition";
+import { fmtMs, type Composition, type HookVariant, type QaWarning } from "@studio/composition";
 import { useEffect, useState } from "react";
 import { api, type Job } from "../api";
 import { JobBar } from "../components/JobBar";
@@ -8,6 +8,9 @@ interface Check { name: string; ok: boolean; expected: string | null; actual: st
 
 const CHECK_HINTS: Record<string, string> = {
   audible: "The Short has no sound. In Audio, tick a track (or add music), then render again.",
+  black_frames: "Whole-screen black. Check the clip in/out and the teammate's offset (Layout → Two POVs).",
+  frozen_gameplay: "The recording itself doesn't move there (paused replay or a stalled capture). Trim the clip around it, or keep it if it's on purpose.",
+  av_sync: "Sound and picture don't start/end together. Render again; if it stays, report it with the render's report.json.",
 };
 
 /** True when nothing in the edit can make a sound (every track muted, no music/sfx/meme audio). */
@@ -86,7 +89,26 @@ function RenderDetails({ r }: { r: Render }) {
   );
 }
 
-export function RenderPanel({ projectId, flush, comp }: { projectId: string; flush: () => Promise<void>; comp: Composition }) {
+/** Pre-render QA of the edit (overlaps, safe zones, long captions, POV gaps): click to look. */
+function BeforeRender({ qa, onSeek }: { qa: QaWarning[]; onSeek: (outMs: number) => void }) {
+  if (!qa.length) return <p className="small muted">✔ Nothing in the edit looks off (overlaps, YouTube's UI areas, long captions).</p>;
+  return (
+    <div className="qa-list">
+      <p className="small"><b>Before you render</b> <span className="muted">(estimates; check them in the preview)</span></p>
+      <ul className="small">
+        {qa.map((w, i) => (
+          <li key={i} className="warn">
+            ⚠ <button className="link small" onClick={() => onSeek(w.atMs)}>{fmtMs(w.atMs)}</button> {w.message}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function RenderPanel({ projectId, flush, comp, qa = [], onSeek = () => {} }: {
+  projectId: string; flush: () => Promise<void>; comp: Composition; qa?: QaWarning[]; onSeek?: (outMs: number) => void;
+}) {
   const variants: HookVariant[] = comp.variants;
   const renders = useLoad(() => api.get<Render[]>(`/projects/${projectId}/renders`), [projectId]);
   const [err, setErr] = useState<string | null>(null);
@@ -121,6 +143,7 @@ export function RenderPanel({ projectId, flush, comp }: { projectId: string; flu
           track in the <b>Audio</b> step (or add music) unless you want it silent.
         </p>
       )}
+      <BeforeRender qa={qa} onSeek={onSeek} />
       <div className="row wrap">
         <button onClick={() => go(() => api.post<Render & { job: Job }>(`/projects/${projectId}/renders`, {}))}>Render 1080×1920 MP4</button>
         {variants.map((v) => (

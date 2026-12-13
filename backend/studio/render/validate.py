@@ -94,10 +94,17 @@ def validate_output(
                 checks.append(Check(name="true_peak", ok=tp is None or tp <= true_peak_db + 0.8,
                                     expected=f"≤{true_peak_db} dBTP (+0.8 AAC)",
                                     actual=f"{tp} dBTP"))
+    from studio.render import qa  # (qa imports Check from here)
+
+    if v and a:
+        checks.append(qa.av_sync_check(v, a))
     if full_decode:
+        # one decode pass: any decode error fails it; blackdetect rides along (A3)
         try:
-            run_ffmpeg(["-v", "error", "-xerror", "-i", path, "-f", "null", "-"])
+            err = run_ffmpeg(["-xerror", "-i", path, "-vf", qa.blackdetect_filter(),
+                              "-f", "null", "-"], loglevel="info")
             checks.append(Check(name="full_decode", ok=True))
+            checks.append(qa.black_check(qa.parse_black(err)))
         except FFmpegError as e:
             checks.append(Check(name="full_decode", ok=False, actual=e.stderr[-500:]))
     rep.ok = bool(checks) and all(c.ok or c.warning for c in checks)

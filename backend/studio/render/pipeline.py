@@ -184,6 +184,23 @@ def sync_source(c: Composition, src: Source, resolver: Resolver,
     return SyncedSource(rs=rs, ex=ex, seek_ms=lo - ex.start_ms, lead_ms=lo - a)
 
 
+def frozen_gameplay(povs: list[tuple[str, SyncedSource]], clip_ms: int, el: EditList):  # noqa: ANN201
+    """A3: stretches where a POV's own picture doesn't change (paused replay, a stalled capture),
+    measured on the source window, so intended freeze hooks don't count. Output-time ranges."""
+    from studio.render import qa
+
+    per = []
+    for label, ss in povs:
+        dur = clip_ms - ss.lead_ms
+        if dur < qa.FREEZE_MIN_S * 1000:
+            continue
+        err = run_ffmpeg(qa.freeze_args(Path(ss.ex.path), ss.seek_ms, dur), loglevel="info")
+        ranges = [(el.map(ss.lead_ms + a, "start"), el.map(ss.lead_ms + b, "end"))
+                  for a, b in qa.parse_freeze(err, dur)]
+        per.append((label, ranges))
+    return qa.frozen_check(per)
+
+
 def _mix_tracks(c: Composition, synced: dict[str, SyncedSource], resolver: Resolver,
                 el: EditList) -> tuple[list[MixTrack], MixTrack | None]:
     """Source + speaker tracks stay on the clip timeline (the mix re-times them with the edit
@@ -356,6 +373,10 @@ def render_composition(
                                  target_lufs=ln.target_lufs if ln.enabled and
                                  mix_report.get("normalized") else None,
                                  true_peak_db=ln.true_peak_db if ln.enabled else None)
+    cb(0.6)
+    povs = [("your POV", main)] + ([("the teammate's POV", synced[second_id])] if second_id else [])
+    validation.checks.append(frozen_gameplay(povs, clip_ms, el))
+    validation.ok = all(ch.ok or ch.warning for ch in validation.checks)
     cb(1.0)
     timed("validate", t0)
 
