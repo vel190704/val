@@ -77,7 +77,7 @@ export function DualPovSection({ comp, update, projectId, flush }: { comp: Compo
       {pending && <p className="small muted">ingesting the teammate recording (proxy + probe)…</p>}
       {err && <p className="error">{err}</p>}
       {second && (
-        <OffsetControl value={second.sync_offset_ms} projectId={projectId} flush={flush} target={{ source_id: second.id }}
+        <OffsetControl value={second.sync_offset_ms} projectId={projectId} flush={flush} target={{ source_id: second.id }} replayClock
           onChange={(v) => update((c) => ((c.sources.find((s) => s.id === second.id)!.sync_offset_ms = v), c))} />
       )}
       {!second && <p className="small muted">Until a teammate recording is chosen, the render shows only your POV.</p>}

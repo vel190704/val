@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
@@ -78,6 +80,8 @@ def delete_player(player_id: str, s: Session = Depends(get_session)):
 class SyncIn(BaseModel):
     source_id: str | None = None
     track_id: str | None = None
+    method: Literal["audio", "replay_clock"] = Field(
+        "audio", description="replay_clock: read VALORANT's replay clock in both POVs")
 
 
 @router.post("/projects/{project_id}/sync-suggest", response_model=JobOut, status_code=201)
@@ -88,6 +92,9 @@ def sync_suggest(project_id: str, body: SyncIn, s: Session = Depends(get_session
         raise HTTPException(409, "pick a clip first (no composition yet)")
     if bool(body.source_id) == bool(body.track_id):
         raise HTTPException(422, "give exactly one of source_id / track_id")
+    if body.method == "replay_clock" and not body.source_id:
+        raise HTTPException(
+            422, "the replay clock syncs a teammate POV (source_id), not a voice file")
     job = queue.enqueue(
         s, JobType.sync, {"project_id": project_id, **body.model_dump()}, project_id
     )

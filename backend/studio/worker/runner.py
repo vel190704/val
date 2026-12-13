@@ -208,6 +208,8 @@ def _sync(ctx: JobContext) -> dict:
     from studio.sync import suggest_offset
 
     p = ctx.payload
+    if p.get("method") == "replay_clock":
+        return _sync_replay_clock(ctx)
     with session_scope() as s:
         c = _load_composition(s, p["project_id"])
         resolver = DbResolver(s, p["project_id"])
@@ -241,8 +243,42 @@ def _sync(ctx: JobContext) -> dict:
     sug = suggest_offset(main.path, a_stream, b_path, b_stream, work,
                          a_start_ms=c.clip.in_ms, a_dur_ms=min(60_000, c.clip.duration_ms),
                          b_dur_ms=b_dur, max_offset_ms=max(b_dur, main.info.duration_ms))
-    return {"offset_ms": sug.offset_ms, "confidence": sug.confidence,
+    return {"offset_ms": sug.offset_ms, "confidence": sug.confidence, "method": "audio",
             "source_id": p.get("source_id"), "track_id": p.get("track_id")}
+
+
+def _sync_replay_clock(ctx: JobContext) -> dict:
+    """Exact POV sync for VALORANT replay recordings: both show the match clock (D-038)."""
+    import shutil
+
+    from studio import ocr, replay_sync
+    from studio.compose import DbResolver
+    from studio.media.source_ref import require_source
+
+    p = ctx.payload
+    engine = ocr.get_engine()  # fail fast with the install hint
+    with session_scope() as s:
+        c = _load_composition(s, p["project_id"])
+        resolver = DbResolver(s, p["project_id"])
+        other_src = c.source(p["source_id"])
+        recs = []
+        for src in (c.source(c.clip.source_id), other_src):
+            r = resolver.source(src)
+            if r.ref is not None:
+                require_source(r.ref, rehash=False)
+            v = r.info.video
+            if v is None:
+                raise ValueError("the replay clock needs a video recording")
+            recs.append(replay_sync.Recording(r.path, v.width, v.height, v.cfr_fps,
+                                              r.info.duration_ms))
+        work = resolver.work_root / "work" / f"clock-{ctx.job_id}"
+    try:
+        res = replay_sync.suggest_offset(
+            engine, recs[0], recs[1], in_ms=c.clip.in_ms, out_ms=c.clip.out_ms,
+            current_offset_ms=other_src.sync_offset_ms, work=work, progress=ctx.progress)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return {**res, "source_id": p["source_id"], "track_id": None}
 
 
 @handler(JobType.chat_ocr)

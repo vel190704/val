@@ -1,6 +1,6 @@
 # Enhancement roadmap: status and plan
 
-Status of the enhancement roadmap against the code as of 2026-12-13 (after M1–M6, D-036 and A1 / D-037).
+Status of the enhancement roadmap against the code as of 2026-12-13 (after M1–M6, D-036, A1 / D-037 and A2 / D-038).
 **Done** = works today · **Partial** = the base exists, the item needs more · **New** = not started.
 Items marked ⚠ have a concern noted under *Concerns*.
 
@@ -11,7 +11,7 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 | Phase | What | Why first |
 |---|---|---|
 | **A1** ✅ | Replay-UI cleanup (done, D-037): detect the replay control bar (OCR of its round counter / speed), remove it without losing the HUD (cut the band out and close the gap, or crop above it), per-POV edge trim, black-border detection, before/after preview | The bar was in both POVs of the first Short |
-| **A2** | Replay-clock sync: read the replay timestamp (`00:14:29 / 00:29:07`) in both POVs and line them up exactly; round banners (`DEFENDERS WON`, `BUY PHASE`) as sync markers | Exact, and both POVs of the first Short were replays of the same match |
+| **A2** ✅ | Replay-clock sync (done, D-038): read the replay timestamp (`00:14:29 / 00:29:07`) in both POVs and line them up to one frame. Round banners as sync markers: deferred (see D-038) | Exact, and both POVs of the first Short were replays of the same match |
 | **A3** | QA warnings: black frames, frozen frames, overlapping overlays, text outside safe zones | Cheap ffmpeg checks; same pattern as the new `audible` check |
 | **B** | Layout polish (separator, rounded corners, POV name + agent labels, presets) · accept/reject individual AI changes · undo/redo | Editing comfort |
 | **C** | Music mood + beat detection · meme bounce/shake + "don't cover the HUD" · profanity filter · cover-frame suggestion · saved publishing metadata | Content quality |
@@ -35,11 +35,11 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 **2. Dual-POV sync**
 | Item | Status | Notes |
 |---|---|---|
-| Sync by shared gameplay events | New → A2 | Replay clock OCR (exact for replays); round banners |
+| Sync by shared gameplay events | Done for replays (A2) | *Sync by replay clock*: exact to one frame. Round banners deferred: a clip rarely contains one, and live POVs have audio sync |
 | Manual offsets | Done | ±10/±100 ms buttons |
 | Audio waveform comparison | Partial | Onset cross-correlation suggests an offset; no waveform display |
-| Detect kills / plants / defuses / round ends | Partial ⚠ | Killfeed-change detector (no event type); round banners via OCR in A2 |
-| Sync markers on the timeline | New → A2 | |
+| Detect kills / plants / defuses / round ends | Partial ⚠ | Killfeed-change detector (no event type) |
+| Sync markers on the timeline | New | |
 | Independent start/end per POV | Done | Offset + black lead-in; no shared start assumed |
 | One POV as master timeline | Done | Your POV is the clip timeline |
 | Sync kept after trim / speed changes | Done | Both POVs go through the same edit list |
