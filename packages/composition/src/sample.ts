@@ -65,4 +65,6 @@ export const SAMPLE: Composition = {
   variants: [],
   title_bar: { text: null, style: "default" },
   branding: { logo_asset_id: null, logo_path: null, position: "top_right", opacity: 0.8, size_px: 140, handle: null },
+  profanity: { mask_text: false, bleep: "off", extra_words: [] },
+  publish: { title: null, description: null, tags: null, cover_ms: null },
 };

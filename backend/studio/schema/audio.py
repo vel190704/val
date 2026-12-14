@@ -51,6 +51,8 @@ class Music(Strict):
     fade_in_ms: Ms = 500
     fade_out_ms: Ms = 1500
     licence_note: str | None = None
+    bpm: float | None = Field(None, ge=0, le=400, description="from the beat analysis (C)")
+    beat_offset_ms: Ms | None = Field(None, description="file time of the first beat")
 
     @model_validator(mode="after")
     def _ref(self) -> Music:

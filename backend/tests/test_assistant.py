@@ -93,6 +93,8 @@ def test_protected_fields_are_checked_on_the_result():
     assert asst.protected_changes(d, after) == []  # gain is allowed
     after = apply_patch(d, [{"op": "replace", "path": "/audio/tracks/0/label", "value": "game"}])
     assert asst.protected_changes(d, after) == ["tracks"]
+    after = apply_patch(d, [{"op": "replace", "path": "/profanity/bleep", "value": "tone"}])
+    assert asst.protected_changes(d, after) == ["profanity"]
 
 
 def test_parse_reply_tolerates_fences_and_rejects_junk():

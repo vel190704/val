@@ -34,6 +34,7 @@ class MixTrack:
     label: str | None = None
     loop: bool = False
     length_ms: int | None = None  # play at most this much of the file (sfx bounded by end_ms)
+    mute_ranges: tuple[tuple[int, int], ...] = ()  # output time: silenced (profanity bleep)
 
 
 @dataclass
@@ -115,6 +116,19 @@ def edited_source_graph(in_label: str, out_label: str, clip_ms: int, edit: list[
     return ";".join(parts)
 
 
+def ranges_expr(ranges: tuple[tuple[int, int], ...] | list[tuple[int, int]]) -> str:
+    """ffmpeg expression true inside any range (seconds). Used inside '...' quotes."""
+    return "+".join(f"between(t,{_s(a)},{_s(b)})" for a, b in ranges)
+
+
+def bleep_tone_chain(ranges: list[tuple[int, int]], dur_ms: int, level: float = 0.2) -> str:
+    """A 1 kHz tone, audible only inside `ranges` (output time)."""
+    wave = f"{level:g}*sin(2*PI*1000*t)"
+    return (f"aevalsrc='{wave}|{wave}':s={SR}:d={_s(dur_ms)},"
+            "aformat=sample_fmts=fltp:channel_layouts=stereo,"
+            f"volume=0:enable='not({ranges_expr(ranges)})'")
+
+
 def _track_chain(t: MixTrack, dur_ms: int, *, edited: bool = False) -> str:
     steps = [] if edited else [f"aresample={SR}", "aformat=sample_fmts=fltp:channel_layouts=stereo"]
     if t.length_ms and not edited:
@@ -128,6 +142,8 @@ def _track_chain(t: MixTrack, dur_ms: int, *, edited: bool = False) -> str:
         steps.append(f"afade=t=in:st={_s(t.start_ms)}:d={_s(t.fade_in_ms)}")
     if t.fade_out_ms:
         steps.append(f"afade=t=out:st={_s(max(0, dur_ms - t.fade_out_ms))}:d={_s(t.fade_out_ms)}")
+    if t.mute_ranges:
+        steps.append(f"volume=0:enable='{ranges_expr(t.mute_ranges)}'")
     return ",".join(steps)
 
 
@@ -136,6 +152,7 @@ def build_premix(
     music_fade_in_ms: int = 0, music_fade_out_ms: int = 0,
     ducking: Ducking | None = None, master_fade_in_ms: int = 0, master_fade_out_ms: int = 0,
     edit: list[EditSpan] | None = None, clip_ms: int | None = None,
+    bleep_tone: list[tuple[int, int]] | None = None,
 ) -> MixPlan:
     """ffmpeg input args + filter_complex producing [mix] (48 kHz stereo float), `dur_ms` long.
 
@@ -199,6 +216,10 @@ def build_premix(
         else:
             chains.append(f"[{idx}:{music.stream}]{chain}[musd]")
             labels.append("[musd]")
+
+    if bleep_tone:
+        chains.append(f"{bleep_tone_chain(bleep_tone, dur_ms)}[bleep]")
+        labels.append("[bleep]")
 
     if not labels:  # everything muted: still produce a silent track of the right length
         plan.args += ["-f", "lavfi", "-t", _s(dur_ms), "-i",

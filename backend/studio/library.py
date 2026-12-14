@@ -5,6 +5,7 @@ renders are frame-accurate (Chrome's GIF playback isn't deterministic in Remotio
 
 from __future__ import annotations
 
+import logging
 import shutil
 from pathlib import Path
 
@@ -17,6 +18,8 @@ from studio.media.ffmpeg import run_ffmpeg
 from studio.media.probe import probe
 from studio.schema.brand import BrandKit
 from studio.storage import ensure_free_space
+
+log = logging.getLogger(__name__)
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 GIF_EXTS = {".gif"}
@@ -101,6 +104,35 @@ def import_file(s: Session, src: Path, *, licence: str, kind: str | None = None,
         item.width, item.height = _image_size(dst)
     item.path = services.storage_rel(dst)
     item.size_bytes = dst.stat().st_size
+    if kind == "music":
+        _set_analysis(item, dst)
+    s.add(item)
+    s.commit()
+    s.refresh(item)
+    return item
+
+
+def _set_analysis(item: LibraryItem, path: Path) -> None:
+    from studio.beats import analyse_file
+    from studio.media.ffmpeg import FFmpegError
+
+    try:
+        a = analyse_file(path)
+    except (FFmpegError, ValueError) as e:
+        log.warning("beat analysis failed for %s: %s", item.id, e)
+        a = None
+    item.bpm = a.bpm if a else 0.0
+    item.beat_offset_ms = a.beat_offset_ms if a else 0
+    item.energy = a.energy if a else None
+    item.mood_auto = a.mood if a else None
+    item.beats_sure = a.sure if a else False
+
+
+def analyse_music(s: Session, item: LibraryItem) -> LibraryItem:
+    """(Re)analyse tempo, beats and energy of a music item (older items, or after a change)."""
+    if item.kind != "music":
+        raise LibraryError("only music has beats to find")
+    _set_analysis(item, services.storage_abs(item.path))
     s.add(item)
     s.commit()
     s.refresh(item)

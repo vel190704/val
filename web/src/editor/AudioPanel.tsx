@@ -5,6 +5,7 @@ import { useJob } from "../hooks";
 import { JobBar } from "../components/JobBar";
 import { Slider } from "./fields";
 import { FilePicker } from "./FilePicker";
+import { MusicSection } from "./MusicSection";
 
 const AUDIO_EXTS = [".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"];
 
@@ -21,11 +22,15 @@ export function AudioPanel({
   media,
   projectId,
   update,
+  playheadOutMs,
+  flush,
 }: {
   comp: Composition;
   media: Media;
   projectId: string;
   update: (fn: (c: Composition) => Composition) => void;
+  playheadOutMs: () => number;
+  flush: () => Promise<void>;
 }) {
   const [picking, setPicking] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -36,7 +41,7 @@ export function AudioPanel({
       update((c) => {
         c.audio.music = {
           asset_id: id, path: null, start_ms: 0, source_offset_ms: 0, loop: true,
-          fade_in_ms: 500, fade_out_ms: 1500, licence_note: null,
+          fade_in_ms: 500, fade_out_ms: 1500, licence_note: null, bpm: null, beat_offset_ms: null,
         };
         return c;
       });
@@ -96,17 +101,8 @@ export function AudioPanel({
         The preview mixes tracks with these gains. Ducking and loudness normalisation (−14 LUFS)
         are applied in the export.
       </p>
-      <h4>Music</h4>
-      {comp.audio.music ? (
-        <div className="row wrap">
-          <span>music asset {comp.audio.music.asset_id?.slice(0, 8)}</span>
-          <label><input type="checkbox" checked={comp.audio.music.loop}
-            onChange={(e) => update((c) => (c.audio.music && (c.audio.music.loop = e.target.checked), c))} /> loop</label>
-          <button className="link small" onClick={() => update((c) => ((c.audio.music = null), c))}>remove</button>
-        </div>
-      ) : (
-        <button className="secondary" onClick={() => setPicking((p) => !p)}>Add music file…</button>
-      )}
+      <MusicSection comp={comp} update={update} projectId={projectId} flush={flush} playheadOutMs={playheadOutMs}
+        addFile={() => setPicking((p) => !p)} />
       {picking && <FilePicker exts={AUDIO_EXTS} onPick={addMusic} />}
       <JobBar job={job} />
       {err && <p className="error">{err}</p>}

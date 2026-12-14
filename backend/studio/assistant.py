@@ -257,6 +257,7 @@ def protected_view(doc: dict) -> dict:
                    for t in (doc.get("audio") or {}).get("tracks", [])],
         "transcript_track_ids": (doc.get("captions") or {}).get("transcript_track_ids"),
         "logo": (doc.get("branding") or {}).get("logo_asset_id"),
+        "profanity": doc.get("profanity"), "publish": doc.get("publish"),
     }
 
 
@@ -290,8 +291,9 @@ transcript lines and the highlight signals given to you. A signal such as "killf
 - Times are integer milliseconds on the clip timeline (0 = clip start, see clip.in_ms/out_ms; \
 caption, overlay and hook times are all relative to the clip start, and must stay inside the clip).
 - Do not touch: schema_version, project, output, sources, roster, privacy, narration, audio.music, \
-audio track identity fields (id/kind/source_id/stream_index/asset_id/path/label/sync_offset_ms), \
-captions.transcript_track_ids. You may change gain_db/mute/fades of existing tracks.
+profanity, publish, captions.transcript_track_ids, audio track identity fields \
+(id/kind/source_id/stream_index/asset_id/path/label/sync_offset_ms). You may change \
+gain_db/mute/fades of existing tracks.
 - Only reference library assets (asset_id) listed under "library". New ids for overlays/hooks: \
 short lowercase strings like "ai_freeze_1".
 - Caption text must stay faithful to what was said; you may shorten, split, fix spelling, or set \

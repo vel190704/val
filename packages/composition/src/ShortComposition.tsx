@@ -17,6 +17,7 @@ import { ZoomPunchWrap } from "./overlays/ZoomPunch";
 import type { ShortProps } from "./props";
 import { buildEditList, mapComposition, mapTime } from "./timeline";
 import { cleanupGeom } from "./layout";
+import { bleepRanges, maskComposition, voiceTrackIds } from "./profanity";
 import type { BlurBox, ChatCard, Meme, PlayerDialogue, ZoomPunch } from "./types.generated";
 
 /** The Short. Same component for the final render (CLI) and the web <Player> preview.
@@ -25,13 +26,17 @@ export function ShortComposition(props: ShortProps) {
   waitForFonts();
   const raw = props.composition;
   const el = useMemo(() => buildEditList(raw.hooks, raw.clip.out_ms - raw.clip.in_ms), [raw.hooks, raw.clip]);
-  const c = useMemo(() => mapComposition(raw, el), [raw, el]);
+  const c = useMemo(() => maskComposition(mapComposition(raw, el)), [raw, el]);
   const media = useMemo(
     () =>
       props.preview
         ? { ...props.preview, audio: props.preview.audio.map((a) => (a.source ? a : { ...a, startMs: mapTime(el, a.startMs) })) }
         : null,
     [props.preview, el],
+  );
+  const mute = useMemo(
+    () => (props.preview && raw.profanity?.bleep && raw.profanity.bleep !== "off" ? { ids: voiceTrackIds(raw), ranges: bleepRanges(raw, el) } : null),
+    [props.preview, raw, el],
   );
   const zooms = c.overlays.filter((o): o is ZoomPunch => o.type === "zoom_punch");
   const memes = c.overlays.filter((o): o is Meme => o.type === "meme");
@@ -57,12 +62,12 @@ export function ShortComposition(props: ShortProps) {
         {render && props.baseVideoSrc ? (
           <RenderBase src={props.baseVideoSrc} el={el} loopTailMs={loopTail} />
         ) : media ? (
-          <PreviewBase c={raw} media={media} el={el} loopTailMs={loopTail} raw={!!media.showOriginal} />
+          <PreviewBase c={raw} media={media} el={el} loopTailMs={loopTail} raw={!!media.showOriginal} mute={mute} />
         ) : null}
         <DualSeparator c={raw} />
         <BlurLayer boxes={blurs} />
       </ZoomPunchWrap>
-      <MemeLayer memes={memes} assets={props.assets ?? {}} render={render} />
+      <MemeLayer memes={memes} assets={props.assets ?? {}} render={render} beats={props.beatGrid ?? null} />
       <HookOverlay el={el} flashMs={raw.hooks.flash_ms} />
       <DualLabels c={raw} second={secondDims} speaker={speaker} />
       <TitleBar bar={c.title_bar} />

@@ -1,0 +1,86 @@
+[
+ {
+  "text": "what the fuck was that",
+  "masked": "what the f*** was that",
+  "extra": []
+ },
+ {
+  "text": "FUCKING hell man",
+  "masked": "F****** hell man",
+  "extra": []
+ },
+ {
+  "text": "motherfucker",
+  "masked": "m***********",
+  "extra": []
+ },
+ {
+  "text": "bullshit play",
+  "masked": "b******* play",
+  "extra": []
+ },
+ {
+  "text": "fuuuuck",
+  "masked": "f******",
+  "extra": []
+ },
+ {
+  "text": "that's a class act, pass it",
+  "masked": "that's a class act, pass it",
+  "extra": []
+ },
+ {
+  "text": "kick his ass",
+  "masked": "kick his a**",
+  "extra": []
+ },
+ {
+  "text": "dickhead",
+  "masked": "d*******",
+  "extra": []
+ },
+ {
+  "text": "Scunthorpe",
+  "masked": "S*********",
+  "extra": []
+ },
+ {
+  "text": "damn, hell, crap",
+  "masked": "damn, hell, crap",
+  "extra": []
+ },
+ {
+  "text": "shitty Jett",
+  "masked": "s***** Jett",
+  "extra": []
+ },
+ {
+  "text": "wtf!",
+  "masked": "w**!",
+  "extra": []
+ },
+ {
+  "text": "noob go away",
+  "masked": "n*** go away",
+  "extra": [
+   "noob"
+  ]
+ },
+ {
+  "text": "noobs everywhere",
+  "masked": "n**** everywhere",
+  "extra": [
+   "noob"
+  ]
+ },
+ {
+  "text": "he's a bastard's bastard",
+  "masked": "he's a b******'* b******",
+  "extra": []
+ },
+ {
+  "text": "assassin",
+  "masked": "assassin",
+  "extra": []
+ }
+]

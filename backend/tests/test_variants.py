@@ -160,3 +160,62 @@ def test_variant_render_through_the_worker(client, fixture_path):
     assert done["report"]["duration_ms"] == 2800  # clip + the variant's freeze
     pk = client.get(f"/api/renders/{r['id']}/package").json()
     assert pk["variant"] == "Freeze" and pk["title"].endswith("#Shorts")
+
+
+def test_saved_publish_details_win_and_cover_is_in_the_checklist():
+    from studio.publish import package
+
+    cr = [{"id": "1", "name": "vine boom", "licence": "CC0", "attribution": None}]
+    c = _comp(publish={"title": "my own title", "tags": ["a", "b"], "cover_ms": 7300,
+                       "description": "no credits here"})
+    p = package("my clip", c, cr)
+    assert (p["title"], p["tags"], p["description"]) == ("my own title", ["a", "b"],
+                                                         "no credits here")
+    assert p["saved"] and p["cover_ms"] == 7300 and p["draft"]["title"] == "bro what #Shorts"
+    assert any("0:07.3" in x for x in p["checklist"])
+    assert "missing some credits" in p["checklist"][0]
+    assert not package("my clip", _comp(), [])["saved"]
+
+
+def test_masked_title_in_the_draft():
+    from studio.publish import package
+
+    p = package("x", _comp(title_bar={"text": "what the fuck"},
+                           profanity={"mask_text": True}), [])
+    assert p["title"] == "what the f*** #Shorts" and "fuck" not in p["description"]
+
+
+@pytest.mark.ffmpeg
+def test_publish_draft_and_music_analysis_api(client, fixture_path):
+    import wave
+
+    import numpy as np
+
+    from tests.music_synth import track
+
+    src = client.clips / "a.mkv"
+    shutil.copyfile(fixture_path("cfr_720p30_2a.mkv"), src)
+    pid = client.post("/api/projects", json={"title": "my clip"}).json()["id"]
+    m = client.post(f"/api/projects/{pid}/media/local", json={"path": str(src)}).json()
+    from studio.worker.runner import run_once
+
+    while run_once("w") is not None:
+        pass
+    c = client.post(f"/api/projects/{pid}/composition/init",
+                    json={"media_id": m["id"], "in_ms": 0, "out_ms": 3000}).json()
+    d = client.get(f"/api/projects/{pid}/publish-draft").json()
+    assert d["title"].endswith("#Shorts") and "VALORANT" in d["tags"]
+    assert client.post(f"/api/projects/{pid}/music/analyse").status_code == 404  # no music
+
+    wav = client.clips / "beat.wav"
+    with wave.open(str(wav), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(11025)
+        w.writeframes((np.clip(track(100, 410, secs=12), -1, 1) * 32000).astype("<i2").tobytes())
+    it = client.post("/api/library/local", json={"path": str(wav), "licence": "own work",
+                                                 "kind": "music"}).json()
+    c["audio"]["music"] = {"asset_id": it["id"]}
+    assert client.put(f"/api/projects/{pid}/composition", json=c).status_code == 200
+    a = client.post(f"/api/projects/{pid}/music/analyse").json()
+    assert abs(a["bpm"] - 100) < 0.5 and abs(a["beat_offset_ms"] - 410) <= 15 and a["sure"]

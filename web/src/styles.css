@@ -123,6 +123,8 @@ label.button.disabled { opacity: 0.5; cursor: not-allowed; }
 .hook-card summary { cursor: pointer; list-style: none; }
 .grid2 label:has(> input[type="checkbox"]) { justify-content: flex-start; }
 .hook-card .slider { margin: 2px 0; }
+.cover-pick { margin: 0; text-align: center; }
+.cover-pick img { display: block; border-radius: 6px; border: 1px solid var(--line); }
 .credits { background: var(--bg); border: 1px solid var(--line); padding: 6px 8px; border-radius: 6px; white-space: pre-wrap; }
 .mono { font-family: ui-monospace, monospace; font-size: 12px; }
 .panel table td { padding: 2px 14px 2px 0; }

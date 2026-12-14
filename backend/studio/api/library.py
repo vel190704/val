@@ -36,6 +36,11 @@ class LibraryOut(BaseModel):
     attribution: str | None
     notes: str | None
     agent_id: str | None = None
+    bpm: float | None = None
+    beat_offset_ms: int | None = None
+    energy: float | None = None
+    mood_auto: str | None = None
+    beats_sure: bool | None = None
     url: str
 
     @classmethod
@@ -141,6 +146,15 @@ def update(item_id: str, body: LibraryMeta, s: Session = Depends(get_session)):
     s.commit()
     s.refresh(it)
     return LibraryOut.of(it)
+
+
+@router.post("/library/{item_id}/analyse", response_model=LibraryOut)
+def analyse(item_id: str, s: Session = Depends(get_session)):
+    """Find tempo, beats and energy of a music item (done on import; this is for older items)."""
+    try:
+        return LibraryOut.of(library.analyse_music(s, library.get_item(s, item_id)))
+    except library.LibraryError as e:
+        raise HTTPException(422, str(e)) from e
 
 
 @router.delete("/library/{item_id}", status_code=204)

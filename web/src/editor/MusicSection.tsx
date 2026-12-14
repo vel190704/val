@@ -1,0 +1,132 @@
+import { beatGridOut, buildEditList, snapMusicOffset, snapZoomPunches, type Composition, type Music } from "@studio/composition";
+import { useState } from "react";
+import { api, type LibraryItem } from "../api";
+import { useLoad } from "../hooks";
+import { Slider } from "./fields";
+
+type Update = (fn: (c: Composition) => Composition) => void;
+const MOODS = ["calm", "medium", "hype"] as const;
+
+interface Analysis { bpm: number; beat_offset_ms: number; energy: number; mood: string; sure: boolean }
+
+export const musicMeta = (it: LibraryItem) =>
+  it.bpm == null ? "beat not analysed" : it.bpm === 0 ? "no steady beat" : `≈${Math.round(it.bpm)} BPM · ${it.mood_auto ?? "?"}${it.beats_sure ? "" : " (unsure)"}`;
+
+/** Music: pick from the library (tempo + mood shown), find its beat, line beats up with moments. */
+export function MusicSection({ comp, update, projectId, flush, playheadOutMs, addFile }: {
+  comp: Composition; update: Update; projectId: string; flush: () => Promise<void>;
+  playheadOutMs: () => number; addFile: () => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  const [mood, setMood] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const lib = useLoad(() => api.library("music"), []);
+  const m = comp.audio.music;
+  const item = (lib.data ?? []).find((i) => i.id === m?.asset_id);
+  const el = buildEditList(comp.hooks, comp.clip.out_ms - comp.clip.in_ms);
+  const grid = m ? beatGridOut(m, m, el) : null;
+  const setMusic = (patch: Partial<Music>) => update((c) => (c.audio.music && Object.assign(c.audio.music, patch), c));
+
+  const pick = (it: LibraryItem) => {
+    setPicking(false);
+    setMsg(null);
+    update((c) => {
+      c.audio.music = {
+        asset_id: it.id, path: null, start_ms: 0, source_offset_ms: 0, loop: true, fade_in_ms: 500, fade_out_ms: 1500,
+        licence_note: null, bpm: it.bpm || null, beat_offset_ms: it.bpm ? it.beat_offset_ms ?? 0 : null,
+      };
+      return c;
+    });
+  };
+  const analyse = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await flush();
+      const a = await api.post<Analysis>(`/projects/${projectId}/music/analyse`, {});
+      if (!a.bpm) setMsg("No steady beat found in this music.");
+      else setMsg(`≈${Math.round(a.bpm)} BPM, energy ${a.mood}${a.sure ? "" : " — unsure: check by ear"}.`);
+      setMusic({ bpm: a.bpm || null, beat_offset_ms: a.bpm ? a.beat_offset_ms : null });
+      lib.reload();
+    } catch (e) {
+      setMsg((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const beatOnPlayhead = () => {
+    if (!m) return;
+    const t = playheadOutMs();
+    const off = snapMusicOffset(m, m, el, t);
+    setMusic({ source_offset_ms: off });
+    setMsg(`A beat now lands at ${(t / 1000).toFixed(2)} s (music starts ${(off / 1000).toFixed(2)} s in).`);
+  };
+  const snapZooms = () => {
+    if (!grid) return;
+    let moved = 0;
+    update((c) => {
+      const before = c.overlays.map((o) => o.start_ms);
+      c.overlays = snapZoomPunches(c, el, grid);
+      moved = c.overlays.filter((o, i) => o.start_ms !== before[i]).length;
+      return c;
+    });
+    setMsg(moved ? `Moved ${moved} zoom punch${moved > 1 ? "es" : ""} onto the beat.` : "No zoom punch was within 0.25 s of a beat.");
+  };
+  const zooms = comp.overlays.filter((o) => o.type === "zoom_punch").length;
+  const shown = (lib.data ?? []).filter((i) => !mood || i.mood_auto === mood || i.tags.includes(mood));
+
+  return (
+    <>
+      <h4>Music</h4>
+      {m ? (
+        <div className="hook-card">
+          <div className="row wrap">
+            <b className="ellipsis">{item?.name ?? "music file"}</b>
+            <span className="muted small">{m.bpm ? `≈${Math.round(m.bpm)} BPM` : "beat unknown"}</span>
+            <label><input type="checkbox" checked={m.loop} onChange={(e) => setMusic({ loop: e.target.checked })} /> loop</label>
+            <button className="link small" onClick={() => update((c) => ((c.audio.music = null), c))}>remove</button>
+          </div>
+          <Slider label="Start into the music" value={m.source_offset_ms / 1000} min={0} max={Math.max(30, Math.ceil(m.source_offset_ms / 1000))} step={0.01}
+            onChange={(v) => setMusic({ source_offset_ms: Math.round(v * 1000) })} fmt={(v) => `${v.toFixed(2)} s`} />
+          <div className="row wrap">
+            <button className="secondary small" disabled={busy} onClick={analyse}>{busy ? "listening…" : m.bpm ? "find the beat again" : "find the beat"}</button>
+            <button className="secondary small" disabled={!grid} onClick={beatOnPlayhead}
+              title="shifts where the music starts (less than one beat) so a beat hits the moment under the playhead: put the playhead on the kill / punchline first">
+              beat on the playhead
+            </button>
+            <button className="secondary small" disabled={!grid || !zooms} onClick={snapZooms} title="moves zoom punches that are within 0.25 s of a beat onto it">
+              snap zoom punches to the beat
+            </button>
+          </div>
+          {m.loop && grid && <p className="muted small">After the music loops, its beat can drift from the grid (the loop point is rarely on a beat).</p>}
+        </div>
+      ) : null}
+      {msg && <p className="small">{msg}</p>}
+      <div className="row wrap">
+        <button className="secondary" onClick={() => setPicking((p) => !p)}>{m ? "Change music…" : "Music from the library…"}</button>
+        <button className="link small" onClick={addFile}>or a file from your folder</button>
+      </div>
+      {picking && (
+        <>
+          <div className="row small">
+            mood:
+            {[null, ...MOODS].map((x) => (
+              <button key={x ?? "any"} className={`link small${mood === x ? " on" : ""}`} onClick={() => setMood(x)}>{x ?? "any"}</button>
+            ))}
+            <span className="muted">(energy is estimated from tempo and how hard it hits; your own tags count too)</span>
+          </div>
+          <ul className="small">
+            {shown.map((i) => (
+              <li key={i.id}>
+                <button className="link" onClick={() => pick(i)}>{i.name}</button> <span className="muted">{musicMeta(i)}{i.tags.length ? ` · ${i.tags.join(", ")}` : ""}</span>
+              </li>
+            ))}
+            {lib.data && !shown.length && <li className="muted">No music{mood ? ` tagged or estimated "${mood}"` : ""} in the library.</li>}
+          </ul>
+          <p className="muted small">Add music in the <a href="#/library">library</a> (with its licence); its beat is found when it's added.</p>
+        </>
+      )}
+    </>
+  );
+}

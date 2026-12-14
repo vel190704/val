@@ -5,9 +5,10 @@ import { resolveCaptionStyle } from "./captions/presets.ts";
 import { CANVAS, CAPTION_SAFE, CAPTION_SAFE_WIDTH, UI_ZONES } from "./safeZones.ts";
 import { buildEditList, mapComposition } from "./timeline.ts";
 import { LABEL_H, povLabelSlots } from "./povLabels.ts";
+import { covers, hudZones, type SrcInfo } from "./hud.ts";
 import type { Composition } from "./types.generated";
 
-export type QaKind = "safe_zone" | "overlap" | "offscreen" | "caption_long" | "pov_gap";
+export type QaKind = "safe_zone" | "overlap" | "offscreen" | "caption_long" | "pov_gap" | "hud";
 export interface QaWarning {
   kind: QaKind;
   /** output time (ms) where it first happens: the editor seeks there */
@@ -22,6 +23,9 @@ export interface QaInput {
   videoAssets?: Set<string>;
   /** dual POV: the teammate POV's cleaned size (PiP label position) */
   secondDims?: { w: number; h: number } | null;
+  /** original recording sizes + cleanup: where the VALORANT HUD lands (C) */
+  mainSrc?: SrcInfo | null;
+  secondSrc?: SrcInfo | null;
 }
 
 interface Box { x: number; y: number; w: number; h: number }
@@ -99,7 +103,7 @@ function items(c: Composition, inp: QaInput): Item[] {
       const key = o.asset_id ?? o.path ?? "";
       const asp = inp.aspect?.[key] ?? (inp.videoAssets?.has(key) ? 16 / 9 : 1);
       const w = CANVAS.w * o.scale, h = w / asp;
-      out.push({ id: o.id, label: `meme ${short(o.asset_id ?? o.path ?? o.id, 14)}`, text: false, start: o.start_ms, end: o.end_ms,
+      out.push({ id: o.id, label: `meme ${short(o.asset_id ?? o.path?.split(/[\\/]/).pop() ?? o.id, 14)}`, text: false, start: o.start_ms, end: o.end_ms,
         box: { x: o.x * CANVAS.w - w / 2, y: o.y * CANVAS.h - h / 2, w, h } });
     }
   }
@@ -148,6 +152,16 @@ function items(c: Composition, inp: QaInput): Item[] {
   return out;
 }
 
+/** Boxes of everything else on screen while overlay `id` is (canvas px): "move to a free spot"
+ * avoids them. */
+export function boxesDuring(comp: Composition, id: string, inp: QaInput = {}): Box[] {
+  const c = mapComposition(comp, buildEditList(comp.hooks, comp.clip.out_ms - comp.clip.in_ms));
+  const its = items(c, inp);
+  const me = its.find((i) => i.id === id);
+  if (!me) return [];
+  return its.filter((i) => i.id !== id && i.start < me.end && i.end > me.start).map((i) => i.box);
+}
+
 /** Warnings about the edit, in output time. Each problem is reported once (where it starts). */
 export function compositionQa(comp: Composition, inp: QaInput = {}): QaWarning[] {
   const el = buildEditList(comp.hooks, comp.clip.out_ms - comp.clip.in_ms);
@@ -173,6 +187,18 @@ export function compositionQa(comp: Composition, inp: QaInput = {}): QaWarning[]
       const seg = c.captions.segments.find((s) => `cap:${s.id}` === i.id)!;
       const n = lineCount(seg.text, st.fontPx, CAPTION_SAFE_WIDTH, st.fontFamily, st.uppercase);
       if (n > 2) out.push({ kind: "caption_long", atMs: i.start, message: `${i.label} may wrap onto ${n} lines (split it or use a smaller size)` });
+    }
+  }
+  const zones = hudZones(c.layout, inp.mainSrc, inp.secondSrc);
+  const hudSeen = new Set<string>();
+  for (const i of its) {
+    for (const z of zones) {
+      if (!covers(i.box, z.box)) continue;
+      const key = `${i.id.startsWith("cap:") ? "captions" : i.id}|${z.name}`;
+      if (hudSeen.has(key)) continue;
+      hudSeen.add(key);
+      const what = i.id.startsWith("cap:") ? "captions" : i.label;
+      out.push({ kind: "hud", atMs: at(i), message: `${what} cover${what === "captions" ? "" : "s"} ${z.name} (move ${what === "captions" ? "them" : "it"} so viewers can follow the play)` });
     }
   }
   const seen = new Set<string>();

@@ -48,6 +48,46 @@ def get_composition(project_id: str, s: Session = Depends(get_session)) -> dict:
     return c.model_dump(mode="json")
 
 
+@router.get("/projects/{project_id}/publish-draft")
+def publish_draft(project_id: str, s: Session = Depends(get_session)) -> dict:
+    """Generated title / description / tags for the current edit (the Render step's upload
+    details start from these; the saved ones live in composition.publish)."""
+    from studio.library import credits
+    from studio.publish import draft
+
+    p = services.get_project(s, project_id)
+    c = compose.get_composition(p)
+    if c is None:
+        raise HTTPException(404, "no composition yet")
+    return draft(p.title, c, credits(s, compose.referenced_asset_ids(c)))
+
+
+@router.post("/projects/{project_id}/music/analyse")
+def analyse_music(project_id: str, s: Session = Depends(get_session)) -> dict:
+    """Tempo, first beat and energy of the project's music (library item or project file).
+    Returns the analysis; the editor stores bpm + beat_offset_ms in audio.music (its own
+    state wins, so nothing is saved here). Library items keep a copy for the picker."""
+    from studio.beats import analyse_file
+    from studio.db.models import LibraryItem
+    from studio.media.ffmpeg import FFmpegError
+
+    c = compose.get_composition(services.get_project(s, project_id))
+    m = c.audio.music if c else None
+    if m is None or not m.asset_id:
+        raise HTTPException(404, "no music in this project")
+    try:
+        a = analyse_file(compose.DbResolver(s, project_id).asset(m.asset_id, None))
+    except (FFmpegError, ValueError) as e:
+        raise HTTPException(422, f"couldn't analyse the music: {e}") from e
+    it = s.get(LibraryItem, m.asset_id)
+    if it is not None:
+        it.bpm, it.beat_offset_ms, it.energy = a.bpm, a.beat_offset_ms, a.energy
+        it.mood_auto, it.beats_sure = a.mood, a.sure
+        s.add(it)
+        s.commit()
+    return a.to_json()
+
+
 @router.put("/projects/{project_id}/composition")
 def put_composition(project_id: str, body: dict, s: Session = Depends(get_session)) -> dict:
     p = services.get_project(s, project_id)

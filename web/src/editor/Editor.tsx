@@ -1,5 +1,5 @@
 import type { PlayerRef } from "@remotion/player";
-import { buildEditList, cleanupGeom, compositionQa, mapTime, msToFrame, unmapTime, type AssetSrc, type PreviewMedia } from "@studio/composition";
+import { beatGridOut, buildEditList, cleanupGeom, compositionQa, mapTime, msToFrame, unmapTime, type AssetSrc, type PreviewMedia, type SrcInfo } from "@studio/composition";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Media } from "../api";
 import { AssistantPanel } from "./AssistantPanel";
@@ -80,6 +80,16 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
   const mainId = comp?.sources.find((s) => s.role === "my_pov")?.media_id;
   const media = videos.find((v) => v.id === mainId) ?? fallback;
 
+  // where the recordings (and so the VALORANT HUD) are: original sizes + cleanup (C)
+  const hud = useMemo(() => {
+    if (!comp || !preview) return { mainSrc: null, secondSrc: null };
+    const main = comp.sources.find((s) => s.id === comp.clip.source_id);
+    const sec = comp.layout.dual.second_source_id ? comp.sources.find((s) => s.id === comp.layout.dual.second_source_id) : null;
+    const mainSrc: SrcInfo = { w: preview.sourceWidth, h: preview.sourceHeight, cleanup: main?.cleanup };
+    const secondSrc: SrcInfo | null = sec && preview.second ? { w: preview.second.sourceWidth, h: preview.second.sourceHeight, cleanup: sec.cleanup } : null;
+    return { mainSrc, secondSrc };
+  }, [comp, preview]);
+
   // A3: what in the edit may look wrong (estimates; the Render step lists them)
   const qa = useMemo(() => {
     if (!comp) return [];
@@ -89,8 +99,13 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
       second: sec && dur ? { durationMs: dur, offsetMs: sec.sync_offset_ms } : null,
       secondDims: sec && preview?.second ? (({ w, h }) => ({ w, h }))(cleanupGeom(preview.second.sourceWidth, preview.second.sourceHeight, sec.cleanup)) : null,
       videoAssets: new Set(Object.entries(assets).filter(([, a]) => a.video).map(([k]) => k)),
+      ...hud,
     });
-  }, [comp, preview, assets]);
+  }, [comp, preview, assets, hud]);
+  const beatGrid = useMemo(
+    () => (comp?.audio.music ? beatGridOut(comp.audio.music, comp.audio.music, buildEditList(comp.hooks, comp.clip.out_ms - comp.clip.in_ms)) : null),
+    [comp],
+  );
 
   if (!loaded) return <p className="muted">loading…</p>;
   if (!comp) {
@@ -113,11 +128,12 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
   const seek = (clipMs: number) => player.current?.seekTo(msToFrame(mapTime(el, clipMs), fps));
   const playheadMs = () => unmapTime(el, Math.round(((player.current?.getCurrentFrame() ?? 0) / fps) * 1000));
   const seekOut = (outMs: number) => player.current?.seekTo(msToFrame(outMs, fps));
+  const playheadOutMs = () => Math.round(((player.current?.getCurrentFrame() ?? 0) / fps) * 1000);
 
   return (
     <div className="editor">
       <div className="editor-preview">
-        <Preview ref={player} comp={comp} media={preview && showOriginal ? { ...preview, showOriginal } : preview} safeZone={safeZone} assets={assets} logoSrc={logoSrc} portraits={portraits} />
+        <Preview ref={player} comp={comp} media={preview && showOriginal ? { ...preview, showOriginal } : preview} safeZone={safeZone} assets={assets} logoSrc={logoSrc} portraits={portraits} beatGrid={beatGrid} />
         <div className="row small">
           <label><input type="checkbox" checked={safeZone} onChange={(e) => setSafeZone(e.target.checked)} /> safe-zone guide</label>
           {showOriginal && (
@@ -146,12 +162,12 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
           <CaptionsPanel comp={comp} projectId={projectId} update={update} seek={seek} playheadMs={playheadMs} />
         )}
         {step === "hooks" && <HooksPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} projectId={projectId} />}
-        {step === "memes" && <MemesPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} />}
+        {step === "memes" && <MemesPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} hud={hud} />}
         {step === "narration" && <NarrationPanel comp={comp} projectId={projectId} update={update} />}
-        {step === "audio" && <AudioPanel comp={comp} media={media} projectId={projectId} update={update} />}
+        {step === "audio" && <AudioPanel comp={comp} media={media} projectId={projectId} update={update} playheadOutMs={playheadOutMs} flush={flush} />}
         {step === "style" && <StylePanel comp={comp} update={update} projectId={projectId} replace={replace} />}
         {step === "assist" && <AssistantPanel comp={comp} projectId={projectId} flush={flush} replace={replace} />}
-        {step === "render" && <RenderPanel projectId={projectId} flush={flush} comp={comp} qa={qa} onSeek={seekOut} />}
+        {step === "render" && <RenderPanel projectId={projectId} flush={flush} comp={comp} qa={qa} onSeek={seekOut} update={update} />}
       </div>
     </div>
   );

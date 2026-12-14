@@ -14,7 +14,7 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 | **A2** ✅ | Replay-clock sync (done, D-038): read the replay timestamp (`00:14:29 / 00:29:07`) in both POVs and line them up to one frame. Round banners as sync markers: deferred (see D-038) | Exact, and both POVs of the first Short were replays of the same match |
 | **A3** ✅ | QA warnings (done, D-039): black frames, frozen gameplay, A/V alignment (render); overlaps, YouTube UI areas, long captions, POV gaps (before rendering) | Cheap ffmpeg checks; same pattern as the new `audible` check |
 | **B** ✅ | Layout polish (done, D-040): separator, rounded PiP corners, POV name + agent tags · accept/reject individual AI changes · undo/redo (layout presets moved to D) | Editing comfort |
-| **C** | Music mood + beat detection · meme bounce/shake + "don't cover the HUD" · profanity filter · cover-frame suggestion · saved publishing metadata | Content quality |
+| **C** ✅ | Done (D-041): music tempo/beat + energy mood, beat-aligned music start and zoom punches · meme bounce / bob / shake / pulse + HUD-cover warning and free-spot placement · profanity mask + mute/bleep · cover-frame ideas · saved upload details | Content quality |
 | **D** | Editing presets/profiles · transitions · intro/outro templates · version history | Scale |
 
 ## Status by section
@@ -60,15 +60,15 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 | Layout presets | New → D | Moved to D's presets (one preset system for layout, captions, memes) |
 
 ### P1
-**4. Context-aware captions**: from voice chat **Done** · individual speakers **Partial ⚠** (per-friend voice files; no diarisation of one mixed track) · speakers ↔ players **Done** · custom fonts **Partial** (Montserrat, Anton; no upload) · white text + purple outline **Done** (`purple_outline_bold`) · word highlight **Done** · word timing **Done** · position **Done** · profanity filter **New → C** · animation presets **Done** (pop, bounce, fade) · manual correction **Done**.
+**4. Context-aware captions**: from voice chat **Done** · individual speakers **Partial ⚠** (per-friend voice files; no diarisation of one mixed track) · speakers ↔ players **Done** · custom fonts **Partial** (Montserrat, Anton; no upload) · white text + purple outline **Done** (`purple_outline_bold`) · word highlight **Done** · word timing **Done** · position **Done** · profanity filter **Done** (C: mask on screen, mute/bleep by word times) · animation presets **Done** (pop, bounce, fade) · manual correction **Done**.
 
 **5. Player + agent recognition**: profiles + in-game IDs **Done** · agent portraits **Done** (your own images; Riot art isn't bundled) · voices ↔ players **Done** · portrait when a friend speaks **Done** · ID next to portrait **Done** · animated speaker tag **Partial** · unknown speakers **Done** ("?" badge) · manual correction **Done**.
 
-**6. Meme placement**: funny-moment detection **Partial** (comms spikes, laughter, killfeed) · meme suggestions **Partial** (AI edit picks from the library) · library **Done** · PNG + GIF **Done** (GIF → MP4) · animations **Partial** (pop, fade, slide-up; bounce/shake → C) · duration **Done** · manual placement **Done** · don't hide gameplay info **New → C** · several memes **Done** · AI suggestions for approval **Done**.
+**6. Meme placement**: funny-moment detection **Partial** (comms spikes, laughter, killfeed) · meme suggestions **Partial** (AI edit picks from the library) · library **Done** · PNG + GIF **Done** (GIF → MP4) · animations **Done** (pop, bounce, fade, slide-up; bob, shake, pulse on beat) · duration **Done** · manual placement **Done** · don't hide gameplay info **Done** (C: HUD-cover warning, free-spot placement; default VALORANT HUD positions) · several memes **Done** · AI suggestions for approval **Done**.
 
 **7. SFX + audio**: moment detection **Partial** · SFX suggestions **Partial** (AI edit) · SFX kinds **Done** (any licensed file in the library) · ducking **Done** · separate tracks **Done** · volumes **Done** · fades **Done** · clipping + loudness checks **Done** (−14 LUFS, −1 dBTP) · silent / missing audio **Done** (D-036) · SFX timing **Done**.
 
-**8. Music**: library **Done** · mood / energy **Partial** (free tags) · recommendation **New → C** · beat detection **New → C** · effects on beats **New** · ducking under speech **Done** · licence metadata **Done** (licence required, credits) · user-owned / royalty-free **Done**.
+**8. Music**: library **Done** · mood / energy **Done** (estimated energy + your tags) · recommendation **Partial** (mood filter; no automatic pick) · beat detection **Done** (one steady tempo) · effects on beats **Partial** (zoom punches snap, memes pulse) · ducking under speech **Done** · licence metadata **Done** (licence required, credits) · user-owned / royalty-free **Done**.
 
 ### P2
 **9. Brand kit**: logo / watermark **Done** · typography presets **Partial** · purple/white identity **Partial** · transition presets **New** · subtitle presets **Done** · meme style presets **New** · intro/outro templates **New → D** · per-project overrides **Done** · branding preview **Done** (live preview).
@@ -88,7 +88,7 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 **15. Batch**: import several recordings **Partial** (one at a time) · recordings ↔ players **Done** · independent processing **Done** · shared presets **Done** (brand kit) · several candidates **Done** (hook variants) · queue + monitor **Done** (Batch page) · retry **Done** · organised export folders **New**.
 
 ### P5
-**16. Publishing prep**: title / description / hashtags **Done** (upload package) · cover frame **New → C** · vertical mobile preview **Partial** (preview + safe-zone guide) · manual approval **Done** (nothing is ever uploaded automatically) · saved publishing metadata **New → C**.
+**16. Publishing prep**: title / description / hashtags **Done** (upload package) · cover frame **Done** (3 ideas per render) · vertical mobile preview **Partial** (preview + safe-zone guide) · manual approval **Done** (nothing is ever uploaded automatically) · saved publishing metadata **Done** (`composition.publish`).
 
 **17. Project + assets**: saved state **Done** · source recordings preserved **Done** (read in place) · asset dependencies **Partial** (credits list) · player profiles **Done** · meme/SFX libraries **Done** · version history **New → D** · reopen + edit **Done**.
 
@@ -104,7 +104,7 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 | Rule | Enforced by |
 |---|---|
 | 1. POVs synchronized | sync suggestion + markers (A2) |
-| 2. HUD visible | HUD-preserving band removal (A1), overlay-over-HUD warning (C) |
+| 2. HUD visible | HUD-preserving band removal (A1), overlay-over-HUD warning (done, C) |
 | 3. Clean vertical composition | replay-bar / border detection (A1) |
 | 4. Captions timed | word timings + manual review (done) |
 | 5. Identities correct | roster + speaker review (done) |

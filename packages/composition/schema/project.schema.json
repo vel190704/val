@@ -1349,13 +1349,25 @@
             "none",
             "pop",
             "fade",
-            "slide_up"
+            "slide_up",
+            "bounce"
           ],
           "type": "string"
         },
         "id": {
           "maxLength": 128,
           "minLength": 1,
+          "type": "string"
+        },
+        "motion": {
+          "default": "none",
+          "description": "while shown: bob = float up/down, shake = impact jitter, pulse = beat",
+          "enum": [
+            "none",
+            "bob",
+            "shake",
+            "pulse"
+          ],
           "type": "string"
         },
         "muted": {
@@ -1422,6 +1434,7 @@
         "scale",
         "rotation_deg",
         "enter",
+        "motion",
         "muted"
       ],
       "title": "Meme",
@@ -1442,6 +1455,34 @@
             }
           ],
           "default": null
+        },
+        "beat_offset_ms": {
+          "anyOf": [
+            {
+              "description": "integer milliseconds",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "file time of the first beat"
+        },
+        "bpm": {
+          "anyOf": [
+            {
+              "maximum": 400,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "from the beat analysis (C)"
         },
         "fade_in_ms": {
           "default": 500,
@@ -1502,7 +1543,9 @@
         "loop",
         "fade_in_ms",
         "fade_out_ms",
-        "licence_note"
+        "licence_note",
+        "bpm",
+        "beat_offset_ms"
       ],
       "title": "Music",
       "type": "object"
@@ -1829,6 +1872,39 @@
       "title": "Privacy",
       "type": "object"
     },
+    "ProfanityFilter": {
+      "additionalProperties": false,
+      "description": "Strong swear words (built-in list + extra_words): masked in on-screen text (f***) and/or\nsilenced in the transcribed voice tracks, using the captions' word times.",
+      "properties": {
+        "bleep": {
+          "default": "off",
+          "enum": [
+            "off",
+            "mute",
+            "tone"
+          ],
+          "type": "string"
+        },
+        "extra_words": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "mask_text": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "mask_text",
+        "bleep",
+        "extra_words"
+      ],
+      "title": "ProfanityFilter",
+      "type": "object"
+    },
     "ProjectMeta": {
       "additionalProperties": false,
       "properties": {
@@ -1847,6 +1923,72 @@
         "title"
       ],
       "title": "ProjectMeta",
+      "type": "object"
+    },
+    "PublishInfo": {
+      "additionalProperties": false,
+      "description": "Saved upload details (the app never uploads). None = use the generated draft.",
+      "properties": {
+        "cover_ms": {
+          "anyOf": [
+            {
+              "description": "integer milliseconds",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "output time of the frame to pick as cover"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 5000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "tags",
+        "cover_ms"
+      ],
+      "title": "PublishInfo",
       "type": "object"
     },
     "Replay": {
@@ -2717,8 +2859,25 @@
         "mode": "rename"
       }
     },
+    "profanity": {
+      "$ref": "#/$defs/ProfanityFilter",
+      "default": {
+        "bleep": "off",
+        "extra_words": [],
+        "mask_text": false
+      }
+    },
     "project": {
       "$ref": "#/$defs/ProjectMeta"
+    },
+    "publish": {
+      "$ref": "#/$defs/PublishInfo",
+      "default": {
+        "cover_ms": null,
+        "description": null,
+        "tags": null,
+        "title": null
+      }
     },
     "roster": {
       "$ref": "#/$defs/Roster",
@@ -2770,7 +2929,9 @@
     "hooks",
     "variants",
     "title_bar",
-    "branding"
+    "branding",
+    "profanity",
+    "publish"
   ],
   "title": "Composition",
   "type": "object"

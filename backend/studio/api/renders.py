@@ -37,6 +37,20 @@ def render_file(render_id: str, s: Session = Depends(get_session)) -> FileRespon
     return FileResponse(p, media_type="video/mp4", filename=f"short-{render_id[:8]}.mp4")
 
 
+@router.get("/renders/{render_id}/cover/{i}")
+def render_cover(render_id: str, i: int, s: Session = Depends(get_session)) -> FileResponse:
+    """A suggested cover frame (small JPEG written next to the MP4)."""
+    r = s.get(Render, render_id)
+    out = services.storage_abs(r.output_path) if r else None
+    covers = ((r.report or {}).get("covers") or []) if r else []
+    if out is None or not 0 <= i < len(covers) or not covers[i].get("file"):
+        raise HTTPException(404, "no such cover suggestion")
+    p = out.with_name(covers[i]["file"])
+    if not p.is_file():
+        raise HTTPException(404, "cover image missing")
+    return FileResponse(p, media_type="image/jpeg")
+
+
 # ---------- M6: batches + upload package ----------
 
 

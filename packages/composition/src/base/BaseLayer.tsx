@@ -1,7 +1,10 @@
 import type React from "react";
 import { AbsoluteFill, Audio, Freeze, interpolate, OffthreadVideo, Sequence, useCurrentFrame, Video, useVideoConfig } from "remotion";
 import { blurFillPanel, centerCropRect, cleanupGeom, dualTopHeight, hudPanelGeom, isIdentityClean, pipInsetRect, type CleanGeom } from "../layout";
-import { msToFrame, type PreviewMedia } from "../props";
+import { msToFrame, type PreviewAudio, type PreviewMedia } from "../props";
+
+/** Voice tracks silenced in these output ranges (profanity bleep; the render adds the tone). */
+export interface Mute { ids: Set<string>; ranges: [number, number][] }
 import type { EditList, Piece } from "../timeline";
 import type { Composition, Layout } from "../types.generated";
 
@@ -198,7 +201,7 @@ function cleaned(style: React.CSSProperties, key: string, g: CleanGeom, srcW: nu
 
 /** Preview: the source proxy laid out with CSS, edited with the same pieces as the render.
  * `raw` shows the recordings without cleanup (before/after). */
-export function PreviewBase({ c, media, el, loopTailMs, raw = false }: { c: Composition; media: PreviewMedia; el: EditList; loopTailMs: number; raw?: boolean }) {
+export function PreviewBase({ c, media, el, loopTailMs, raw = false, mute = null }: { c: Composition; media: PreviewMedia; el: EditList; loopTailMs: number; raw?: boolean; mute?: Mute | null }) {
   const { fps } = useVideoConfig();
   const cleanupOf = (id: string | null | undefined) => (raw ? null : c.sources.find((s) => s.id === id)?.cleanup);
   const g1 = cleanupGeom(media.sourceWidth, media.sourceHeight, cleanupOf(c.clip.source_id));
@@ -233,14 +236,19 @@ export function PreviewBase({ c, media, el, loopTailMs, raw = false }: { c: Comp
           />
         )}
       </Pieces>
-      <PreviewAudioLayer media={media} el={el} />
+      <PreviewAudioLayer media={media} el={el} mute={mute} />
     </AbsoluteFill>
   );
 }
 
 /** Source tracks follow the edit list (silent while frozen); asset tracks sit at mapped times. */
-function PreviewAudioLayer({ media, el }: { media: PreviewMedia; el: EditList }) {
+function PreviewAudioLayer({ media, el, mute }: { media: PreviewMedia; el: EditList; mute?: Mute | null }) {
   const { fps } = useVideoConfig();
+  /** volume at a frame of a track that starts at output ms `t0` (0 inside a bleep) */
+  const vol = (a: PreviewAudio, t0: number) =>
+    mute && mute.ids.has(a.id) && mute.ranges.length
+      ? (f: number) => { const t = t0 + (f * 1000) / fps; return mute.ranges.some(([x, y]) => t >= x && t < y) ? 0 : a.volume; }
+      : a.volume;
   const sources = media.audio.filter((a) => a.source);
   const assets = media.audio.filter((a) => !a.source);
   return (
@@ -250,13 +258,13 @@ function PreviewAudioLayer({ media, el }: { media: PreviewMedia; el: EditList })
           p.speed === 0
             ? null
             : sources.map((a) => (
-                <Audio key={a.id} src={a.src} startFrom={Math.max(0, msToFrame(a.seekMs + p.src_start_ms, fps))} playbackRate={p.speed} volume={a.volume} />
+                <Audio key={a.id} src={a.src} startFrom={Math.max(0, msToFrame(a.seekMs + p.src_start_ms, fps))} playbackRate={p.speed} volume={vol(a, p.out_start_ms)} />
               ))
         }
       </Pieces>
       {assets.map((a) => (
         <Sequence key={a.id} from={msToFrame(a.startMs, fps)} layout="none">
-          <Audio src={a.src} startFrom={msToFrame(a.seekMs, fps)} volume={a.volume} loop={a.loop} />
+          <Audio src={a.src} startFrom={msToFrame(a.seekMs, fps)} volume={vol(a, a.startMs)} loop={a.loop} />
         </Sequence>
       ))}
     </>

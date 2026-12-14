@@ -11,7 +11,7 @@ export interface LabelSlot { which: "main" | "second"; x: number; y: number }
 
 /** `second`: the teammate POV's (cleaned) size, needed for the PiP inset's position. */
 export function povLabelSlots(d: DualPov, second: { w: number; h: number } | null): LabelSlot[] {
-  if (!d.labels.enabled) return [];
+  if (!d.labels?.enabled) return [];
   const [first, other]: ["main" | "second", "main" | "second"] = d.swap ? ["second", "main"] : ["main", "second"];
   if (d.arrangement === "top_bottom") {
     const top = dualTopHeight(d.split);

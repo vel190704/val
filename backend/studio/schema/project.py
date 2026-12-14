@@ -109,6 +109,24 @@ class Branding(Strict):
     handle: str | None = Field(None, max_length=40, description="@channel shown under the logo")
 
 
+class ProfanityFilter(Strict):
+    """Strong swear words (built-in list + extra_words): masked in on-screen text (f***) and/or
+    silenced in the transcribed voice tracks, using the captions' word times."""
+
+    mask_text: bool = False
+    bleep: Literal["off", "mute", "tone"] = "off"
+    extra_words: list[str] = Field(default_factory=list, max_length=200)
+
+
+class PublishInfo(Strict):
+    """Saved upload details (the app never uploads). None = use the generated draft."""
+
+    title: str | None = Field(None, max_length=100)
+    description: str | None = Field(None, max_length=5000)
+    tags: list[str] | None = None
+    cover_ms: Ms | None = Field(None, description="output time of the frame to pick as cover")
+
+
 class Composition(Strict):
     schema_version: Literal[1] = SCHEMA_VERSION
     project: ProjectMeta
@@ -126,6 +144,8 @@ class Composition(Strict):
     variants: list[HookVariant] = Field(default_factory=list, description="at most 6")
     title_bar: TitleBar = TitleBar()
     branding: Branding = Branding()
+    profanity: ProfanityFilter = ProfanityFilter()
+    publish: PublishInfo = PublishInfo()
 
     @model_validator(mode="after")
     def _cross_refs(self) -> Composition:

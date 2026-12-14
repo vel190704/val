@@ -78,7 +78,9 @@ class Meme(_AssetRef, _Timed):
     y: Unit = 0.35
     scale: float = Field(0.6, gt=0, le=2)
     rotation_deg: float = Field(0, ge=-45, le=45)
-    enter: Literal["none", "pop", "fade", "slide_up"] = "pop"
+    enter: Literal["none", "pop", "fade", "slide_up", "bounce"] = "pop"
+    motion: Literal["none", "bob", "shake", "pulse"] = Field(
+        "none", description="while shown: bob = float up/down, shake = impact jitter, pulse = beat")
     muted: bool = Field(True, description="video memes: play their own audio? (mixed by FFmpeg)")
 
 

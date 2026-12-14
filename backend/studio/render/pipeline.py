@@ -16,6 +16,7 @@ and headless `studio render project.json` (paths relative to the JSON).
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import logging
@@ -23,7 +24,7 @@ import re
 import shutil
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -37,6 +38,8 @@ from studio.media.layout_ffmpeg import SecondPov, base_video_args
 from studio.media.normalize import extract_window
 from studio.media.probe import ProbeResult, probe
 from studio.media.source_ref import SourceFingerprint
+from studio.profanity import bleep_ranges, voice_track_ids
+from studio.render.cover import suggest_covers
 from studio.render.remotion_bridge import run_remotion
 from studio.render.validate import ValidationReport, validate_output
 from studio.schema import Composition
@@ -102,6 +105,7 @@ class RenderReport(BaseModel):
     timings_s: dict[str, float]
     mix: dict
     validation: ValidationReport
+    covers: list[dict] = []  # suggested cover frames (output ms + jpg next to the MP4)
 
 
 _EXTRACT_RE = re.compile(r"^(?P<asset>.+)\.(?P<s>\d+)-(?P<e>\d+)\.mkv$")
@@ -246,6 +250,25 @@ def _mix_tracks(c: Composition, synced: dict[str, SyncedSource], resolver: Resol
     return tracks, music
 
 
+def hook_ranges(c: Composition, el: EditList) -> list[tuple[int, int]]:
+    """Output ranges of the punchlines: freezes, replays, zoom punches (cover-frame bonus)."""
+    out = [(p.out_start_ms, p.out_end_ms) for p in el.pieces if p.kind in ("freeze", "replay")]
+    out += [(el.map(o.start_ms), el.map(o.end_ms, "end")) for o in c.overlays
+            if o.type == "zoom_punch"]
+    return out
+
+
+def beat_grid(c: Composition, el: EditList) -> dict | None:
+    """The music's beats on the output timeline (mirrors beats.ts::beatGridOut): memes can
+    pulse on them. Uses the analysis stored in `audio.music` (bpm + first beat)."""
+    m = c.audio.music
+    if not m or not m.bpm:
+        return None
+    period = 60000 / m.bpm
+    phase = (el.map(m.start_ms) + (m.beat_offset_ms or 0) - m.source_offset_ms) % period
+    return {"periodMs": period, "phaseMs": phase}
+
+
 def render_composition(
     c: Composition, out_path: Path, resolver: Resolver, work_dir: Path,
     on_progress: Progress | None = None, keep_work: bool = False,
@@ -313,15 +336,24 @@ def render_composition(
     t0 = time.monotonic()
     cb = stage("mix")
     tracks, music = _mix_tracks(c, synced, resolver, el)
+    bleeps: list[tuple[int, int]] = []
+    if c.profanity.bleep != "off":
+        bleeps, untimed = bleep_ranges(c, el)
+        voices = voice_track_ids(c)
+        tracks = [dataclasses.replace(t, mute_ranges=tuple(bleeps)) if t.id in voices else t
+                  for t in tracks]
     edit = None if el.is_identity else [
         EditSpan(p.src_start_ms, p.src_end_ms, p.speed, p.out_ms) for p in el.pieces]
     plan = build_premix(tracks, dur, music=music, edit=edit, clip_ms=clip_ms,
                         music_fade_in_ms=c.audio.music.fade_in_ms if c.audio.music else 0,
                         music_fade_out_ms=c.audio.music.fade_out_ms if c.audio.music else 0,
                         ducking=c.audio.ducking, master_fade_in_ms=c.audio.master_fade_in_ms,
-                        master_fade_out_ms=c.audio.master_fade_out_ms)
+                        master_fade_out_ms=c.audio.master_fade_out_ms,
+                        bleep_tone=bleeps if c.profanity.bleep == "tone" else None)
     mix = work_dir / "mix.wav"
     mix_report = render_mix(plan, dur, mix, c.audio.loudness, work_dir)
+    if c.profanity.bleep != "off":
+        mix_report["bleeped"] = {"ranges_ms": bleeps, "words_without_times": untimed}
     cb(1.0)
     timed("mix", t0)
 
@@ -334,6 +366,9 @@ def render_composition(
                       c.source(c.clip.source_id).cleanup)
     g2 = cleanup_geom(second.src_w, second.src_h, second.cleanup) if second and second.cleanup \
         else None
+    grid = beat_grid(c, el)
+    if grid:
+        props["beatGrid"] = grid
     props["povDims"] = {"main": [g1.w, g1.h],
                         "second": [g2.w, g2.h] if g2 else
                         ([second.src_w, second.src_h] if second else None)}
@@ -386,10 +421,15 @@ def render_composition(
     povs = [("your POV", main)] + ([("the teammate's POV", synced[second_id])] if second_id else [])
     validation.checks.append(frozen_gameplay(povs, clip_ms, el))
     validation.ok = all(ch.ok or ch.warning for ch in validation.checks)
+    try:
+        covers = [asdict(x) for x in suggest_covers(out_path, dur, hook_ranges(c, el))]
+    except Exception as e:  # suggestions only: never fail a finished render for them
+        log.warning("cover suggestions failed: %s", e)
+        covers = []
     cb(1.0)
     timed("validate", t0)
 
-    report = RenderReport(
+    report = RenderReport(covers=covers, 
         ok=validation.ok, output=str(out_path), duration_ms=dur, encoder=enc,
         composition_sha1=hashlib.sha1(c.model_dump_json().encode()).hexdigest(),
         extract=ex.model_dump(), timings_s=timings, mix=mix_report, validation=validation)

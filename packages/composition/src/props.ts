@@ -35,6 +35,11 @@ export interface PreviewMedia {
   showOriginal?: boolean;
 }
 
+export interface BeatGrid {
+  periodMs: number;
+  phaseMs: number;
+}
+
 export interface ShortProps {
   composition: Composition;
   mode: "render" | "preview";
@@ -43,6 +48,8 @@ export interface ShortProps {
   /** preview mode: proxy + per-track audio */
   preview?: PreviewMedia | null;
   showSafeZone?: boolean;
+  /** the music's beats on the output timeline (beat = phaseMs + k * periodMs); memes can pulse on them */
+  beatGrid?: BeatGrid | null;
   /** resolved logo URL, if any */
   logoSrc?: string | null;
   /** overlay assets (memes) by asset_id or path */

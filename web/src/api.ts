@@ -90,6 +90,12 @@ export interface LibraryItem {
   attribution: string | null;
   notes: string | null;
   url: string;
+  /** music (phase C): null = not analysed; bpm 0 = no steady beat */
+  bpm?: number | null;
+  beat_offset_ms?: number | null;
+  energy?: number | null;
+  mood_auto?: string | null;
+  beats_sure?: boolean | null;
 }
 
 export const LIBRARY_KINDS: [LibraryKind, string][] = [

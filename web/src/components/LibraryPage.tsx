@@ -1,3 +1,4 @@
+import { musicMeta } from "../editor/MusicSection";
 import { useState } from "react";
 import { api, fmtBytes, fmtMs, LIBRARY_KINDS, uploadLibrary, type LibraryItem, type LibraryKind } from "../api";
 import { FilePicker } from "../editor/FilePicker";
@@ -108,7 +109,7 @@ function ItemRow({ it, onChange, onDelete }: { it: LibraryItem; onChange: (it: L
           </div>
         ) : (
           <>
-            <b>{it.name}</b> <span className="muted small">{LIBRARY_KINDS.find(([k]) => k === it.kind)?.[1]} · {fmtBytes(it.size_bytes)}{it.duration_ms ? ` · ${fmtMs(it.duration_ms)}` : ""}{it.width ? ` · ${it.width}×${it.height}` : ""}</span>
+            <b>{it.name}</b> <span className="muted small">{LIBRARY_KINDS.find(([k]) => k === it.kind)?.[1]} · {fmtBytes(it.size_bytes)}{it.duration_ms ? ` · ${fmtMs(it.duration_ms)}` : ""}{it.width ? ` · ${it.width}×${it.height}` : ""}{it.kind === "music" ? ` · ${musicMeta(it)}` : ""}</span>
             <div className="small">
               Licence: <b>{it.licence}</b>
               {it.attribution && <> · credit: {it.attribution}</>}

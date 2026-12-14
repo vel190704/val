@@ -11,7 +11,9 @@ export interface Composition {
   output: Output;
   overlays: (PlayerDialogue | ChatCard | Meme | Sfx | ZoomPunch | BlurBox)[];
   privacy: Privacy;
+  profanity: ProfanityFilter;
   project: ProjectMeta;
+  publish: PublishInfo;
   roster: Roster;
   schema_version: 1;
   /**
@@ -60,6 +62,14 @@ export interface Loudness {
  */
 export interface Music {
   asset_id: string | null;
+  /**
+   * file time of the first beat
+   */
+  beat_offset_ms: number | null;
+  /**
+   * from the beat analysis (C)
+   */
+  bpm: number | null;
   /**
    * integer milliseconds
    */
@@ -536,8 +546,12 @@ export interface Meme {
    * integer milliseconds
    */
   end_ms: number;
-  enter: "none" | "pop" | "fade" | "slide_up";
+  enter: "none" | "pop" | "fade" | "slide_up" | "bounce";
   id: string;
+  /**
+   * while shown: bob = float up/down, shake = impact jitter, pulse = beat
+   */
+  motion: "none" | "bob" | "shake" | "pulse";
   /**
    * video memes: play their own audio? (mixed by FFmpeg)
    */
@@ -638,12 +652,36 @@ export interface Privacy {
   mode: "rename" | "blur";
 }
 /**
+ * Strong swear words (built-in list + extra_words): masked in on-screen text (f***) and/or
+ * silenced in the transcribed voice tracks, using the captions' word times.
+ */
+export interface ProfanityFilter {
+  bleep: "off" | "mute" | "tone";
+  /**
+   * @maxItems 200
+   */
+  extra_words: string[];
+  mask_text: boolean;
+}
+/**
  * This interface was referenced by `Composition`'s JSON-Schema
  * via the `definition` "ProjectMeta".
  */
 export interface ProjectMeta {
   id: string;
   title: string;
+}
+/**
+ * Saved upload details (the app never uploads). None = use the generated draft.
+ */
+export interface PublishInfo {
+  /**
+   * output time of the frame to pick as cover
+   */
+  cover_ms: number | null;
+  description: string | null;
+  tags: string[] | null;
+  title: string | null;
 }
 export interface Roster {
   match_id: string | null;
@@ -1008,6 +1046,36 @@ export interface PovLabels1 {
 export interface Privacy1 {
   hide_non_friends: boolean;
   mode: "rename" | "blur";
+}
+/**
+ * Strong swear words (built-in list + extra_words): masked in on-screen text (f***) and/or
+ * silenced in the transcribed voice tracks, using the captions' word times.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "ProfanityFilter".
+ */
+export interface ProfanityFilter1 {
+  bleep: "off" | "mute" | "tone";
+  /**
+   * @maxItems 200
+   */
+  extra_words: string[];
+  mask_text: boolean;
+}
+/**
+ * Saved upload details (the app never uploads). None = use the generated draft.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "PublishInfo".
+ */
+export interface PublishInfo1 {
+  /**
+   * output time of the frame to pick as cover
+   */
+  cover_ms: number | null;
+  description: string | null;
+  tags: string[] | null;
+  title: string | null;
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema

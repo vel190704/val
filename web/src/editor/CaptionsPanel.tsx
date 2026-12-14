@@ -1,3 +1,4 @@
+import { ProfanitySection } from "./ProfanitySection";
 import type { CaptionSegment, Composition } from "@studio/composition";
 import { useState } from "react";
 import { api, fmtMs, type Job } from "../api";
@@ -202,6 +203,7 @@ export function CaptionsPanel({
         ))}
       </div>
       <button className="secondary" onClick={addAtPlayhead}>+ Add caption at playhead</button>
+      <ProfanitySection comp={comp} update={update} />
     </div>
   );
 }

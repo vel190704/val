@@ -191,6 +191,12 @@ class LibraryItem(SQLModel, table=True):
     attribution: str | None = None  # credit line if the licence needs one
     notes: str | None = None
     agent_id: str | None = None  # agent_portrait: which agent (e.g. "jett")
+    # music (phase C, studio/beats.py): None = not analysed yet; bpm 0 = no steady beat found
+    bpm: float | None = None
+    beat_offset_ms: int | None = None
+    energy: float | None = None
+    mood_auto: str | None = None  # calm | medium | hype (from energy)
+    beats_sure: bool | None = None
     created_at: datetime = _ts()
 
 

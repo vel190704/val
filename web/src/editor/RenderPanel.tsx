@@ -24,9 +24,11 @@ export interface Render {
   id: string; project_id: string; status: string; output_url: string | null; created_at: string; job_id: string | null;
   variant_id: string | null; variant_name: string | null; batch_id: string | null;
   report: { ok?: boolean; error?: string; encoder?: string; duration_ms?: number; timings_s?: Record<string, number>;
-    credits?: Credit[]; validation?: { checks: Check[] } } | null;
+    credits?: Credit[]; validation?: { checks: Check[] }; covers?: { ms: number; score: number; file: string | null }[] } | null;
 }
-interface Package { title: string; description: string; tags: string[]; variant: string | null; checklist: string[] }
+interface Draft { title: string; description: string; tags: string[] }
+interface Package extends Draft { variant: string | null; checklist: string[]; saved: boolean; cover_ms: number | null }
+type Update = (fn: (c: Composition) => Composition) => void;
 
 function Copy({ text, label }: { text: string; label: string }) {
   const [ok, setOk] = useState(false);
@@ -41,22 +43,88 @@ function Copy({ text, label }: { text: string; label: string }) {
 
 /** Manual-upload package: nothing is uploaded from the app (rule 4). */
 function UploadPackage({ renderId }: { renderId: string }) {
-  const pk = useLoad(() => api.get<Package>(`/renders/${renderId}/package`), [renderId]);
-  if (!pk.data) return pk.error ? <p className="error small">{pk.error}</p> : null;
+  // loaded when opened, so edits to the upload details (saved a moment later) are included
+  const [opened, setOpened] = useState(0);
+  const pk = useLoad(() => (opened ? api.get<Package>(`/renders/${renderId}/package`) : Promise.resolve(null)), [renderId, opened]);
   const p = pk.data;
   return (
-    <details className="hook-card">
-      <summary className="hook-row"><b>Upload package</b><span className="muted small">title, description, tags to paste into YouTube Studio</span></summary>
+    <details className="hook-card" onToggle={(e) => (e.currentTarget.open ? setOpened((n) => n + 1) : undefined)}>
+      <summary className="hook-row"><b>Upload package</b><span className="muted small">title, description, tags to paste into YouTube Studio{p ? (p.saved ? " (your saved details)" : " (generated)") : ""}</span></summary>
+      {pk.error && <p className="error small">{pk.error}</p>}
+      {p && <PackageBody p={p} />}
+    </details>
+  );
+}
+
+function PackageBody({ p }: { p: Package }) {
+  return (
+    <>
       <div className="hook-row"><span className="grow">{p.title}</span><Copy text={p.title} label="title" /></div>
       <pre className="credits">{p.description}</pre>
       <div className="row"><Copy text={p.description} label="description" /><Copy text={p.tags.join(", ")} label="tags" /></div>
       <p className="small muted">tags: {p.tags.join(", ")}</p>
       <ul className="small">{p.checklist.map((c) => <li key={c}>☐ {c}</li>)}</ul>
+    </>
+  );
+}
+
+/** Suggested cover frames (YouTube picks a Short's cover from its own frames). */
+function Covers({ r, comp, update }: { r: Render; comp: Composition; update: Update }) {
+  const cv = r.report?.covers ?? [];
+  if (r.status !== "succeeded" || !cv.length) return null;
+  return (
+    <div className="hook-card">
+      <p className="small"><b>Cover frame ideas</b> <span className="muted">sharp, colourful moments (hooks score higher). YouTube lets you pick the cover from the video's frames, so note the time.</span></p>
+      <div className="row wrap">
+        {cv.map((c, i) => (
+          <figure key={i} className="cover-pick">
+            {c.file && <img src={`/api/renders/${r.id}/cover/${i}`} alt={`frame at ${fmtMs(c.ms)}`} width={108} />}
+            <figcaption className="small">
+              {fmtMs(c.ms)}{" "}
+              {comp.publish.cover_ms === c.ms ? <b>✓ cover</b>
+                : <button className="link small" onClick={() => update((x) => ((x.publish.cover_ms = c.ms), x))}>use</button>}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Title / description / tags saved with the project; empty = the generated draft (shown greyed). */
+function PublishDetails({ projectId, comp, update }: { projectId: string; comp: Composition; update: Update }) {
+  const d = useLoad(() => api.get<Draft>(`/projects/${projectId}/publish-draft`), [projectId, comp.title_bar.text, comp.roster.players.length]);
+  const p = comp.publish;
+  const set = (patch: Partial<Composition["publish"]>) => update((c) => ((c.publish = { ...c.publish, ...patch }), c));
+  const draft = d.data;
+  return (
+    <details className="hook-card">
+      <summary className="hook-row"><b>Upload details</b><span className="muted small">{p.title || p.description || p.tags ? "saved with the project" : "generated (edit to keep your own)"}</span></summary>
+      <label>Title <span className="muted small">{(p.title ?? draft?.title ?? "").length}/100</span>
+        <input value={p.title ?? ""} placeholder={draft?.title} maxLength={100} onChange={(e) => set({ title: e.target.value || null })} />
+      </label>
+      <label>Description
+        <textarea rows={6} value={p.description ?? ""} placeholder={draft?.description} onChange={(e) => set({ description: e.target.value || null })} />
+      </label>
+      <label>Tags <span className="muted small">comma-separated</span>
+        <input value={p.tags?.join(", ") ?? ""} placeholder={draft?.tags.join(", ")}
+          onChange={(e) => set({ tags: e.target.value.trim() ? e.target.value.split(",").map((t) => t.trim()).filter(Boolean) : null })} />
+      </label>
+      <div className="row wrap small">
+        {draft && !p.title && !p.description && !p.tags && (
+          <button className="link small" onClick={() => set({ title: draft.title, description: draft.description, tags: draft.tags })}>start from the generated text</button>
+        )}
+        {(p.title || p.description || p.tags) && (
+          <button className="link small" onClick={() => set({ title: null, description: null, tags: null })}>back to generated</button>
+        )}
+        <span className="muted">Cover: {p.cover_ms != null ? <>frame at {fmtMs(p.cover_ms)} <button className="link small" onClick={() => set({ cover_ms: null })}>clear</button></> : "pick one under a finished render"}</span>
+      </div>
+      <p className="muted small">Saved with the project and used by every render's upload package. Nothing is uploaded by the app.</p>
     </details>
   );
 }
 
-function RenderDetails({ r }: { r: Render }) {
+function RenderDetails({ r, comp, update }: { r: Render; comp: Composition; update: Update }) {
   return (
     <div className="render">
       <p>
@@ -78,7 +146,8 @@ function RenderDetails({ r }: { r: Render }) {
       {r.report?.credits && r.report.credits.length > 0 && (
         <p className="small"><b>Credits:</b> {r.report.credits.map((c) => `${c.attribution || c.name} (${c.licence})`).join("; ")}</p>
       )}
-      {r.status === "succeeded" && <UploadPackage renderId={r.id} />}
+      <Covers r={r} comp={comp} update={update} />
+      {r.status === "succeeded" && <UploadPackage renderId={r.id} key={r.id} />}
       {r.report?.timings_s && (
         <p className="muted small">
           {r.report.encoder && `encoder ${r.report.encoder} · `}
@@ -106,8 +175,8 @@ function BeforeRender({ qa, onSeek }: { qa: QaWarning[]; onSeek: (outMs: number)
   );
 }
 
-export function RenderPanel({ projectId, flush, comp, qa = [], onSeek = () => {} }: {
-  projectId: string; flush: () => Promise<void>; comp: Composition; qa?: QaWarning[]; onSeek?: (outMs: number) => void;
+export function RenderPanel({ projectId, flush, comp, qa = [], onSeek = () => {}, update }: {
+  projectId: string; flush: () => Promise<void>; comp: Composition; qa?: QaWarning[]; onSeek?: (outMs: number) => void; update: Update;
 }) {
   const variants: HookVariant[] = comp.variants;
   const renders = useLoad(() => api.get<Render[]>(`/projects/${projectId}/renders`), [projectId]);
@@ -167,7 +236,8 @@ export function RenderPanel({ projectId, flush, comp, qa = [], onSeek = () => {}
           ))}
         </div>
       )}
-      {shown && <RenderDetails r={shown} />}
+      <PublishDetails projectId={projectId} comp={comp} update={update} />
+      {shown && <RenderDetails r={shown} comp={comp} update={update} />}
     </div>
   );
 }
