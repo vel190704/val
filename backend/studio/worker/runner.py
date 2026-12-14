@@ -370,6 +370,43 @@ def _scoreboard_ocr(ctx: JobContext) -> dict:
                             "username": n.username, "score": n.score} for n in names]}
 
 
+@handler(JobType.analyse)
+def _analyse(ctx: JobContext) -> dict:
+    """Read the HUD (round banners, spike, defusing, killfeed rows, callouts, health) and find
+    scene cuts in a recording (F1). Observations with evidence; reused while nothing changed."""
+    from studio import ocr, services
+    from studio.analysis import scan, store
+    from studio.db.models import MediaAsset
+    from studio.media.source_ref import require_source
+
+    p = ctx.payload
+    params = {"fps": float(p.get("fps") or 2.0)}
+    with session_scope() as s:
+        a = s.get(MediaAsset, p["media_id"])
+        if a is None or a.kind != "video" or not a.duration_ms or not a.width or not a.height:
+            raise ValueError("pick an ingested recording")
+        key = store.cache_key(a, scan.ANALYZER, scan.VERSION, params)
+        run = store.find_run(s, key)
+        if run is not None and not p.get("force"):
+            return {"media_id": a.id, "run_id": run.id, "cached": True, "stats": run.stats}
+        ref = services.source_fingerprint(a)
+        if ref is not None:
+            require_source(ref, rehash=False)
+        src, w, h, dur = services.source_abs_path(a), a.width, a.height, a.duration_ms
+    engine = ocr.get_engine("crops")  # fails fast with the install hint
+    ctx.progress(0.02, "reading the HUD")
+    res = scan.scan(src, w, h, dur, engine, fps=params["fps"], on_progress=ctx.progress)
+    stats = {"frames": res.frames, "ocr_reads": res.ocr_reads, "seconds": res.seconds,
+             "observations": len(res.observations)}
+    with session_scope() as s:
+        a = s.get(MediaAsset, p["media_id"])
+        assert a is not None
+        run = store.save_run(s, a, scan.ANALYZER, scan.VERSION, params, key, res.observations,
+                             stats)
+        s.commit()
+        return {"media_id": a.id, "run_id": run.id, "cached": False, "stats": stats}
+
+
 @handler(JobType.highlights)
 def _highlights(ctx: JobContext) -> dict:
     """Rank likely moments in a whole recording (comms spikes, killfeed changes, laughter in an

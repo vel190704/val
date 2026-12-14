@@ -113,7 +113,7 @@ def test_engine_missing_gives_install_hint(monkeypatch):
         return real(name, *a, **k)
 
     monkeypatch.setattr(builtins, "__import__", no_rapid)
-    monkeypatch.setattr(ocr, "_rapid", None)
+    monkeypatch.setattr(ocr, "_rapid", {})
     ocr.set_engine(None)
     with pytest.raises(ocr.OcrUnavailable, match="sync --extra ocr"):
         ocr.get_engine()

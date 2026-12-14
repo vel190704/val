@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from studio import services
 from studio.api import (
+    analysis,
     compose,
     fs,
     jobs,
@@ -57,7 +58,7 @@ def create_app() -> FastAPI:
 
     for r in (projects.router, media.router, jobs.router, renders.router, fs.router,
               compose.router, library.router, players.router, versions.router,
-              presets.router):
+              presets.router, analysis.router):
         app.include_router(r, prefix="/api")
     return app
 

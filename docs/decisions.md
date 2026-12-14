@@ -321,3 +321,39 @@ Fixes for what the Phase D audit found, each with a regression test.
   - Chat OCR: see D-030. The real recordings are replays without chat.
   - Long-recording drift: not measurable yet. The only real recordings are 14.5 s; over them, replay-clock ticks stayed within one frame (D-038). A one-number offset (D-027) is still unverified for long recordings.
   - Docker: the CPU images build and render a valid dual-POV Short with ffmpeg 5.1 (see D-023). The GPU image is still unbuilt.
+
+## D-044 Phase F architecture; F1a: HUD text events (2026-12-14)
+**Phase F plan.** Analysis results are *evidence*, kept in the DB, never written into project.json until the creator accepts a proposal.
+- Order: F1a (local HUD text + scene cuts, evidence store, review UI) → F1b (`VisionProvider` interface, opt-in Claude vision on candidate windows only, a cost estimate and approval per run) → F2 incidents (cross-POV via sync offsets, transcripts, highlights) → F3 ranking with creator feedback → F4 POV choice → F7 proposal skeleton → F5 memes → F6 music/SFX → F7 complete.
+- Not added yet: GPU OCR (`onnxruntime-gpu`, +1 GB of CUDA libraries), a local vision-language model (3–6 GB disk, 4–6 GB VRAM), torch embeddings. ~10 GB of disk is free.
+
+**F1a** (`studio/analysis/`). Probing the real replays showed that the useful VALORANT events are *text*, which local OCR reads well:
+- round banners (`DEFENDERS WON`);
+- `SPIKE DEFUSED` / `PLANTED`;
+- `<name> DEFUSING` / `PLANTING`;
+- `BUY PHASE`;
+- killfeed rows (names);
+- minimap callouts (`C Long`);
+- the health number (noisier).
+
+So F1a reads those, no vision model needed.
+- **Sampling** (`scan.py`): one streamed decode at 2 fps, 1280 px wide.
+  - Each HUD region (`hud_text.REGIONS`, fractions of a 16:9 frame) is OCR'd only when its pixels changed, and at most once a second (callouts every 3 s). An unchanged crop repeats the previous readings without OCR, so a banner that stays up is one observation spanning it.
+  - Sources under 600 px tall get their crops upscaled 2× (an 848×478 recording lost its killfeed rows otherwise).
+- **OCR speed:** RapidOCR's default detector scales the *shortest* side up to 736 px, so a 50×384 crop took ~1 s. The `crops` profile limits the longest side instead: 55–100 ms a read, same text. The chat, scoreboard and replay-clock jobs keep the default profile.
+- **Parsing** (`hud_text.py`, pure): letters-only fuzzy matching (OCR drops spaces and misreads letters: "DEFEND ERSWON", "BUYPHASE", "YOUOIAVETHE SPIKE").
+  - `<name> DEFUSING` keeps the name *as read*; matching it to a player is F2's job.
+  - A killfeed row needs two names in separate OCR boxes (name | weapon icon | name). That drops cooldown numbers and one-box overlays like "Shooting Error". It records which names the row shows, never who killed whom.
+  - Health is the last number of the row ("50 100" = shield, health); glued digits are dropped.
+- **Observations** (`events.py`): repeated readings merge into one observation (fuzzy for killfeed rows and callouts).
+  - Confidence = mean OCR confidence, ×0.6 when read in a single frame.
+  - `basis: observed`, except `health_drop` (between two *stable* readings, so one misread digit can't fake a hit), which is `interpreted`.
+  - Scene cuts = frame differences far above the recording's usual motion.
+- **Store:** tables `analysis_runs` (cache key = recording fingerprint + analyzer version + params; a re-run with nothing changed costs nothing) and `observations` (verdict none / confirmed / rejected / corrected, plus the corrected value).
+- **API:** `POST /media/{id}/analyse` (job `analyse`), `GET /media/{id}/observations`, `PATCH /observations/{id}`.
+- **UI:** Clip step → *Gameplay evidence*: each line has time, icon, plain words, confidence and "(inferred)" where it applies; ✓ / ✗ / ✎; *use* sets the clip from 8 s before to 2 s after. The raw OCR text is in the tooltip.
+- **Real footage** (both POVs of the first project, 14.5 s each):
+  - POV 1: defusing 0–6 s, round over (defenders) 6–12 s, spike defused 10–12 s, buy phase 14 s, plus a killfeed row and two health drops.
+  - POV 2: round over 7–12 s, two killfeed rows, "you have the spike" at 14 s.
+  - Took 6.7 s (1280×720) and 13 s (848×478, upscaled crops) for 14.5 s of footage, CPU only, about 1 GB RAM.
+- **Not yet:** the round timer and score, agent recognition, plant/defuse *progress* bars and non-default HUD layouts. Live (non-replay) recordings are untested; they may place the banner differently.

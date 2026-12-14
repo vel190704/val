@@ -1,6 +1,6 @@
 # Enhancement roadmap: status and plan
 
-Status of the enhancement roadmap against the code as of 2026-12-14 (after M1–M6, D-036 and phases A1–E, D-037..D-043).
+Status of the enhancement roadmap against the code as of 2026-12-14 (after M1–M6, D-036, phases A1–E and F1a, D-037..D-044).
 **Done** = works today · **Partial** = the base exists, the item needs more · **New** = not started.
 Items marked ⚠ have a concern noted under *Concerns*.
 
@@ -17,6 +17,7 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 | **C** ✅ | Done (D-041): music tempo/beat + energy mood, beat-aligned music start and zoom punches · meme bounce / bob / shake / pulse + HUD-cover warning and free-spot placement · profanity mask + mute/bleep · cover-frame ideas · saved upload details | Content quality |
 | **D** ✅ | Done (D-042): presets of any project parts (layout, captions, memes, audio mix, music, branding, transitions, intro/outro…) · transitions at hook switches (flash, dip, zoom, whip + whoosh) · intro (player cards, title slam) and outro (follow card) over the gameplay · version history (autosaves, named versions, restore; a snapshot before every bulk change) | Scale |
 | **E** ✅ | Done (D-043): true peak measured after AAC · moving the clip start moves every timed item · teammate POV preview = render (and a dual-POV render stutter fixed) · library delete protection, portable presets · one overlay geometry for components + QA · Auto Fix suggestions (meme spot, caption position, clip range) you review and apply · real-footage checks (chat OCR needs a non-replay recording; long-recording drift still unmeasured) | Reliability before more features |
+| **F** ◐ | Creative intelligence (D-044). **F1a done**: HUD text events (round result, spike, defusing/planting, buy phase, killfeed rows, callouts, health drops) + scene cuts as evidence with confidence, cached per recording, confirm / reject / correct in the Clip step. **Next:** F1b vision provider (opt-in) → F2 incidents → F3 ranking → F4 POV choice → F5 memes → F6 music/SFX → F7 proposals | Everything creative needs to know what happened |
 
 ## Status by section
 

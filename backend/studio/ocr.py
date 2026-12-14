@@ -15,6 +15,8 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Literal, Protocol
 
+import numpy as np
+
 Channel = Literal["team", "all", "party"]
 
 
@@ -29,7 +31,7 @@ class OcrBox:
 
 
 class OcrEngine(Protocol):
-    def read(self, image: Path) -> list[OcrBox]: ...
+    def read(self, image: Path | np.ndarray) -> list[OcrBox]: ...  # a file or an RGB array
 
 
 class OcrUnavailable(RuntimeError):
@@ -46,13 +48,14 @@ def set_engine(engine: OcrEngine | None) -> None:
 
 
 class _Rapid:
-    def __init__(self) -> None:
+    def __init__(self, **kw: object) -> None:
         from rapidocr_onnxruntime import RapidOCR  # optional install
 
-        self._r = RapidOCR()
+        self._r = RapidOCR(**kw)
 
-    def read(self, image: Path) -> list[OcrBox]:
-        result, _ = self._r(str(image))
+    def read(self, image: Path | np.ndarray) -> list[OcrBox]:
+        # RapidOCR takes a path or a BGR array
+        result, _ = self._r(str(image) if isinstance(image, Path) else image[..., ::-1].copy())
         out = []
         for box, text, score in result or []:
             xs = [p[0] for p in box]
@@ -61,23 +64,28 @@ class _Rapid:
         return out
 
 
-_rapid: _Rapid | None = None
+_rapid: dict[str, _Rapid] = {}
+# "default": whole frames / upscaled regions (chat, scoreboard, replay clock).
+# "crops": small HUD crops (analysis/scan.py). RapidOCR's detector scales the *shortest* side up
+# to 736 px by default, which turns a 50x384 strip into ~736x5600 and costs ~1 s; limiting the
+# longest side reads the same text 12-25x faster.
+PROFILES: dict[str, dict] = {"default": {},
+                             "crops": {"det_limit_type": "max", "det_limit_side_len": 960}}
 
 
-def get_engine() -> OcrEngine:
-    global _rapid
+def get_engine(profile: str = "default") -> OcrEngine:
     if _override is not None:
         return _override
-    if _rapid is None:
+    if profile not in _rapid:
         try:
-            _rapid = _Rapid()
+            _rapid[profile] = _Rapid(**PROFILES[profile])
         except ImportError as e:
             raise OcrUnavailable(
                 "OCR isn't installed. It needs RapidOCR (about 100 MB, runs locally): "
                 "`uv --directory backend sync --extra ocr` (or `make setup`), "
                 "then restart the worker."
             ) from e
-    return _rapid
+    return _rapid[profile]
 
 
 # ---------- text rows ----------
@@ -88,6 +96,7 @@ class Row:
     text: str
     conf: float
     y: float  # vertical centre (px)
+    parts: int = 1  # how many OCR boxes were joined (a killfeed row: name | icon | name)
 
 
 def group_rows(boxes: Iterable[OcrBox]) -> list[Row]:
@@ -109,7 +118,7 @@ def group_rows(boxes: Iterable[OcrBox]) -> list[Row]:
         r.sort(key=lambda b: b.x0)
         text = " ".join(b.text.strip() for b in r if b.text.strip())
         conf = min(b.conf for b in r)
-        out.append(Row(text, conf, sum((b.y0 + b.y1) / 2 for b in r) / len(r)))
+        out.append(Row(text, conf, sum((b.y0 + b.y1) / 2 for b in r) / len(r), len(r)))
     return [r for r in out if r.text]
 
 

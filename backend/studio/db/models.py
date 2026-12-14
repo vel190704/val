@@ -60,6 +60,7 @@ class JobType(StrEnum):
     highlights = "highlights"
     assist = "assist"
     cleanup_scan = "cleanup_scan"
+    analyse = "analyse"
 
 
 # game | my_mic | voice_chat | music | ignore | player:<id>
@@ -247,3 +248,39 @@ class Player(SQLModel, table=True):
     main_agent_id: str | None = None  # just a default for new rosters
     notes: str | None = None
     created_at: datetime = _ts()
+
+
+class AnalysisRun(SQLModel, table=True):
+    """One analysis of one recording (F1). Reused while the recording, the analyzer version and
+    the parameters are the same (`cache_key`), so re-running costs nothing."""
+
+    __tablename__ = "analysis_runs"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    media_id: str = Field(foreign_key="media_assets.id", index=True)
+    analyzer: str  # hud_text
+    version: int
+    cache_key: str = Field(index=True)  # fingerprint + analyzer + version + params
+    params: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    stats: dict | None = Field(default=None, sa_column=Column(JSON))  # frames, OCR reads, seconds
+    created_at: datetime = _ts()
+
+
+class Observation(SQLModel, table=True):
+    """Something seen in a recording, with its evidence (F1, rule 6). `basis`: observed (read off
+    the screen) or interpreted (derived from readings). `verdict` is the creator's: none |
+    confirmed | rejected | corrected (then `corrected` holds their value)."""
+
+    __tablename__ = "observations"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    run_id: str = Field(foreign_key="analysis_runs.id", index=True)
+    media_id: str = Field(foreign_key="media_assets.id", index=True)
+    t_ms: int = Field(index=True)  # recording time
+    end_ms: int
+    kind: str = Field(index=True)
+    value: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    confidence: float
+    basis: str = "observed"
+    evidence: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    verdict: str = "none"
+    corrected: dict | None = Field(default=None, sa_column=Column(JSON))
+    updated_at: datetime = _ts()
