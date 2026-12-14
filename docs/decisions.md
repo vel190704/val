@@ -88,7 +88,7 @@ Remotion 4.0.549 (all `remotion`/`@remotion/*` pinned to the same exact version,
 - The base video is encoded at high quality (CQ/CRF 16) because Remotion re-encodes it once more with captions. Generational loss at CRF 16→18 is invisible.
 - Audio: every track → 48 kHz stereo float, `adelay` for timeline position, `apad`+`atrim` to the exact clip length, gain, fades. Source streams share one seeked input. Music loops with `-stream_loop -1`.
 - Ducking: `sidechaincompress` keyed by the tracks whose kind or label is in `duck_under`. A compressor's reduction depends on the sidechain's level, so `music_gain_ducked` is approximate: the ratio is derived assuming comms around −20 dBFS. Tested: a band-isolated music tone drops > 4 dB under comms.
-- Loudness: two-pass `loudnorm` (measure → linear normalise) to −14 LUFS / −1 dBTP. Silent mixes skip normalisation. Validation tolerates ±1.5 LU and +0.8 dB true-peak overshoot after AAC encoding.
+- Loudness: two-pass `loudnorm` (measure → linear normalise) to −14 LUFS / −1 dBTP. Silent mixes skip normalisation. Validation tolerates ±1.5 LU and +0.8 dB true-peak overshoot after AAC encoding (amended by D-043: the encoded Short is measured and fixed, +0.1 dB tolerance).
 - Golden frames: 270×480 PNGs in `backend/tests/golden/`, compared with ffmpeg's SSIM (≥ 0.95, so NVENC vs libx264 in CI still passes). Regenerate with `STUDIO_UPDATE_GOLDENS=1`.
 
 ## D-019 Render pipeline + Remotion bridge (2026-12-07)
@@ -124,6 +124,7 @@ Remotion 4.0.549 (all `remotion`/`@remotion/*` pinned to the same exact version,
 - `CLIPS_DIR` (required, from `.env`) is mounted **read-only** at `/clips` and is the only source root; storage is a bind mount (`STORAGE_DIR`, default `./storage/docker`, separate from native storage because the DB holds container paths).
 - `STUDIO_FORCE_ENCODER` and `STUDIO_NODE_BIN` now go through Settings, so `.env` works for them too.
 - **Not built locally** (the dev laptop has ~2 GB free). Validated with `docker compose config` only. Debian's ffmpeg is 5.1 vs 8.0 natively; all filters used exist in 5.1. The first real build is part of the tester checklist.
+- **Built 2026-12-14 (D-043, E7):** both CPU images build (backend 4.0 GB, web 0.8 GB). Inside the backend image, `studio render` of a generated dual-POV Short with captions came out VALID on Debian's ffmpeg 5.1 (loudness −14.0 LUFS, true peak −12.9 dBTP, A/V +0/−1 ms). The GPU variant (`compose.gpu.yaml`, CUDA libraries) and the full `docker compose up` stack are still unbuilt.
 
 ## D-024 Hooks = an edit list, authored on the clip timeline (2026-12-10)
 - Cold open, freeze frames, instant replays and speed ramps change *time*, so they live in `hooks` (not `overlays`). FreezeFrame/Replay were moved out of the overlay union: no saved project used them (M1 rendered none).
@@ -166,7 +167,8 @@ Remotion 4.0.549 (all `remotion`/`@remotion/*` pinned to the same exact version,
 - `chat_card` overlay: sender name + optional `sender_player_id` (roster link), message, channel (`team` / `all` / `party`, each with its own colour), highlight, position. Cards visible at the same time at one position stack like a chat log, oldest on top. Rule 3: a roster sender shows agent portrait + username; an unknown sender shows the name with a neutral "?" badge.
 - **OCR is local and optional.** RapidOCR (PP-OCR models on onnxruntime, which faster-whisper already pulls in) is not a declared dependency yet: it adds ~100 MB and the install needs the owner's OK. Without it the jobs fail with an install hint; everything else works, and chat cards can always be typed by hand. The engine sits behind a small `OcrEngine` protocol, so tests use a fake one and another engine can be swapped in.
 - **Chat from video** (`POST /projects/{id}/ocr/chat` → `chat_ocr` job): samples the chat box of the source at 2 fps (cropped, 2× upscaled), OCRs each frame, joins boxes on one text line, parses `(Team) Name: msg` / `Name (Team): msg` (tolerating OCR-mangled tags like "Tearn"), merges repeated readings (≥ 0.85 similar) keeping the most confident one, and matches senders to the roster (fuzzy, #TAG ignored). Returns **drafts only**. Lines without a channel tag (kill notices, system text) are dropped on purpose: missing a line is better than inventing one (rule 6). Drafts seen in a single frame or under 85 % confidence are marked ⚠ and start unticked.
-- The default chat region (`x 0.01, y 0.55, w 0.36, h 0.30` of the frame) is a guess for VALORANT's default HUD; the editor exposes it because chat position/size are user settings. Not yet checked against real footage.
+- The default chat region (`x 0.01, y 0.55, w 0.36, h 0.30` of the frame) is a guess for VALORANT's default HUD; the editor exposes it because chat position/size are user settings.
+- **Real footage (E7, 2026-12-14):** the only real recordings so far are VALORANT *replays*, which don't show the chat. On both (29 frames each, ~31 s of OCR for 14.5 s) the region caught the replay clock and a nameplate; every row was rejected (no channel tag), so 0 drafts and nothing invented. Reading real chat is still unverified: it needs a live (non-replay) recording with chat. In replay recordings the default region also overlaps the replay bar.
 - **Roster from scoreboard** (`POST /projects/{id}/ocr/scoreboard {at_ms | path}`): a frame of the recording or a screenshot under a source root. Each OCR box is one candidate (joining boxes into rows glued header words onto names); headers and numbers are dropped; names are matched against the Players list, one candidate per player. Agents aren't read: that would mean matching Riot's icon art. The creator picks agents.
 
 ## D-031 Hide non-friends + blur boxes (2026-12-13)
@@ -181,11 +183,11 @@ Remotion 4.0.549 (all `remotion`/`@remotion/*` pinned to the same exact version,
 - Signals within 4 s merge into a moment; score = Σ weight × score, × 1.5 per extra kind that agrees. Each moment suggests `[first − 10 s, last + 5 s]` as a clip. The Clip step shows them with "use" buttons. Changing the clip now trims overlays and hooks as well as captions, so a shorter clip still validates.
 
 ## D-033 Edit-by-chat (2026-12-13)
-- `POST /projects/{id}/assist {brief}` → `assist` job: Claude proposes an **RFC 6902 JSON Patch** to project.json; the editor shows the summary, a line per operation and the model's "uncertain" list; **Accept all** posts it to `POST /projects/{id}/composition/patch {patch, base_hash}`, which re-applies it with the same validation as a manual edit (409 if the project changed since the proposal). Accept-all-or-nothing on purpose: patch operations on arrays shift indexes, so cherry-picking them could apply edits to the wrong items.
+- `POST /projects/{id}/assist {brief}` → `assist` job: Claude proposes an **RFC 6902 JSON Patch** to project.json; the editor shows the summary, a line per operation and the model's "uncertain" list; **Accept all** posts it to `POST /projects/{id}/composition/patch {patch, base_hash}`, which re-applies it with the same validation as a manual edit (409 if the project changed since the proposal). Originally accept-all-or-nothing, because patch operations on arrays shift indexes; *superseded by D-040*: individual changes can be accepted (`select_ops` re-addresses them by item id).
 - **Model:** `claude-opus-5-5` at effort `high` (`STUDIO_LLM_MODEL`, `STUDIO_LLM_EFFORT`), through the official `anthropic` SDK, with server-side refusal fallbacks on (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`). The system prompt (rules + the Composition JSON Schema) never changes, so it is prompt-cached. Credentials: `ant auth login` or `ANTHROPIC_API_KEY`.
 - The SDK is an **optional install** (like OCR, D-030): not added as a dependency without the owner's OK. Without it the job fails with the install hint; the rest of the app is unaffected.
 - **What the model sees:** the brief, project.json (word timings dropped), the latest highlight moments inside the clip, and the meme/SFX library list. Never the video or audio. The panel says so.
-- **Guard rails, checked on the patched result** (so replacing a parent object can't sneak changes through): identity, sources, output, roster, privacy, narration, music, audio-track identity fields and transcript track ids must be unchanged; new asset ids must exist in the library; the result must pass the schema + project validation. A rejected patch is sent back to the model once with the error; then the job fails.
+- **Guard rails, checked on the patched result** (so replacing a parent object can't sneak changes through): identity, sources, output, roster, privacy, narration, music, audio-track identity fields, transcript track ids, the swear filter and upload details (D-041), and the clip's source and start (`clip.source_id`, `clip.in_ms`, E2: moving the start would have to move every timed item; `clip.out_ms` may change) must be unchanged; new asset ids must exist in the library; the result must pass the schema + project validation. A rejected patch is sent back to the model once with the error; then the job fails.
 - Not built: multi-turn chat (each brief is one proposal), and vision input (the spec puts vision LLM "only on top of" the cheap signals).
 
 ## D-034 Hook variants (2026-12-13)
@@ -278,3 +280,44 @@ Two kinds of check, both **warnings** (shown with a hint; never fail a render, n
   - Intro/outro texts go through the swear-filter mask.
 - **QA** (D-039) also checks the intro/outro boxes and the hook labels ("wait for it…", "REPLAY") as text items. The QA box for the label was wrong: a centred flex item with `marginTop: −380` moves up 190 px, not 380, so its centre is y≈770; now fixed.
 - Checked on a copy of the first real project (cold open + replay + whip + title slam + follow card): render valid, no QA warning from the new parts. The frames confirmed the whip has no black edges and the slam clears the label and crosshair.
+
+## D-043 Reliability, timeline integrity, editing QA (Phase E, 2026-12-14)
+Fixes for what the Phase D audit found, each with a regression test.
+- **E1 True peak after AAC** (`audio_mix.encode_peak_safe`). The −1 dBTP ceiling held on the WAV, but AAC encoding overshot: the first real Short measured +0.3 dBTP after encoding.
+  - The muxed Short is now measured and fixed in up to 6 passes. First the loudnorm ceiling is lowered and the premix re-normalised (up to 3 steps, at most 6 dB). That keeps loudness closer than plain attenuation: ceiling −3 gave −15.8 LUFS, attenuation −16.7. If that runs out, the encoded audio is turned down.
+  - The report records `encoded {passes, true_peak_dbtp, ceiling_db, gain_db}`.
+  - Validation allows +0.1 dB over the target now (was +0.8). When the Short had to be turned down to meet the peak, missing the loudness target is a warning, not a failure.
+  - Fixture: quiet noise bursts at ≈ −37 LUFS, which need +23 dB and limiting.
+  - Real project copy: +0.3 → −2.2 dBTP at −15.2 LUFS, 2 passes.
+- **E1 Whoosh parity.** Preview and render place the transition whoosh the same way: `transition_sfx` ↔ `transitionSfx`, centred on the switch, at most 1.5 s, pinned in `timeline.cases.json`. SFX overlays and meme-video audio stop at their overlay's end in the preview too, as in the mix.
+- **E1 Track labels.** OBS track titles `music` / `bgm` / `spotify` map to the `music` label.
+- **E2 Moving the clip** (`rebase.ts` ↔ `rebase.py`, pinned by `rebase.cases.json`). Changing the clip start shifts everything on the clip timeline so it stays on the same moment of the recording: captions and word times, overlays, hooks (variants too), narration/SFX tracks, music and the cover time. Source-relative fields (source tracks, sync offsets) don't move.
+  - Items cut at either end are clipped and keep a minimum length: cold open 300 ms, replay 200 ms, speed ramp 100 ms.
+  - A word stays if its midpoint is inside the clip; the line's text is rebuilt from the remaining words.
+  - An SFX whose start is cut is dropped.
+  - Music that would start before the clip gets a later `source_offset_ms` instead.
+  - The cover time moves through the edit list (null if it's gone).
+  - It's one undo step with notes on what was shortened or dropped. The AI may not change `clip.in_ms` / `source_id`.
+- **E3 Teammate POV timing** (`pov_window` ↔ `pov.ts`, pinned by `pov.cases.json`). The preview now does what the render does: black until the teammate's recording starts, its last frame held after it ends, audio silent before it starts. Before, the preview clamped the start to 0 and played out of sync.
+  - **Render bug found by the new frame test:** in the dual-POV base, the two inputs reached `vstack`/`overlay` with different timebases. ms-rounded MKV timestamps on one side, `fps` + `tpad` on the other. Framesync then repeated and dropped main-POV frames, stalling it where the teammate's recording ended. Both chains are now `fps=<out>,setpts=PTS-STARTPTS`.
+  - `test_pov_frames` checks every output frame's identity (±0) and compares preview stills with render frames. It fails with the fix reverted. **Dual-POV Shorts rendered before this should be rendered again.**
+- **E4 Library references** (`studio/references.py`). A library item can't be deleted while a project, preset, saved version or the brand kit uses it. `DELETE` answers 409 with the dependents, and the Library page lists them with links and delete buttons.
+  - Presets keep library files only: project music, logos and whooshes are left out with a note, never a project path.
+  - Audio-mix presets match tracks by label. An `(unlabelled)` entry covers unlabelled tracks; older presets fall back to their source/speaker entry.
+  - Apply returns `{composition, notes}` saying what matched.
+- **E5 One geometry** (`geometry.ts`). Overlay positions and sizes (captions, chat stack, dialogue, title bar, logo/handle, meme, hook labels) are constants and box functions that both the components and the QA use. Intro/outro (`introOutro.ts`) and POV tags (`povLabels.ts`) already worked this way.
+  - Found on the way: the web app's stylesheet sets `box-sizing: border-box` and the headless render has none. Padded boxes with a max width came out wider in the render than in the preview (a chat card at its 900 px limit: 935 px). The components now set it explicitly.
+  - The hook label is positioned explicitly (centre y 770) instead of a flex margin.
+  - `textWidth` counts spaces as 0.28 em, measured against rendered text.
+  - `test_geometry` renders each overlay and checks its drawn bounding box against the QA box. Edges are within ~15 px; wrapped text widths are within 15 %.
+- **E6 Auto Fix** (`autofix.ts`, Render step → *Suggest fixes*). For what QA finds, concrete changes, each shown as from → to with its reason:
+  - a meme moves to the nearest free spot (no HUD, YouTube UI or other overlay then);
+  - captions get the cheapest position/offset that clears the HUD and UI;
+  - with a teammate POV, the clip range shrinks to where their recording exists (via the E2 rebase, with its notes).
+  - A suggestion is only offered if it reduces the warnings it targets. QA warnings now carry `ids` naming the items involved.
+  - Nothing changes until the creator ticks fixes and applies them. A version "before Auto Fix" is saved first, and the change is one undo step.
+  - On the first real project (with the D-038 sync and cut bands) the three suggestions cleared every QA warning.
+- **E7 Real footage.**
+  - Chat OCR: see D-030. The real recordings are replays without chat.
+  - Long-recording drift: not measurable yet. The only real recordings are 14.5 s; over them, replay-clock ticks stayed within one frame (D-038). A one-number offset (D-027) is still unverified for long recordings.
+  - Docker: the CPU images build and render a valid dual-POV Short with ffmpeg 5.1 (see D-023). The GPU image is still unbuilt.

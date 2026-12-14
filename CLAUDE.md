@@ -2,7 +2,7 @@
 
 A local web app that turns recorded VALORANT gameplay into edited, captioned 1080×1920 Shorts.
 The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs/decisions.md`
-(that log wins over the prompt where they differ). M1–M6 are implemented; D-027..D-029 cover M3, D-030..D-031 M4, D-032..D-033 M5, D-034..D-035 M6, D-036 first-Short fixes, D-037 recording cleanup (roadmap A1), D-038 replay-clock sync (A2), D-039 QA warnings (A3), D-040 undo/redo + picking AI changes + layout polish (B), D-041 content quality (C), D-042 scale (D: versions, presets, transitions, intro/outro); see `docs/ROADMAP.md`. YouTube upload is deliberately not built (D-035).
+(that log wins over the prompt where they differ). M1–M6 are implemented; D-027..D-029 cover M3, D-030..D-031 M4, D-032..D-033 M5, D-034..D-035 M6, D-036 first-Short fixes, D-037 recording cleanup (roadmap A1), D-038 replay-clock sync (A2), D-039 QA warnings (A3), D-040 undo/redo + picking AI changes + layout polish (B), D-041 content quality (C), D-042 scale (D: versions, presets, transitions, intro/outro), D-043 reliability (E: true peak after AAC, clip rebase, POV timing, library references, shared geometry, Auto Fix); see `docs/ROADMAP.md`. YouTube upload is deliberately not built (D-035).
 
 ## Commands
 | Command | What it does |
@@ -51,9 +51,10 @@ polled by one `studio worker` process (no Redis/Celery).
 - Dual-POV polish: separator + POV tags are a Remotion overlay (`overlays/DualDecor.tsx`, slots in `povLabels.ts`), same in preview and render; rounded PiP = `layout_ffmpeg.round_mask` in the render, CSS in the preview. Render props carry `povDims` (cleaned sizes).
 - Phase C: `hud.ts` (VALORANT HUD zones mapped through cleanup + layout → `hud` QA warning, `freeSpot`); `profanity.ts` ↔ `studio/profanity.py` (`profanity.cases.json`; mask on screen in `maskComposition`, mute/tone in the mix via `MixTrack.mute_ranges`); `studio/beats.py` (tempo + first beat + energy; stored on library items and in `audio.music.bpm/beat_offset_ms`) ↔ `beats.ts` (grid on the output timeline, `beatGrid` prop for meme pulse); `render/cover.py` (cover ideas in the report); `composition.publish` (saved upload details, `publish.package` prefers them).
 - Phase D: `studio/versions.py` (snapshots in `compose.save_composition`: autosave ≥5 min, labelled before bulk changes; `api/versions.py`); `studio/presets.py` (`PARTS`, `capture` strips project-specific ids, `apply`; `api/presets.py`); `composition.transition` (not in hooks, so variants keep it) → `transitions.ts` + `overlays/TransitionLayer.tsx`, whoosh in `pipeline._mix_tracks` at `timeline.switch_times` ↔ `switchTimes`; `intro`/`outro` → `introOutro.ts` (boxes, `slamY` keeps off crosshairs) + `overlays/IntroOutro.tsx`, QA'd as text.
+- Phase E: `audio_mix.encode_peak_safe` (measure the muxed AAC, lower the loudnorm ceiling / attenuate); `rebase.ts` ↔ `studio/rebase.py` (`rebase.cases.json`; ClipPanel moves the clip through it); `timeline.pov_window` ↔ `pov.ts::povSegments` (`pov.cases.json`; black lead-in / held last frame, preview = render); `studio/references.py` (who uses a library item; DELETE → 409 + dependents); `geometry.ts` = the overlay boxes the components *and* qa.ts use (`test_geometry` renders them); `autofix.ts` (`suggestFixes` / `applyFixes`, Render step).
 - M6: `Composition.variants` + `with_variant()`; `studio/variants.py` (suggestions), `services.queue_render` (variant + batch), `/renders/batch`, `/batches/{id}`, `studio/publish.py` (upload package).
 - Identity (D-028): `players` table (person) ≠ `roster.players[].agent_id` (per Short) ≠ `Source` (recording). Portraits come only from the library (`agent_portrait`), never bundled.
-- `docker/`, `compose.yaml`, `compose.gpu.yaml`: untested build (no disk locally); see D-023.
+- `docker/`, `compose.yaml`, `compose.gpu.yaml`: CPU images build and render (checked once, D-023/D-043); the GPU image and the full compose stack are untested.
 - `studio/db/models.py`: Project, MediaAsset, AudioStream, Job, Render. Audio labels: `game|my_mic|voice_chat|music|ignore|player:<id>`. OBS track titles pre-fill labels via `guess_audio_label`.
 
 ## Media flow
@@ -78,6 +79,7 @@ polled by one `studio worker` process (no Redis/Celery).
 - NVENC verified working on the RTX 4060 with Ubuntu ffmpeg 8.0.1; `STUDIO_FORCE_ENCODER=libx264` forces the fallback.
 - Never use `-avoid_negative_ts make_zero` on re-encodes to MKV: it zeroes the first DTS, so B-frame delay makes every stream start at ~50 ms and breaks "extract t=0 == window.start_ms". Tests assert `start_time == 0`.
 - Contact sheet = 16 sequential single-frame seeks + one tile pass. A single process with 16 seeked inputs used ~750 MB at 1080p; keyframe-only decode repeated frames.
+- Components must set `boxSizing: "border-box"` themselves: the web stylesheet sets it globally, the headless render has no stylesheet (D-043).
 - `pnpm --silent typecheck` hides tsc's error output: check the exit status (or drop `--silent`).
 - `get_settings()` is cached: tests must use the `storage` fixture (sets env + clears cache).
 - Windows NTFS partition mounts read-only if Windows hibernated / Fast Startup is on. Reference mode copes; nothing should ever try to write there.

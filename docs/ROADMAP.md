@@ -1,6 +1,6 @@
 # Enhancement roadmap: status and plan
 
-Status of the enhancement roadmap against the code as of 2026-12-14 (after M1–M6, D-036 and phases A1–D, D-037..D-042).
+Status of the enhancement roadmap against the code as of 2026-12-14 (after M1–M6, D-036 and phases A1–E, D-037..D-043).
 **Done** = works today · **Partial** = the base exists, the item needs more · **New** = not started.
 Items marked ⚠ have a concern noted under *Concerns*.
 
@@ -16,6 +16,7 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 | **B** ✅ | Layout polish (done, D-040): separator, rounded PiP corners, POV name + agent tags · accept/reject individual AI changes · undo/redo (layout presets moved to D) | Editing comfort |
 | **C** ✅ | Done (D-041): music tempo/beat + energy mood, beat-aligned music start and zoom punches · meme bounce / bob / shake / pulse + HUD-cover warning and free-spot placement · profanity mask + mute/bleep · cover-frame ideas · saved upload details | Content quality |
 | **D** ✅ | Done (D-042): presets of any project parts (layout, captions, memes, audio mix, music, branding, transitions, intro/outro…) · transitions at hook switches (flash, dip, zoom, whip + whoosh) · intro (player cards, title slam) and outro (follow card) over the gameplay · version history (autosaves, named versions, restore; a snapshot before every bulk change) | Scale |
+| **E** ✅ | Done (D-043): true peak measured after AAC · moving the clip start moves every timed item · teammate POV preview = render (and a dual-POV render stutter fixed) · library delete protection, portable presets · one overlay geometry for components + QA · Auto Fix suggestions (meme spot, caption position, clip range) you review and apply · real-footage checks (chat OCR needs a non-replay recording; long-recording drift still unmeasured) | Reliability before more features |
 
 ## Status by section
 
@@ -90,7 +91,7 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 ### P5
 **16. Publishing prep**: title / description / hashtags **Done** (upload package) · cover frame **Done** (3 ideas per render) · vertical mobile preview **Partial** (preview + safe-zone guide) · manual approval **Done** (nothing is ever uploaded automatically) · saved publishing metadata **Done** (`composition.publish`).
 
-**17. Project + assets**: saved state **Done** · source recordings preserved **Done** (read in place) · asset dependencies **Partial** (credits list) · player profiles **Done** · meme/SFX libraries **Done** · version history **Done** (D: autosaves, named versions, restore) · reopen + edit **Done**.
+**17. Project + assets**: saved state **Done** · source recordings preserved **Done** (read in place) · asset dependencies **Done** (credits list; E4: library items can't be deleted while a project, preset, version or the brand kit uses them) · player profiles **Done** · meme/SFX libraries **Done** · version history **Done** (D: autosaves, named versions, restore) · reopen + edit **Done**.
 
 ## Concerns
 - **Side-by-side in 9:16.** Two POVs side by side are 540 px wide each: the HUD and crosshair become unreadable. Stacked or PiP fit vertical video; drop this item unless there's a specific use for it.
