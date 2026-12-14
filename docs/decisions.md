@@ -877,3 +877,78 @@ G3 adds what was missing, each tied to evidence.
 **Editor:** Hooks step: a *Callouts* list (text, times, ▶, remove; evidence on hover) and *+ Callout at playhead*. Transitions: presets Clean (cut), Punchy (zoom 220 ms), Comic (flash 160 ms), Cinematic (dip 420 ms), Hype (whip 260 ms).
 
 **Not done:** "better motion graphics" beyond the slam and the existing components; animated player identification beyond what exists (roster cards at the intro, dual labels). There's nothing to anchor a name to a player on screen without vision.
+
+## D-055 — G4: multi-turn editing with the assistant (2026-12-14)
+
+Before G4, each brief to the assistant (M5) stood alone. The model never saw what it had proposed or what the creator kept. So "make that meme smaller" could only be guessed.
+
+**Model:**
+- An `assist_sessions` row is one conversation. An `assist_turns` row is one brief → proposal → decision. Statuses:
+  - pending, proposed, failed;
+  - accepted, partial (kept indexes stored);
+  - rejected;
+  - superseded (a new brief came before a decision);
+  - undone.
+- `POST /projects/{id}/assist` adds the brief as the next turn of the latest session. It starts a new session when asked (`new_session`) or when the latest one was undone. `conversation: false` keeps the old one-off behaviour.
+
+**What the model gets** (`studio/conversation.py`, pure):
+- *History:* the last 8 turns. For each: the brief, its summary, the outcome, the kept / left-out / rejected change lines, and the error for failures.
+- *Items index:* every addressable item (overlays, freeze frames, replays, speed ramps, audio tracks, POV cuts, music drops) with its current JSON pointer, id, kind, times, label and asset. Each item also carries `added_in_turn`, worked out from the kept `add` / `replace` ops of accepted turns.
+- *A rule in the system prompt:* resolve "that / it / the one you added" to an item in the index. If more than one item fits, change nothing and ask in `uncertain`. Don't re-propose what was rejected or left out. Earlier changes are already applied.
+- The schema and the rest of the prompt are unchanged.
+
+**Accepting:**
+- `POST /composition/patch` takes `turn_id`. The turn must be `proposed`; that is checked before anything is applied, so a turn is accepted once.
+- The first accept in a session snapshots "before AI session" and stores its version id on the session. Later accepts snapshot "before AI edit" as before.
+- `PATCH /assist/turns/{id}` rejects a turn.
+- `POST /assist/sessions/{id}/undo` restores the "before AI session" version. Hand edits made since are undone too. The current state is kept first ("before undoing an AI session"), so nothing is lost. The turns are marked undone.
+
+**Editor:** the AI edit step's assistant is a conversation:
+- the turns with their outcome; the open proposal with ticks; earlier changes folded, with left-out ones crossed;
+- *Reply*, *New conversation*, and *Undo this conversation* (with a confirm).
+
+**Privacy:** unchanged. Only project text goes to the Claude API, on an explicit send, as the panel says.
+
+**Limits:**
+- The model still sees the whole project.json each turn; no truncation beyond the history cap.
+- Undo restores a version rather than reverting individual turns. Per-turn revert was left out: changes to the same item by later turns and by hand make inverse patches unreliable.
+
+## D-056 — G5: variants from the evidence (2026-12-14)
+
+M6's hook variants were fixed presets around a "payoff":
+- the strongest highlight signal;
+- else an emphasised caption word;
+- else 70 % into the clip.
+
+They didn't know what happened or why one opening might work better.
+
+**What G5 suggests** (`variants.from_evidence`, pure). It works from the strongest moment candidate (F3) overlapping the clip, ranked as in G1 (half event confidence, half entertainment).
+
+Each approach changes how the story is told: what opens, what is seen twice, what is slowed or skipped. None changes only text or a transition. An approach is offered only when its evidence is there:
+
+| Variant | Hooks | Needs |
+|---|---|---|
+| Story · teaser / freeze / slow replay / slow-mo / as it happened | G1's plan on the current clip (the clip passed as an evidence edge; a cut-down plan's hooks are shifted back with `rebase._hooks`). Banner title only if a banner was observed. | a candidate |
+| Reaction first | cold open of the reaction, no loop | reaction evidence (comms spike / transcript) |
+| Other angle replay | 0.5× replay of the payoff from the teammate POV | G2's `alt_angle`: that POV has its own evidence there, synced for sure, full coverage |
+| Slow replay | 0.5× replay of the payoff | a payoff, no replay in the story |
+| Comedy | "wait for it…" teaser + freeze before the payoff | a funny / fail category held ≥ 40 % |
+| Cinematic | 0.4× ramp over the payoff, no loop | a payoff |
+| Teaser first | cold open of the payoff | payoff ≥ 2.5 s in, no teaser in the story |
+| Fast-paced | the story's 2× fast-forwards over quiet stretches only | quiet stretches |
+| Minimal | nothing but the loop decision | — |
+
+**Rules:**
+- At most four suggestions, "Minimal" included. The rest are listed as "also possible".
+- A variant equal to the current hooks, to a saved variant or to another suggestion is dropped (ids and labels ignored), and the notes say so.
+- With no candidate overlapping the clip, the old presets are returned and labelled `basis: "presets"`.
+- `why` per variant gives the reasons, evidence ids, output length and the number of effects (`complexity`), so length and editing complexity can be compared.
+
+**API:** `POST /projects/{id}/variants/suggest` adds `basis`, `why` (reasons, evidence ids and output length per variant) and `notes`. `variants` and `payoff` are kept.
+
+**Editor:** the Variants section shows each suggestion's length, number of effects, title and first reason (all reasons on hover). The message says whether the suggestions came from the evidence or are presets.
+
+**Not done:**
+- A side-by-side preview: *edit* loads a variant into the one preview, and batch render (M6) renders the selected ones.
+- Variants of captions, music, layout (a dual-POV comparison) or the clip itself. `HookVariant` swaps hooks and the title only, and widening it would change the render and batch paths for little gain before user testing.
+- Performance feedback per variant (which one did better on the channel) is I-phase work.

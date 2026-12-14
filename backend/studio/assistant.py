@@ -305,6 +305,12 @@ short lowercase strings like "ai_freeze_1".
 emphasis on words.
 - Captions are drawn only while captions.enabled is true. If you add or change caption segments \
 and it is false, also set /captions/enabled to true.
+- This may be a conversation: "earlier turns" lists the creator's previous briefs, your \
+summaries and which of your changes they kept, left out or rejected. "items" lists every item \
+with its current JSON pointer, id and the turn that added it. Resolve "that", "it", "the one you \
+added" to an item there; if more than one item fits, change none of them and ask in "uncertain". \
+Don't propose again what the creator rejected or left out unless the new brief asks for it. \
+Earlier changes are already applied: patch the project as it is now.
 
 Reply with only a JSON object, no prose around it:
 {"summary": "<one or two sentences for the creator>", \
@@ -320,7 +326,9 @@ def schema_text() -> str:
     return json.dumps(Composition.model_json_schema(), separators=(",", ":"))
 
 
-def build_user_message(doc: dict, brief: str, moments: list[dict], library: list[dict]) -> str:
+def build_user_message(doc: dict, brief: str, moments: list[dict], library: list[dict],
+                       history: list[dict] | None = None,
+                       items: list[dict] | None = None) -> str:
     slim = copy.deepcopy(doc)
     for seg in slim.get("captions", {}).get("segments", []):
         seg.pop("words", None)  # word timings are bulky; indexes are unchanged
@@ -331,6 +339,12 @@ def build_user_message(doc: dict, brief: str, moments: list[dict], library: list
                                                               else "none"),
         "library (assets you may reference):\n" + (json.dumps(library) if library else "none"),
     ]
+    if items is not None:
+        parts.insert(2, "items (current JSON pointers):\n"
+                     + json.dumps(items, separators=(",", ":")))
+    if history:
+        parts.insert(0, "Earlier turns of this conversation (oldest first):\n"
+                     + json.dumps(history, ensure_ascii=False))
     return "\n\n".join(parts)
 
 
@@ -467,12 +481,13 @@ def _show_new_captions(doc: dict, ops: list[dict], after: dict, validate):  # no
 
 
 def propose(doc: dict, brief: str, *, moments: list[dict], library: list[dict],
-            validate, provider: Provider | None = None, retries: int = 1) -> Proposal:  # noqa: ANN001
+            validate, provider: Provider | None = None, retries: int = 1,  # noqa: ANN001
+            history: list[dict] | None = None, items: list[dict] | None = None) -> Proposal:
     """Ask for a patch; if it doesn't apply or validate, show the model the error once."""
     prov = provider or get_provider()
     library_ids = {x["id"] for x in library}
     system = SYSTEM + schema_text()
-    user = build_user_message(doc, brief, moments, library)
+    user = build_user_message(doc, brief, moments, library, history, items)
     last_err = ""
     for attempt in range(1, retries + 2):
         msg = user if not last_err else (

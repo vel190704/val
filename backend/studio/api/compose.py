@@ -185,8 +185,47 @@ def suggest_variants(project_id: str, s: Session = Depends(get_session)) -> dict
     media_id = c.source(c.clip.source_id).media_id
     moments = (last.result.get("moments", [])
                if last and last.result and last.result.get("media_id") == media_id else [])
+    ev = _evidence_variants(s, project_id, c)
+    if ev is not None:
+        return ev
     vs, why = suggest(c, moments)
-    return {"variants": [v.model_dump(mode="json") for v in vs], "payoff": why}
+    return {"variants": [v.model_dump(mode="json") for v in vs], "payoff": why,
+            "basis": "presets", "why": {}, "notes": [
+                "no moment candidate overlaps the clip: these are fixed presets around "
+                + why]}
+
+
+def _evidence_variants(s: Session, project_id: str, c) -> dict | None:  # noqa: ANN001
+    """G5: variants from the strongest moment candidate inside the clip (None if there's none)."""
+    from studio.analysis import context as cx
+    from studio.analysis import pov, store
+    from studio.api.analysis import moment_candidates
+    from studio.proposal import alt_angle
+    from studio.variants import from_evidence
+
+    m = moment_candidates(s, project_id, c)
+    inside = [x for x in m["cands"]
+              if x["end_ms"] > c.clip.in_ms and x["start_ms"] < c.clip.out_ms]
+    if not inside:
+        return None
+
+    def score(x: dict) -> float:
+        ent = ((x.get("entertainment") or {}).get("score") or 0) / 100
+        return 0.5 * (x.get("event_confidence") or 0) + 0.5 * ent
+    cand = max(inside, key=score)
+    fam = m["families"]
+    ctx = cx.describe(cand, m["incs"], fam)
+    srcs = store.pov_sources(s, project_id, c, m["g"])
+    alt, alt_why = None, ""
+    if len(srcs) > 1:  # G2: replay from the other angle only when it adds evidence + is synced
+        rec = pov.recommend(srcs, m["g"]["obs"], c.clip.in_ms, c.clip.out_ms, []).to_dict()
+        alt, alt_why = alt_angle(rec, ctx.payoff_ms)
+    vs, why, notes = from_evidence(c, cand, ctx, comms_scanned=fam["comms"] == "scanned",
+                                   transcript=bool(fam["transcript"]), alt=alt, alt_why=alt_why)
+    return {"variants": [v.model_dump(mode="json") for v in vs],
+            "payoff": f"“{cand.get('title') or 'the moment'}”"
+                      + (f" ({ctx.payoff})" if ctx.payoff else ""),
+            "basis": "evidence", "why": why, "notes": [*m["notes"], *notes]}
 
 
 # ---------- M5: edit-by-chat ----------
@@ -194,22 +233,116 @@ def suggest_variants(project_id: str, s: Session = Depends(get_session)) -> dict
 
 class AssistIn(BaseModel):
     brief: str = Field(min_length=3, max_length=4000)
+    new_session: bool = Field(False, description="G4: start a new conversation")
+    conversation: bool = Field(True, description="False = one-off proposal, no turn kept")
 
 
 class PatchIn(BaseModel):
     patch: list[dict]
     base_hash: str | None = Field(None, description="the proposal's base; 409 if it changed")
     keep: list[int] | None = Field(None, description="0-based operations to apply; None = all")
+    turn_id: str | None = Field(None, description="G4: the assistant turn being accepted")
+
+
+class TurnPatch(BaseModel):
+    status: Literal["rejected"]
 
 
 @router.post("/projects/{project_id}/assist", response_model=JobOut, status_code=201)
 def assist(project_id: str, body: AssistIn, s: Session = Depends(get_session)):
-    """Ask the assistant for an edit proposal (a JSON Patch to review, never applied here)."""
+    """Ask the assistant for an edit proposal (a JSON Patch to review, never applied here).
+    G4: the brief becomes the next turn of the project's conversation; the worker sends the
+    earlier turns and an index of the edit's items with it."""
+    from studio import conversation
+
     if compose.get_composition(services.get_project(s, project_id)) is None:
         raise HTTPException(409, "pick a clip first (no composition yet)")
-    job = queue.enqueue(s, JobType.assist, {"project_id": project_id, "brief": body.brief},
-                        project_id)
+    payload: dict = {"project_id": project_id, "brief": body.brief}
+    turn = None
+    if body.conversation:
+        sess = None if body.new_session else conversation.current_session(s, project_id)
+        if sess is None or sess.undone:
+            sess = conversation.new_session(s, project_id)
+        for t in conversation.turns(s, sess.id):
+            if t.status == "pending":
+                raise HTTPException(409, "the assistant is still answering the last brief")
+            if t.status == "proposed":  # a new brief without deciding: the old one lapses
+                t.status = "superseded"
+                s.add(t)
+        turn = conversation.add_turn(s, sess, body.brief)
+        payload["turn_id"] = turn.id
+    job = queue.enqueue(s, JobType.assist, payload, project_id)
+    if turn is not None:
+        turn.job_id = job.id
+        s.add(turn)
+        s.commit()
     return JobOut.of(job)
+
+
+@router.get("/projects/{project_id}/assist/session")
+def assist_session(project_id: str, s: Session = Depends(get_session)) -> dict:
+    """The current conversation (the latest session) with its turns."""
+    from studio import conversation
+
+    services.get_project(s, project_id)
+    return conversation.session_out(s, conversation.current_session(s, project_id))
+
+
+@router.post("/projects/{project_id}/assist/sessions", status_code=201)
+def new_assist_session(project_id: str, s: Session = Depends(get_session)) -> dict:
+    from studio import conversation
+
+    services.get_project(s, project_id)
+    sess = conversation.new_session(s, project_id)
+    s.commit()
+    return conversation.session_out(s, sess)
+
+
+@router.patch("/assist/turns/{turn_id}")
+def update_turn(turn_id: str, body: TurnPatch, s: Session = Depends(get_session)) -> dict:
+    """Reject a proposal (kept in the conversation so it isn't proposed again)."""
+    from studio import conversation
+    from studio.db.models import AssistTurn
+
+    t = s.get(AssistTurn, turn_id)
+    if t is None:
+        raise HTTPException(404, "no such turn")
+    if t.status != "proposed":
+        raise HTTPException(409, f"this turn is {t.status}")
+    t.status = body.status
+    s.add(t)
+    s.commit()
+    return conversation.turn_out(t)
+
+
+@router.post("/assist/sessions/{session_id}/undo")
+def undo_assist_session(session_id: str, s: Session = Depends(get_session)) -> dict:
+    """Put the edit back as it was before the session's first accepted change. Edits made by
+    hand since then are undone too; the current state is kept as a version first."""
+    from studio import conversation
+    from studio.db.models import AssistSession, CompositionVersion
+
+    sess = s.get(AssistSession, session_id)
+    if sess is None:
+        raise HTTPException(404, "no such session")
+    if sess.undone or sess.version_id is None:
+        raise HTTPException(409, "nothing to undo in this session")
+    v = s.get(CompositionVersion, sess.version_id)
+    if v is None:
+        raise HTTPException(409, "the version before this session was deleted")
+    p = services.get_project(s, sess.project_id)
+    try:
+        c = compose.validate_for_project(s, p.id, v.composition)
+    except compose.CompositionInvalid as e:
+        raise HTTPException(409, f"the edit before this session can't be restored: {e}") from e
+    for t in conversation.turns(s, sess.id):
+        if t.status in ("accepted", "partial", "proposed"):
+            t.status = "undone" if t.status != "proposed" else "superseded"
+            s.add(t)
+    sess.undone = True
+    s.add(sess)
+    compose.save_composition(s, p, c, snapshot="before undoing an AI session")
+    return c.model_dump(mode="json")
 
 
 @router.post("/projects/{project_id}/composition/patch")
@@ -222,6 +355,7 @@ def patch_composition(project_id: str, body: PatchIn, s: Session = Depends(get_s
     if c is None:
         raise HTTPException(404, "no composition yet")
     doc = c.model_dump(mode="json")
+    turn = _open_turn(s, p.id, body.turn_id) if body.turn_id else None
     if body.base_hash and body.base_hash != assistant.doc_hash(doc):
         raise HTTPException(409, "the project changed since this proposal: ask again")
     try:
@@ -236,5 +370,38 @@ def patch_composition(project_id: str, body: PatchIn, s: Session = Depends(get_s
         new = compose.validate_for_project(s, project_id, after)
     except compose.CompositionInvalid as e:
         raise _invalid(e) from e
-    compose.save_composition(s, p, new, snapshot="before AI edit")
+    label: str | None = "before AI edit"
+    if turn is not None:
+        label = _accept_turn(s, p, turn, body, doc)
+    compose.save_composition(s, p, new, snapshot=label)
     return new.model_dump(mode="json")
+
+
+def _open_turn(s: Session, project_id: str, turn_id: str):  # noqa: ANN202
+    from studio.db.models import AssistTurn
+
+    t = s.get(AssistTurn, turn_id)
+    if t is None or t.project_id != project_id:
+        raise HTTPException(404, "no such assistant turn")
+    if t.status != "proposed":
+        raise HTTPException(409, f"this proposal is {t.status}")
+    return t
+
+
+def _accept_turn(s: Session, p, t, body: PatchIn, doc: dict) -> str | None:  # noqa: ANN001
+    """Mark the turn accepted / partial. The first accept of a session keeps the edit as it
+    was ("before AI session"), which is what undoing the session restores."""
+    from studio import versions
+    from studio.db.models import AssistSession
+
+    n = len(t.changes) or len(body.patch)
+    t.kept = sorted(set(body.keep)) if body.keep is not None else None
+    t.status = "partial" if t.kept is not None and len(t.kept) < n else "accepted"
+    s.add(t)
+    sess = s.get(AssistSession, t.session_id)
+    if sess is not None and sess.version_id is None:
+        v = versions.snapshot(s, p, "before AI session", doc=doc)
+        sess.version_id = v.id if v else None
+        s.add(sess)
+        return None
+    return "before AI edit"

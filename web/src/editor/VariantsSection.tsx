@@ -9,9 +9,15 @@ const describeHooks = (h: HookVariant["hooks"]) =>
    h.replays.length && `${h.replays.length} replay`, h.speed_ramps.length && `${h.speed_ramps.length} ramp`,
    h.loop_ending.enabled && "loop"].filter(Boolean).join(" · ") || "no hooks";
 
-/** Hook variants (M6): alternative openings of this Short, rendered side by side to A/B them. */
+interface Why { reasons: string[]; evidence_ids: string[]; duration_ms: number; effects: number }
+interface Suggested { variants: HookVariant[]; payoff: string; basis: "evidence" | "presets"; why: Record<string, Why>; notes: string[] }
+
+/** Hook variants (M6): alternative openings of this Short, rendered side by side to A/B them.
+ * G5: suggestions come from the strongest moment in the clip (story plan, teaser, replay, straight;
+ * each with its reasons), or fixed presets when nothing was detected there. */
 export function VariantsSection({ comp, update, projectId }: { comp: Composition; update: Update; projectId: string }) {
   const [msg, setMsg] = useState<string | null>(null);
+  const [why, setWhy] = useState<Record<string, Why>>({});
   const vs = comp.variants;
   const setV = (id: string, patch: Partial<HookVariant>) =>
     update((c) => ((c.variants = c.variants.map((v) => (v.id === id ? { ...v, ...patch } : v))), c));
@@ -26,7 +32,11 @@ export function VariantsSection({ comp, update, projectId }: { comp: Composition
       {vs.map((v) => (
         <div className="hook-row" key={v.id}>
           <input value={v.name} style={{ width: 140 }} onChange={(e) => setV(v.id, { name: e.target.value || "variant" })} />
-          <span className="small muted grow">{describeHooks(v.hooks)}</span>
+          <span className="small muted grow" title={why[v.id]?.reasons.join("\n")}>
+            {describeHooks(v.hooks)}{v.title_text ? ` · title “${v.title_text}”` : ""}
+            {why[v.id] && ` · ${(why[v.id]!.duration_ms / 1000).toFixed(1)} s · ${why[v.id]!.effects} effect${why[v.id]!.effects === 1 ? "" : "s"}`}
+            {why[v.id] && <><br />{why[v.id]!.reasons[0]}</>}
+          </span>
           <button className="link small" title="replace the hooks above with this variant's"
             onClick={() => update((c) => ((c.hooks = clone(v.hooks)), c))}>edit</button>
           <button className="link small" title="store the hooks above in this variant"
@@ -37,15 +47,17 @@ export function VariantsSection({ comp, update, projectId }: { comp: Composition
       <div className="row wrap">
         <button className="secondary small" onClick={async () => {
           try {
-            const r = await api.post<{ variants: HookVariant[]; payoff: string }>(`/projects/${projectId}/variants/suggest`);
+            const r = await api.post<Suggested>(`/projects/${projectId}/variants/suggest`);
             update((c) => {
               const ids = new Set(r.variants.map((v) => v.id));
               c.variants = [...c.variants.filter((v) => !ids.has(v.id)), ...r.variants].slice(0, 6);
               return c;
             });
-            setMsg(`Built around ${r.payoff}.`);
+            setWhy((w) => ({ ...w, ...r.why }));
+            setMsg(r.variants.length === 0 ? `Nothing new to suggest. ${r.notes.join(" ")}`
+              : `${r.basis === "evidence" ? "From what was detected" : "Presets"}: built around ${r.payoff}. ${r.notes.join(" ")}`);
           } catch (e) { setMsg((e as Error).message); }
-        }}>suggest 3 variants</button>
+        }}>suggest variants</button>
         <button className="secondary small" disabled={vs.length >= 6} onClick={() => update((c) => (c.variants.push({
           id: `v_${Math.random().toString(36).slice(2, 7)}`, name: `Variant ${c.variants.length + 1}`, hooks: clone(c.hooks), title_text: null,
         }), c))}>save hooks above as a variant</button>

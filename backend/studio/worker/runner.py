@@ -513,14 +513,22 @@ def _assist(ctx: JobContext) -> dict:
     creator to review; nothing is saved here (rule 4)."""
     from sqlmodel import col, select
 
-    from studio import assistant, compose, services
-    from studio.db.models import Job, JobStatus, LibraryItem
+    from studio import assistant, compose, conversation, services
+    from studio.db.models import AssistTurn, Job, JobStatus, LibraryItem
 
     p = ctx.payload
     pid = p["project_id"]
+    turn_id = p.get("turn_id")
+    history: list[dict] | None = None
+    items: list[dict] | None = None
     with session_scope() as s:
         c = _load_composition(s, pid)
         doc = c.model_dump(mode="json")
+        if turn_id:  # G4: the conversation so far + the items it can refer to
+            t = s.get(AssistTurn, turn_id)
+            before = [x for x in conversation.turns(s, t.session_id) if x.n < t.n] if t else []
+            history = conversation.history_for_prompt(before)
+            items = conversation.items_index(doc, conversation.added_by_turn(before))
         media_id = c.source(c.clip.source_id).media_id
         last = s.exec(select(Job).where(Job.type == JobType.highlights,
                                         Job.status == JobStatus.succeeded,
@@ -543,13 +551,31 @@ def _assist(ctx: JobContext) -> dict:
             compose.validate_for_project(s2, pid, d)
 
     ctx.progress(0.1, "asking the model")
-    prop = assistant.propose(doc, p["brief"], moments=moments, library=library,
-                             validate=validate)
+    try:
+        prop = assistant.propose(doc, p["brief"], moments=moments, library=library,
+                                 validate=validate, history=history, items=items)
+    except Exception as e:
+        if turn_id:
+            with session_scope() as s:
+                t = s.get(AssistTurn, turn_id)
+                if t:
+                    t.status, t.error = "failed", str(e).split("\n")[0][:500]
+                    s.add(t)
+                    s.commit()
+        raise
+    out = {"summary": prop.summary, "patch": prop.patch, "uncertain": prop.uncertain,
+           "changes": assistant.describe(doc, prop.patch), "attempts": prop.attempts,
+           "base_hash": assistant.doc_hash(doc), "turn_id": turn_id}
     with session_scope() as s:
         services.get_project(s, pid)  # still exists
-    return {"summary": prop.summary, "patch": prop.patch, "uncertain": prop.uncertain,
-            "changes": assistant.describe(doc, prop.patch), "attempts": prop.attempts,
-            "base_hash": assistant.doc_hash(doc)}
+        t = s.get(AssistTurn, turn_id) if turn_id else None
+        if t:
+            t.status = "proposed"
+            t.summary, t.patch, t.changes = out["summary"], out["patch"], out["changes"]
+            t.uncertain, t.base_hash = out["uncertain"], out["base_hash"]
+            s.add(t)
+            s.commit()
+    return out
 
 
 @handler(JobType.tts)

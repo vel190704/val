@@ -103,6 +103,40 @@ class CompositionVersion(SQLModel, table=True):
     created_at: datetime = _ts()
 
 
+class AssistSession(SQLModel, table=True):
+    """G4: one conversation with the assistant about a project (studio/conversation.py). The
+    version taken before its first accepted change is what "undo this session" restores."""
+
+    __tablename__ = "assist_sessions"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="projects.id", index=True)
+    version_id: str | None = None
+    undone: bool = False
+    created_at: datetime = _ts()
+
+
+class AssistTurn(SQLModel, table=True):
+    """One brief → proposal → decision in an assistant session. status: pending | proposed |
+    failed | accepted | partial | rejected | superseded (a new brief came first) | undone."""
+
+    __tablename__ = "assist_turns"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="projects.id", index=True)
+    session_id: str = Field(foreign_key="assist_sessions.id", index=True)
+    n: int = 1
+    brief: str = ""
+    status: str = "pending"
+    job_id: str | None = None
+    summary: str = ""
+    patch: list = Field(default_factory=list, sa_column=Column(JSON))
+    changes: list = Field(default_factory=list, sa_column=Column(JSON))
+    uncertain: list = Field(default_factory=list, sa_column=Column(JSON))
+    kept: list | None = Field(default=None, sa_column=Column(JSON))
+    base_hash: str = ""
+    error: str = ""
+    created_at: datetime = _ts()
+
+
 class Preset(SQLModel, table=True):
     """A named editing style (phase D, studio/presets.py): parts of a project.json (layout,
     caption style, meme style, audio mix, …) to apply to other Shorts."""
