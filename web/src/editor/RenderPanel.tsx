@@ -1,4 +1,4 @@
-import { fmtMs, type Composition, type HookVariant, type QaWarning } from "@studio/composition";
+import { applyFixes, fmtMs, suggestFixes, type AutoFix, type Composition, type HookVariant, type QaInput, type QaWarning } from "@studio/composition";
 import { useEffect, useState } from "react";
 import { api, type Job } from "../api";
 import { JobBar } from "../components/JobBar";
@@ -175,8 +175,90 @@ function BeforeRender({ qa, onSeek }: { qa: QaWarning[]; onSeek: (outMs: number)
   );
 }
 
-export function RenderPanel({ projectId, flush, comp, qa = [], onSeek = () => {}, update }: {
-  projectId: string; flush: () => Promise<void>; comp: Composition; qa?: QaWarning[]; onSeek?: (outMs: number) => void; update: Update;
+const describeFix = (f: AutoFix): string =>
+  f.kind === "meme_spot" ? `position ${f.from.x.toFixed(2)}, ${f.from.y.toFixed(2)} → ${f.to.x.toFixed(2)}, ${f.to.y.toFixed(2)}`
+  : f.kind === "caption_place" ? `${f.from.position.replace("_", " ")} ${f.from.yOffsetPx >= 0 ? "+" : ""}${f.from.yOffsetPx} px → ${f.to.position.replace("_", " ")} ${f.to.yOffsetPx >= 0 ? "+" : ""}${f.to.yOffsetPx} px`
+  : `${fmtMs(f.from.inMs)}–${fmtMs(f.from.outMs)} → ${fmtMs(f.to.inMs)}–${fmtMs(f.to.outMs)} of the recording`;
+
+/** E6: suggested fixes for the QA warnings. Nothing changes until the creator ticks some and
+ * applies them: a version is saved first ("before Auto Fix") and the change is one undo step. */
+function AutoFixes({ projectId, comp, qaInput, flush, update }: {
+  projectId: string; comp: Composition; qaInput: QaInput; flush: () => Promise<void>; update: Update;
+}) {
+  const [fixes, setFixes] = useState<AutoFix[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [notes, setNotes] = useState<string[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const suggest = () => {
+    const f = suggestFixes(comp, qaInput);
+    setFixes(f);
+    setPicked(new Set(f.map((x) => x.id)));
+    setNotes(null);
+  };
+  const apply = async () => {
+    if (!fixes) return;
+    const chosen = fixes.filter((f) => picked.has(f.id));
+    if (!chosen.length) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await flush();
+      await api.post(`/projects/${projectId}/versions`, { label: "before Auto Fix" });
+      const r = applyFixes(comp, chosen);
+      update(() => r.composition);
+      setNotes([`Applied ${chosen.length} fix${chosen.length > 1 ? "es" : ""} (undo with ↶, or restore "before Auto Fix" in versions).`, ...r.notes]);
+      setFixes(null);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="qa-list">
+      <div className="row">
+        <button className="secondary" onClick={suggest}>Suggest fixes</button>
+        <span className="small muted">moves memes / captions off the HUD and YouTube's UI, trims the clip to the teammate's footage. Nothing changes until you apply.</span>
+      </div>
+      {fixes && !fixes.length && <p className="small muted">No automatic fix found for these. Adjust them by hand.</p>}
+      {fixes && fixes.length > 0 && (
+        <>
+          <ul className="small">
+            {fixes.map((f) => (
+              <li key={f.id}>
+                <label>
+                  <input type="checkbox" checked={picked.has(f.id)} onChange={(e) => {
+                    const n = new Set(picked);
+                    if (e.target.checked) n.add(f.id); else n.delete(f.id);
+                    setPicked(n);
+                  }} />{" "}
+                  <b>{f.title}</b> <span className="muted">({describeFix(f)})</span>
+                </label>
+                <div className="muted">why: {f.why}</div>
+                {f.kind === "clip_range" && f.notes.length > 0 && (
+                  <ul className="muted">{f.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="row">
+            <button disabled={busy || !picked.size} onClick={apply}>Apply {picked.size} selected</button>
+            <button className="secondary" onClick={() => setFixes(null)}>Dismiss</button>
+          </div>
+        </>
+      )}
+      {notes && (
+        <div className="small">
+          {notes.map((n, i) => <div key={i}>{n}</div>)}
+          <button className="link small" onClick={() => setNotes(null)}>ok</button>
+        </div>
+      )}
+      {err && <p className="error small">{err}</p>}
+    </div>
+  );
+}
+
+export function RenderPanel({ projectId, flush, comp, qa = [], qaInput = {}, onSeek = () => {}, update }: {
+  projectId: string; flush: () => Promise<void>; comp: Composition; qa?: QaWarning[]; qaInput?: QaInput; onSeek?: (outMs: number) => void; update: Update;
 }) {
   const variants: HookVariant[] = comp.variants;
   const renders = useLoad(() => api.get<Render[]>(`/projects/${projectId}/renders`), [projectId]);
@@ -213,6 +295,7 @@ export function RenderPanel({ projectId, flush, comp, qa = [], onSeek = () => {}
         </p>
       )}
       <BeforeRender qa={qa} onSeek={onSeek} />
+      {qa.length > 0 && <AutoFixes projectId={projectId} comp={comp} qaInput={qaInput} flush={flush} update={update} />}
       <div className="row wrap">
         <button onClick={() => go(() => api.post<Render & { job: Job }>(`/projects/${projectId}/renders`, {}))}>Render 1080×1920 MP4</button>
         {variants.map((v) => (

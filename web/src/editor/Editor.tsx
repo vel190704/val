@@ -1,5 +1,5 @@
 import type { PlayerRef } from "@remotion/player";
-import { beatGridOut, buildEditList, cleanupGeom, compositionQa, mapTime, msToFrame, unmapTime, type AssetSrc, type PreviewMedia, type SrcInfo } from "@studio/composition";
+import { beatGridOut, buildEditList, cleanupGeom, compositionQa, mapTime, msToFrame, unmapTime, type AssetSrc, type PreviewMedia, type QaInput, type SrcInfo } from "@studio/composition";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Media } from "../api";
 import { AssistantPanel } from "./AssistantPanel";
@@ -95,17 +95,18 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
   }, [comp, preview]);
 
   // A3: what in the edit may look wrong (estimates; the Render step lists them)
-  const qa = useMemo(() => {
-    if (!comp) return [];
+  const qaInput = useMemo((): QaInput | null => {
+    if (!comp) return null;
     const sec = comp.layout.dual.second_source_id ? comp.sources.find((s) => s.id === comp.layout.dual.second_source_id) : null;
     const dur = preview?.second?.durationMs;
-    return compositionQa(comp, {
+    return {
       second: sec && dur ? { durationMs: dur, offsetMs: sec.sync_offset_ms } : null,
       secondDims: sec && preview?.second ? (({ w, h }) => ({ w, h }))(cleanupGeom(preview.second.sourceWidth, preview.second.sourceHeight, sec.cleanup)) : null,
       videoAssets: new Set(Object.entries(assets).filter(([, a]) => a.video).map(([k]) => k)),
       ...hud,
-    });
+    };
   }, [comp, preview, assets, hud]);
+  const qa = useMemo(() => (comp && qaInput ? compositionQa(comp, qaInput) : []), [comp, qaInput]);
   const beatGrid = useMemo(
     () => (comp?.audio.music ? beatGridOut(comp.audio.music, comp.audio.music, buildEditList(comp.hooks, comp.clip.out_ms - comp.clip.in_ms)) : null),
     [comp],
@@ -173,7 +174,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
         {step === "audio" && <AudioPanel comp={comp} media={media} projectId={projectId} update={update} playheadOutMs={playheadOutMs} flush={flush} />}
         {step === "style" && <StylePanel comp={comp} update={update} projectId={projectId} replace={replace} flush={flush} />}
         {step === "assist" && <AssistantPanel comp={comp} projectId={projectId} flush={flush} replace={replace} />}
-        {step === "render" && <RenderPanel projectId={projectId} flush={flush} comp={comp} qa={qa} onSeek={seekOut} update={update} />}
+        {step === "render" && <RenderPanel projectId={projectId} flush={flush} comp={comp} qa={qa} qaInput={qaInput ?? {}} onSeek={seekOut} update={update} />}
       </div>
     </div>
   );
