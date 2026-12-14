@@ -85,14 +85,22 @@ def test_preview_matches_render_for_teammate_pov(storage, tmp_path, name):
                                                  "sourceWidth": W, "sourceHeight": H,
                                                  "offsetMs": off, "durationMs": 2000}}}
     for f in frames:
-        still = tmp_path / f"preview_{f}.png"
-        run_remotion(props, still, media, still_frame=f)
-        prev = _bands(_frame_rgb(still, None, tmp_path / f"p{f}.rgb"))
         rend = _bands(_frame_rgb(out, f, tmp_path / f"r{f}.rgb"))
-        for band, (a, b) in zip(("top", "bottom"), zip(prev, rend, strict=True), strict=True):
+        # The preview uses HTML <Video> (as the browser Player does). In a headless still it
+        # can be captured before the element finished seeking (seen once in CI: the teammate
+        # half showed its frame 0). A real offset is the same on every try, so retake the still
+        # up to twice before failing.
+        for attempt in range(3):
+            still = tmp_path / f"preview_{f}_{attempt}.png"
+            run_remotion(props, still, media, still_frame=f)
+            prev = _bands(_frame_rgb(still, None, tmp_path / f"p{f}.rgb"))
             # one frame apart = 37+ levels of red; colour conversion differs by < 20
-            msg = f"frame {f} {band}: preview {a.round()} render {b.round()}"
-            assert abs(a - b).max() < 22, msg
+            bad = [f"frame {f} {band}: preview {a.round()} render {b.round()}"
+                   for band, (a, b) in zip(("top", "bottom"), zip(prev, rend, strict=True),
+                                           strict=True) if abs(a - b).max() >= 22]
+            if not bad:
+                break
+        assert not bad, bad
     if name == "starts_after_ends_before":
         _check_every_frame(out, tmp_path)
 
