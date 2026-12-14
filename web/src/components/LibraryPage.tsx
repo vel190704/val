@@ -1,6 +1,6 @@
 import { musicMeta } from "../editor/MusicSection";
 import { useState } from "react";
-import { api, fmtBytes, fmtMs, LIBRARY_KINDS, uploadLibrary, type LibraryItem, type LibraryKind } from "../api";
+import { api, fmtBytes, fmtMs, EMOTIONS, LIBRARY_KINDS, uploadLibrary, type LibraryItem, type LibraryKind } from "../api";
 import { FilePicker } from "../editor/FilePicker";
 import { useLoad } from "../hooks";
 
@@ -88,7 +88,9 @@ export function LibraryAdd({ kind, onAdded }: { kind?: LibraryKind; onAdded: (it
 
 function ItemRow({ it, onChange, onDelete }: { it: LibraryItem; onChange: (it: LibraryItem) => void; onDelete: () => void }) {
   const [edit, setEdit] = useState(false);
-  const [d, setD] = useState({ name: it.name, licence: it.licence, attribution: it.attribution ?? "", source_url: it.source_url ?? "", tags: it.tags.join(", "), kind: it.kind });
+  const [d, setD] = useState({ name: it.name, licence: it.licence, attribution: it.attribution ?? "", source_url: it.source_url ?? "", tags: it.tags.join(", "), kind: it.kind,
+    description: it.description ?? "", emotions: it.emotions ?? [] });
+  const forMemes = ["meme_image", "meme_video", "sfx"].includes(d.kind);
   const [err, setErr] = useState<string | null>(null);
   return (
     <li className="lib-item">
@@ -106,6 +108,19 @@ function ItemRow({ it, onChange, onDelete }: { it: LibraryItem; onChange: (it: L
             <label>Credit line <input value={d.attribution} onChange={(e) => setD({ ...d, attribution: e.target.value })} /></label>
             <label>Source URL <input value={d.source_url} onChange={(e) => setD({ ...d, source_url: e.target.value })} /></label>
             <label>Tags <input value={d.tags} onChange={(e) => setD({ ...d, tags: e.target.value })} /></label>
+            {forMemes && <label>What it shows <input value={d.description} maxLength={500} onChange={(e) => setD({ ...d, description: e.target.value })} placeholder="a cat staring, shocked" /></label>}
+            {forMemes && (
+              <fieldset className="small" style={{ gridColumn: "1 / -1" }}>
+                <legend title="suggestions match these against what the evidence says happened (Memes step)">For moments of…</legend>
+                {EMOTIONS.map(([k, l]) => (
+                  <label key={k} className="radio">
+                    <input type="checkbox" checked={d.emotions.includes(k)}
+                      onChange={(e) => setD({ ...d, emotions: e.target.checked ? [...d.emotions, k] : d.emotions.filter((x) => x !== k) })} /> {l}
+                  </label>
+                ))}
+                {!d.emotions.length && (it.emotions_auto?.length ?? 0) > 0 && <div className="muted">from the tags: {it.emotions_auto!.map((e) => EMOTIONS.find(([k]) => k === e)?.[1] ?? e).join(", ")}</div>}
+              </fieldset>
+            )}
           </div>
         ) : (
           <>
@@ -116,6 +131,9 @@ function ItemRow({ it, onChange, onDelete }: { it: LibraryItem; onChange: (it: L
               {it.source_url && <> · <a href={it.source_url} target="_blank" rel="noreferrer">source</a></>}
             </div>
             {it.tags.length > 0 && <div className="tags">{it.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>}
+            {(it.emotions?.length || it.emotions_auto?.length) ? (
+              <div className="small muted">for: {(it.emotions?.length ? it.emotions : it.emotions_auto ?? []).map((e) => EMOTIONS.find(([k]) => k === e)?.[1] ?? e).join(", ")}{it.emotions?.length ? "" : " (from tags)"}{it.transparent === false ? " · no transparency" : ""}</div>
+            ) : ["meme_image", "meme_video"].includes(it.kind) ? <div className="small warn">not matched to any moment yet: add tags or pick what it's for</div> : null}
           </>
         )}
         {err && <p className="error small">{err}</p>}
@@ -126,7 +144,7 @@ function ItemRow({ it, onChange, onDelete }: { it: LibraryItem; onChange: (it: L
             <button
               onClick={async () => {
                 try {
-                  onChange(await api.libraryUpdate(it.id, { ...d, attribution: d.attribution || null, source_url: d.source_url || null }));
+                  onChange(await api.libraryUpdate(it.id, { ...d, attribution: d.attribution || null, source_url: d.source_url || null, description: d.description || null }));
                   setEdit(false);
                   setErr(null);
                 } catch (x) {

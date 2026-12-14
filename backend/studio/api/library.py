@@ -41,12 +41,20 @@ class LibraryOut(BaseModel):
     energy: float | None = None
     mood_auto: str | None = None
     beats_sure: bool | None = None
+    description: str | None = None
+    emotions: list[str] = []  # set by the creator
+    emotions_auto: list[str] = []  # read from the tags (synonyms), when none are set
+    transparent: bool | None = None
     url: str
 
     @classmethod
     def of(cls, it: LibraryItem) -> LibraryOut:
+        from studio import memes
+
         d = it.model_dump()
         d["tags"] = [t for t in it.tags.split(",") if t]
+        d["emotions"] = memes.split(it.emotions)
+        d["emotions_auto"] = [] if d["emotions"] else memes.emotions_from_tags(d["tags"])
         return cls(**d, url=f"/api/library/{it.id}/file")
 
 
@@ -59,6 +67,8 @@ class LibraryMeta(BaseModel):
     notes: str | None = Field(None, max_length=2000)
     tags: str | None = Field(None, max_length=300)
     agent_id: str | None = Field(None, pattern=r"^[a-z0-9_]+$")
+    description: str | None = Field(None, max_length=500)
+    emotions: list[str] | None = None
 
 
 class LibraryLocalIn(LibraryMeta):
@@ -88,6 +98,8 @@ def add_local(body: LibraryLocalIn, s: Session = Depends(get_session)):
                                  notes=body.notes, tags=body.tags or "", agent_id=body.agent_id)
     except (library.LibraryError, OSError) as e:
         raise _err(e) from e
+    if body.description is not None or body.emotions is not None:
+        return update(it.id, LibraryMeta(description=body.description, emotions=body.emotions), s)
     return LibraryOut.of(it)
 
 
@@ -137,6 +149,13 @@ def update(item_id: str, body: LibraryMeta, s: Session = Depends(get_session)):
             raise _err(e) from e
     if "licence" in data and not (data["licence"] or "").strip():
         raise HTTPException(400, "licence can't be empty")
+    if "emotions" in data:
+        from studio import memes
+
+        bad = [e for e in data["emotions"] or [] if e not in memes.EMOTIONS]
+        if bad:
+            raise HTTPException(422, f"unknown emotions {bad}; use {sorted(memes.EMOTIONS)}")
+        data["emotions"] = ",".join(dict.fromkeys(data["emotions"] or [])) or None
     if "tags" in data:
         data["tags"] = ",".join(t.strip().lower() for t in (data["tags"] or "").split(",")
                                 if t.strip())

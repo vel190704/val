@@ -4,13 +4,15 @@ import { api, fmtMs, type LibraryItem } from "../api";
 import { useLoad } from "../hooks";
 import { Slider, TimeInput } from "./fields";
 import { LibraryPicker } from "./LibraryPicker";
+import { MemeSuggestions } from "./MemeSuggestions";
 
 type Update = (fn: (c: Composition) => Composition) => void;
 const uid = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;
 
 /** Memes (images / short videos) and sound effects from the library, placed at clip times. */
-export function MemesPanel({ comp, update, playheadMs, seek, hud }: {
+export function MemesPanel({ comp, update, playheadMs, seek, hud, projectId, flush }: {
   comp: Composition; update: Update; playheadMs: () => number; seek: (clipMs: number) => void;
+  projectId: string; flush: () => Promise<void>;
   hud: { mainSrc: SrcInfo | null; secondSrc: SrcInfo | null };
 }) {
   const [picking, setPicking] = useState<"meme" | "sfx" | null>(null);
@@ -69,6 +71,8 @@ export function MemesPanel({ comp, update, playheadMs, seek, hud }: {
   return (
     <div className="panel-body">
       <h4>Memes</h4>
+      <MemeSuggestions comp={comp} update={update} projectId={projectId} flush={flush} seek={seek}
+        place={(c, m) => (zones.length ? spotFor(c, m) : null)} />
       {memes.map((m) => (
         <div className="hook-card" key={m.id}>
           <div className="hook-row">

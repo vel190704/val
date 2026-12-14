@@ -678,3 +678,33 @@ The intro title keeps off the crosshairs of the POV on screen at 0. Render QA ch
 - The audio stays on your POV's tracks.
 - A teammate's offset changed in the editor reaches the preview after the save refresh, as for dual.
 - Pieces shorter than 2.5 s aren't possible.
+
+## D-049 — F5: context-aware meme suggestions (2026-12-14)
+
+**What the moment is (`analysis/context.py`, pure):** each F3 candidate in the clip gets a `MomentContext`: payoff, outcome, the first reaction after it, and categories, each with a confidence, *observed* or *inferred*, a reason and evidence ids.
+- Observed: callout banners (CLUTCH → clutch + impressive; ACE / TEAM ACE / FLAWLESS → impressive + celebration), laughter in the transcript (funny communication).
+- Outcome only from this recording's own "ROUND WON / LOST". A side-only banner ("ATTACKERS WIN") gives *unknown* and says why: whose side the recorder was on isn't read.
+- Inferred, capped low: win + reaction → celebration, loss + exclamation → frustration, loss + laughter → embarrassing failure, exclamation / comms spike within 1.5 s of the payoff → surprise, ≤10 HP then the round ends → unexpected outcome (worded "if the reading is right"), talk burst before the payoff → panic, busy fight → impressive.
+- Awkward silence only when comms were scanned *and* there is a transcript, and nothing reacted within 4 s. Missing information never counts as silence.
+- Never detected, and listed as such: teammate betrayal, missed opportunity, confusion (they need intent or what should have happened).
+- Rejected incidents are ignored.
+
+**Library metadata:** `description`, `emotions` (from the same 14 categories), `transparent` (alpha from ffprobe at import). The Library page edits description and "for moments of…"; with none set, emotions come from tag synonyms (`memes.SYNONYMS`) and the item shows "(from tags)". A meme with neither is listed as unmatched.
+
+**Matching (`memes.py`):**
+- Fit = the strongest category the asset is for × that category's confidence (explicit emotions weigh 1.0, tag-derived 0.7). Below 0.25 nothing is suggested; no category → no meme ("a random one could contradict what happened").
+- An asset whose emotions contradict a category held at ≥ 0.4 (a celebration meme on a lost round) is left out, with the reason.
+- **Unknown licence (empty / unknown / ? / none / n/a) is never suggested** and the notes name those items.
+- Repeats rank lower: 0.5 per use in this Short, up to 0.3 for uses in the 10 most recently edited other Shorts.
+- Timing: on the reaction if there is one, else 300 ms after the payoff, else mid-moment; 1.2–3 s long. Enter/motion from the category (celebration bounce + pulse, surprise pop + shake, …).
+- At most 3 suggested memes per Short, 6 s apart, never over an existing meme.
+- A meme without audio gets a matching library SFX if one fits. An opaque image (no alpha) carries a warning.
+- Top pick + up to 2 alternatives per moment, each with reasons and evidence ids.
+
+**API:** `POST /projects/{id}/memes/recommend` is read-only. It uses the saved incidents and moments, or builds them in memory (with a note) when not built yet.
+
+**UI (Memes step):** *Suggest memes* lists each moment with its top categories (confidence, observed/inferred, reason), what can't be told from the footage, and the suggestions (▶ preview, *Apply*, *not this* remembered per project in the browser). *Apply* saves a version "before meme suggestion", then adds the meme (and its SFX if ticked) in one `update()` = one undo step, placed with the same free-spot search as a meme added by hand. `memeChoice.ts` is pure and tested.
+
+**Real footage** (scratch copy of the DB, HUD scanned into scratch storage, recordings only read): one moment over the whole clip (defusing, round banner, 4 killfeed rows). Category: *unexpected outcome* 0.45, inferred: this POV's health read 2 while the round ended, "if the reading is right". Outcome *unknown*: the banner names the defenders, not whether the recorder won. The library's only meme (tag "trash" → embarrassing failure) doesn't fit, so nothing is suggested and the card says why. That is the intended behaviour: no meme is better than one that contradicts what happened. Before the scan, the endpoint returned only notes ("HUD not read yet").
+
+**Limitations:** no vision, so "what it shows" and whether a meme suits the scene comes only from the library's words; categories are as good as the HUD reading and transcript; no per-user taste yet (I1).

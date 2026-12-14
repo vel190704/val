@@ -102,6 +102,8 @@ def import_file(s: Session, src: Path, *, licence: str, kind: str | None = None,
             item.width, item.height = info.video.width, info.video.height
     else:
         item.width, item.height = _image_size(dst)
+    if kind in ("meme_image", "meme_video"):
+        item.transparent = has_alpha(dst)
     item.path = services.storage_rel(dst)
     item.size_bytes = dst.stat().st_size
     if kind == "music":
@@ -110,6 +112,26 @@ def import_file(s: Session, src: Path, *, licence: str, kind: str | None = None,
     s.commit()
     s.refresh(item)
     return item
+
+
+def has_alpha(path: Path) -> bool | None:
+    """Whether the first video/image stream carries an alpha channel (pixel format with "a",
+    or a VP8/VP9 `alpha_mode` tag). None when ffprobe can't tell."""
+    import json
+    import subprocess
+
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=pix_fmt:stream_tags=alpha_mode", "-of", "json", str(path)],
+                           capture_output=True, text=True, timeout=30, check=True)
+        st = (json.loads(r.stdout).get("streams") or [{}])[0]
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    pix = st.get("pix_fmt") or ""
+    alpha_tag = str((st.get("tags") or {}).get("alpha_mode", "")) == "1"
+    if pix == "pal8":  # a palette PNG may or may not have a transparent entry
+        return None
+    return alpha_tag or any(x in pix for x in ("rgba", "argb", "bgra", "abgr", "ya", "yuva"))
 
 
 def _set_analysis(item: LibraryItem, path: Path) -> None:

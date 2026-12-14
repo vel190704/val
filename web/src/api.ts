@@ -96,7 +96,21 @@ export interface LibraryItem {
   energy?: number | null;
   mood_auto?: string | null;
   beats_sure?: boolean | null;
+  /** F5: what it's for. emotions = the creator's; emotions_auto = read from the tags */
+  description?: string | null;
+  emotions?: string[];
+  emotions_auto?: string[];
+  transparent?: boolean | null;
 }
+
+/** F5 (studio/analysis/context.py CATEGORIES) */
+export const EMOTIONS: [string, string][] = [
+  ["funny_communication", "funny comms"], ["celebration", "celebration"], ["surprise", "surprise"],
+  ["frustration", "frustration"], ["embarrassing_failure", "embarrassing fail"], ["clutch", "clutch"],
+  ["impressive_gameplay", "impressive play"], ["unexpected_success", "unexpected success"],
+  ["unexpected_outcome", "unexpected outcome"], ["panic", "panic"], ["awkward_silence", "awkward silence"],
+  ["confusion", "confusion"], ["missed_opportunity", "missed chance"], ["teammate_betrayal", "betrayal"],
+];
 
 export const LIBRARY_KINDS: [LibraryKind, string][] = [
   ["meme_image", "Meme image"],

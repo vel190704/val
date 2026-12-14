@@ -219,6 +219,11 @@ class LibraryItem(SQLModel, table=True):
     attribution: str | None = None  # credit line if the licence needs one
     notes: str | None = None
     agent_id: str | None = None  # agent_portrait: which agent (e.g. "jett")
+    # F5 (D-049): what a meme / sfx is for. emotions = comma-separated words from
+    # studio.memes.EMOTIONS; None = not set (then the tags are read through synonyms)
+    description: str | None = None
+    emotions: str | None = None
+    transparent: bool | None = None  # has an alpha channel (None = not checked)
     # music (phase C, studio/beats.py): None = not analysed yet; bpm 0 = no steady beat found
     bpm: float | None = None
     beat_offset_ms: int | None = None

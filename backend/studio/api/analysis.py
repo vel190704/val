@@ -308,3 +308,78 @@ def recommend_pov(project_id: str, body: PovIn, s: Session = Depends(get_session
     if not srcs:
         raise HTTPException(409, "no recording in this Short")
     return pov.recommend(srcs, g["obs"], a, b, g["notes"]).to_dict()
+
+
+# ---------- context-aware memes (F5) ----------
+
+
+RECENT_SHORTS = 10  # repeat-avoidance looks at this many other Shorts
+
+
+def moment_contexts(s: Session, project_id: str, c) -> tuple[list, list[str]]:  # noqa: ANN001
+    """F3 candidates (saved ones not rejected; else built in memory, nothing saved) described by
+    analysis/context.py. Shared by the meme and audio suggestions."""
+    from studio.analysis import context as cx
+    from studio.analysis import incidents as inc
+    from studio.analysis import moments as mo
+
+    g = store.gather(s, project_id, c)
+    notes = list(g["notes"])
+    rows = store.list_incidents(s, project_id)
+    if rows:
+        incs = [_incident_dict(r) for r in rows]
+    else:
+        built = inc.build(g["sources"], g["obs"], g["highlights"], g["transcript"],
+                          g["clip_in_ms"], g["roster"])
+        incs = [{**x.to_dict(), "id": x.key, "status": "candidate"} for x in built]
+        if incs:
+            notes.append("incidents built in memory for this (not saved): use Find candidates "
+                         "in the Clip step to review them")
+    saved = [r for r in store.list_moments(s, project_id) if r.status != "rejected"]
+    if saved:
+        cands = [{"key": r.key, "id": r.id, "title": (r.override or {}).get("title") or r.title,
+                  "start_ms": r.start_ms, "end_ms": r.end_ms, "evidence": r.evidence,
+                  "entertainment": r.entertainment, "incident_ids": r.incident_ids}
+                 for r in saved]
+    else:
+        built_c, more = mo.build(incs, store.comms_seeds(g), g["transcript"],
+                                 c.hooks.model_dump(mode="json"), store.moment_context(c, g))
+        cands = [x.to_dict() for x in built_c]
+        notes += more
+    inside = [x for x in cands if x["end_ms"] > c.clip.in_ms and x["start_ms"] < c.clip.out_ms]
+    if cands and not inside:
+        notes.append("no moment candidate overlaps the current clip")
+    mc = store.moment_context(c, g)
+    fam = {"comms": mc.comms, "transcript": mc.transcript}
+    return [cx.describe(x, incs, fam) for x in inside], notes
+
+
+@router.post("/projects/{project_id}/memes/recommend")
+def recommend_memes(project_id: str, s: Session = Depends(get_session)) -> dict:
+    """Memes that fit what the evidence says happened in the clip's moments. Read-only."""
+    from sqlmodel import col
+
+    from studio import compose, memes
+    from studio.db.models import Project
+
+    p = services.get_project(s, project_id)
+    c = compose.get_composition(p)
+    if c is None:
+        raise HTTPException(409, "pick a clip first")
+    ctxs, notes = moment_contexts(s, project_id, c)
+    doc = c.model_dump(mode="json")
+    others = s.exec(select(Project).where(Project.id != project_id)
+                    .order_by(col(Project.updated_at).desc()).limit(RECENT_SHORTS)).all()
+    recent = memes.usage_counts([o.composition for o in others if o.composition])
+    here = {}
+    for o in doc["overlays"]:
+        if o.get("asset_id"):
+            here[o["asset_id"]] = here.get(o["asset_id"], 0) + 1
+    spans = [(o["start_ms"], o["end_ms"]) for o in doc["overlays"] if o["type"] == "meme"]
+    out, more = memes.suggest(ctxs, memes.library_infos(s), clip_in_ms=c.clip.in_ms,
+                              clip_ms=c.clip.duration_ms, used_here=here, used_recently=recent,
+                              existing_memes=spans)
+    from studio.analysis.context import CATEGORIES
+
+    return {"moments": [m.to_dict() for m in out], "notes": notes + more,
+            "categories": CATEGORIES}
