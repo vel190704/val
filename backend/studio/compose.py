@@ -216,14 +216,15 @@ def preview_payload(s: Session, c: Composition) -> dict:  # noqa: C901
             if o.type == "sfx":
                 audio.append({"id": o.id, "src": asset_url(s, o.asset_id),
                               "volume": round(10 ** (o.gain_db / 20), 4), "seekMs": 0,
-                              "startMs": o.start_ms, "source": False})
+                              "startMs": o.start_ms, "endMs": o.end_ms, "source": False})
                 continue
             it = s.get(LibraryItem, o.asset_id)
             assets[o.asset_id] = {"src": asset_url(s, o.asset_id),
                                   "video": bool(it and it.kind == "meme_video")}
             if it and it.kind == "meme_video" and it.has_audio and not o.muted:
                 audio.append({"id": o.id, "src": asset_url(s, o.asset_id), "volume": 1.0,
-                              "seekMs": 0, "startMs": o.start_ms, "source": False})
+                              "seekMs": 0, "startMs": o.start_ms, "endMs": o.end_ms,
+                              "source": False})
     second = None
     if c.layout.type == "dual_pov" and c.layout.dual.second_source_id:
         s2 = c.source(c.layout.dual.second_source_id)

@@ -69,6 +69,9 @@ _TITLE_TO_LABEL = {
     "mic": "my_mic", "my mic": "my_mic", "my_mic": "my_mic", "microphone": "my_mic",
     "mic/aux": "my_mic", "voice": "voice_chat", "voice chat": "voice_chat",
     "voice_chat": "voice_chat", "comms": "voice_chat", "discord": "voice_chat",
+    # a music track in the recording stays out of the Short (copyright; music comes from the
+    # library instead), so the label matters (E1)
+    "music": "music", "bgm": "music", "spotify": "music",
 }
 
 

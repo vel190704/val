@@ -25,3 +25,11 @@ export function transitionAt(t: number, switches: number[], tr: Pick<Transition,
   const dx = u < 0 ? -WHIP_PX * (1 + u) ** 2 : WHIP_PX * (1 - u) ** 2;
   return { ...NONE, dx, scale: 1 + (2 * Math.abs(dx)) / 1080 + 0.03 * k, blur: 22 * k };
 }
+
+/** A transition whoosh plays at most this long, in the preview and the render (pipeline.py). */
+export const WHOOSH_MAX_MS = 1500;
+
+/** [output start, length] of the whoosh at each switch, centred on the transition.
+ * Mirrors timeline.py::transition_sfx (floor of half the duration); pinned by timeline.cases.json. */
+export const transitionSfx = (switches: number[], durationMs: number): [number, number][] =>
+  switches.map((t) => [Math.max(0, t - Math.floor(durationMs / 2)), WHOOSH_MAX_MS]);

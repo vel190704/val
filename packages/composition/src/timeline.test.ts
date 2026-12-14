@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { buildEditList, mapTime } from "./timeline.ts";
+import { buildEditList, mapTime, switchTimes } from "./timeline.ts";
+import { transitionSfx } from "./transitions.ts";
 
 const cases = JSON.parse(readFileSync(new URL("./timeline.cases.json", import.meta.url), "utf8"));
 
@@ -11,6 +12,8 @@ for (const c of cases) {
     const el = buildEditList(c.hooks, c.clip_ms);
     assert.deepEqual(el, c.expect);
     for (const [t, side, want] of c.map) assert.equal(mapTime(el, t, side), want, `map(${t}, ${side})`);
+    assert.deepEqual(switchTimes(el), c.switches);
+    assert.deepEqual(transitionSfx(switchTimes(el), 261), c.whoosh_261);
   });
 }
 

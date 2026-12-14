@@ -139,3 +139,29 @@ def test_single_unlabelled_track_is_audible_by_default(client, fixture_path):
                         json={"media_id": m["id"], "in_ms": 0, "out_ms": 2000}).json()
         got[name] = [t["mute"] for t in c["audio"]["tracks"]]
     assert got == {"one": [False], "two": [True, True]}
+
+
+@pytest.mark.ffmpeg
+def test_labelled_tracks_pick_gain_mute_and_transcription(client, fixture_path):
+    """E1: which tracks a new Short uses. OBS track titles become labels: game −6 dB, comms
+    audible and preselected for transcription, `music` / `ignore` streams left out of the mix."""
+    import subprocess
+
+    f = client.clips / "obs.mkv"
+    src = str(fixture_path("speech_720p30_3a.mkv"))
+    # 4 tracks: game, my_mic, voice_chat (from the fixture) + a copy titled "music"
+    titles = ["game", "my_mic", "voice_chat", "music"]
+    meta = [x for i, t in enumerate(titles) for x in (f"-metadata:s:a:{i}", f"title={t}")]
+    subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-map", "0:v", "-map", "0:a",
+                    "-map", "0:a:0", "-c", "copy", *meta, str(f)], check=True)
+    pid = client.post("/api/projects", json={"title": "obs"}).json()["id"]
+    m = client.post(f"/api/projects/{pid}/media/local", json={"path": str(f)}).json()
+    _run_all()
+    streams = client.get(f"/api/media/{m['id']}").json()["audio_streams"]
+    assert [s["label"] for s in streams] == ["game", "my_mic", "voice_chat", "music"]
+    c = client.post(f"/api/projects/{pid}/composition/init",
+                    json={"media_id": m["id"], "in_ms": 0, "out_ms": 2000}).json()
+    tr = {t["label"]: t for t in c["audio"]["tracks"]}
+    assert set(tr) == {"game", "my_mic", "voice_chat"}  # music stream isn't mixed as a source
+    assert tr["game"]["gain_db"] == -6.0 and not any(t["mute"] for t in tr.values())
+    assert c["captions"]["transcript_track_ids"] == [tr["voice_chat"]["id"]]

@@ -30,7 +30,13 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-from studio.media.audio_mix import EditSpan, MixTrack, build_premix, render_mix
+from studio.media.audio_mix import (
+    EditSpan,
+    MixTrack,
+    build_premix,
+    encode_peak_safe,
+    render_mix,
+)
 from studio.media.encoder import detect_h264_encoder
 from studio.media.ffmpeg import run_ffmpeg
 from studio.media.ingest import ExtractResult
@@ -45,7 +51,7 @@ from studio.render.validate import ValidationReport, validate_output
 from studio.schema import Composition
 from studio.schema.overlays import Meme, Sfx
 from studio.schema.project import Source
-from studio.timeline import EditList, build_edit_list, switch_times
+from studio.timeline import EditList, build_edit_list, switch_times, transition_sfx
 
 VIDEO_EXTS = {".mp4", ".webm", ".mov", ".mkv"}
 
@@ -244,9 +250,9 @@ def _mix_tracks(c: Composition, synced: dict[str, SyncedSource], resolver: Resol
     tr = c.transition
     if tr.sfx_asset_id:  # a whoosh centred on every switch (a cut can have one too)
         path = resolver.asset(tr.sfx_asset_id, None)
-        for i, t in enumerate(switch_times(el)):
+        for i, (start, length) in enumerate(transition_sfx(switch_times(el), tr.duration_ms)):
             tracks.append(MixTrack(id=f"transition{i}", path=path, stream="a:0",
-                                   start_ms=max(0, t - tr.duration_ms // 2), length_ms=1500,
+                                   start_ms=start, length_ms=length,
                                    gain_db=tr.sfx_gain_db, kind="sfx"))
     music = None
     if c.audio.music:
@@ -358,7 +364,7 @@ def render_composition(
                         master_fade_out_ms=c.audio.master_fade_out_ms,
                         bleep_tone=bleeps if c.profanity.bleep == "tone" else None)
     mix = work_dir / "mix.wav"
-    mix_report = render_mix(plan, dur, mix, c.audio.loudness, work_dir)
+    mix_report = render_mix(plan, dur, mix, c.audio.loudness, work_dir, keep_premix=True)
     if c.profanity.bleep != "off":
         mix_report["bleeped"] = {"ranges_ms": bleeps, "words_without_times": untimed}
     cb(1.0)
@@ -409,9 +415,12 @@ def render_composition(
     t0 = time.monotonic()
     cb = stage("mux")
     tmp_out = out_path.with_name(out_path.stem + ".part.mp4")
-    run_ffmpeg(["-i", video, "-i", mix, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
-                "-c:a", "aac", "-b:a", f"{c.output.audio_bitrate_kbps}k", "-ar", "48000",
-                "-t", f"{dur / 1000:.3f}", "-movflags", "+faststart", tmp_out])
+    # E1: measure the encoded audio's true peak, lower loudnorm's ceiling / the gain if needed
+    mix_report["encoded"] = encode_peak_safe(
+        video, mix, tmp_out, bitrate_kbps=c.output.audio_bitrate_kbps, dur_ms=dur,
+        loudness=c.audio.loudness, mix_report=mix_report)
+    if mix_report.get("premix"):
+        Path(mix_report.pop("premix")).unlink(missing_ok=True)
     tmp_out.replace(out_path)
     cb(1.0)
     timed("mux", t0)
@@ -423,7 +432,8 @@ def render_composition(
                                  fps=c.output.fps, duration_ms=dur,
                                  target_lufs=ln.target_lufs if ln.enabled and
                                  mix_report.get("normalized") else None,
-                                 true_peak_db=ln.true_peak_db if ln.enabled else None)
+                                 true_peak_db=ln.true_peak_db if ln.enabled else None,
+                                 peak_fix=mix_report.get("encoded"))
     cb(0.6)
     povs = [("your POV", main)] + ([("the teammate's POV", synced[second_id])] if second_id else [])
     validation.checks.append(frozen_gameplay(povs, clip_ms, el))

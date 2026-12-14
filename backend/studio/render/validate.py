@@ -43,6 +43,7 @@ def validate_output(
     path: str | Path, *, width: int, height: int, fps: int, duration_ms: int,
     expect_audio: bool = True, target_lufs: float | None = -14.0,
     true_peak_db: float | None = -1.0, full_decode: bool = True,
+    peak_fix: dict | None = None,
 ) -> ValidationReport:
     path = Path(path)
     rep = ValidationReport(path=str(path), ok=False, checks=[])
@@ -87,12 +88,22 @@ def validate_output(
                                 else f"{i} LUFS"))
         if a and target_lufs is not None:
             i, tp = rep.loudness["integrated_lufs"], rep.loudness["true_peak_dbtp"]
-            checks.append(Check(name="loudness", ok=i is not None and abs(i - target_lufs) <= 1.5,
-                                expected=f"{target_lufs}±1.5 LUFS", actual=f"{i} LUFS"))
+            ok = i is not None and abs(i - target_lufs) <= 1.5
+            lowered = bool(peak_fix and (peak_fix.get("gain_db") or
+                                         (true_peak_db is not None and
+                                          (peak_fix.get("ceiling_db") or 0) < true_peak_db)))
+            quiet_for_peak = (not ok and i is not None and i < target_lufs and lowered)
+            # E1: a Short made quieter to keep the encoded true peak under the ceiling is a
+            # warning (the peak rule wins), not a failure
+            checks.append(Check(
+                name="loudness", ok=ok, warning=quiet_for_peak,
+                expected=f"{target_lufs}±1.5 LUFS",
+                actual=f"{i} LUFS" + (" (peaks limited / turned down to keep the true peak "
+                                      "under the ceiling after AAC)" if quiet_for_peak else "")))
             if true_peak_db is not None:
-                # AAC encoding can overshoot the PCM true peak slightly
-                checks.append(Check(name="true_peak", ok=tp is None or tp <= true_peak_db + 0.8,
-                                    expected=f"≤{true_peak_db} dBTP (+0.8 AAC)",
+                # the encoded audio is measured and corrected before this (E1); 0.1 dB for rounding
+                checks.append(Check(name="true_peak", ok=tp is None or tp <= true_peak_db + 0.1,
+                                    expected=f"≤{true_peak_db} dBTP (after AAC)",
                                     actual=f"{tp} dBTP"))
     from studio.render import qa  # (qa imports Check from here)
 

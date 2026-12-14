@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from studio.schema.project import Composition
-from studio.timeline import build_edit_list, mapped_composition
+from studio.timeline import build_edit_list, mapped_composition, switch_times, transition_sfx
 
 CASES = Path(__file__).resolve().parents[2] / "packages/composition/src/timeline.cases.json"
 MAP_POINTS = [0, 500, 1000, 2000, 2500, 3000, 4000, 6000, 9999, 10000]
@@ -42,7 +42,10 @@ def compute() -> list[dict]:
         el = build_edit_list(comp(hooks))
         out.append({"name": name, "clip_ms": 10000, "hooks": comp(hooks).hooks.model_dump(
             mode="json"), "expect": el.to_json(),
-            "map": [[t, side, el.map(t, side)] for t in MAP_POINTS for side in ("start", "end")]})
+            "map": [[t, side, el.map(t, side)] for t in MAP_POINTS for side in ("start", "end")],
+            # E1: transition switch points + whoosh (start, length) for an odd 261 ms transition
+            "switches": switch_times(el),
+            "whoosh_261": [list(x) for x in transition_sfx(switch_times(el), 261)]})
     return out
 
 

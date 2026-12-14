@@ -76,6 +76,15 @@ def switch_times(el: EditList) -> list[int]:
             if a.kind != b.kind]
 
 
+WHOOSH_MAX_MS = 1500  # a transition whoosh plays at most this long (preview and render)
+
+
+def transition_sfx(switches: list[int], duration_ms: int) -> list[tuple[int, int]]:
+    """(output start, length) of the whoosh at each switch: centred on the transition.
+    Mirrors transitions.ts::transitionSfx (floor of half the duration)."""
+    return [(max(0, t - duration_ms // 2), WHOOSH_MAX_MS) for t in switches]
+
+
 def build_edit_list(c: Composition) -> EditList:
     h = c.hooks
     dur = c.clip.duration_ms

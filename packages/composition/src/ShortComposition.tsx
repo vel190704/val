@@ -18,6 +18,7 @@ import type { ShortProps } from "./props";
 import { buildEditList, mapComposition, mapTime, switchTimes } from "./timeline";
 import { IntroOutro } from "./overlays/IntroOutro";
 import { TransitionOverlay, TransitionWrap } from "./overlays/TransitionLayer";
+import { transitionSfx } from "./transitions";
 import { cleanupGeom } from "./layout";
 import { crosshairs } from "./qa";
 import { bleepRanges, maskComposition, voiceTrackIds } from "./profanity";
@@ -34,10 +35,14 @@ export function ShortComposition(props: ShortProps) {
   const tr = raw.transition ?? { style: "cut" as const, duration_ms: 260, sfx_asset_id: null, sfx_gain_db: -6 };
   const media = useMemo(() => {
     if (!props.preview) return null;
-    const audio = props.preview.audio.map((a) => (a.source || a.outputTime ? a : { ...a, startMs: mapTime(el, a.startMs) }));
+    // asset audio on the clip timeline -> output time; an end bounds it like the render's mix
+    const audio = props.preview.audio.map((a) => (a.source || a.outputTime ? a : {
+      ...a, startMs: mapTime(el, a.startMs),
+      lengthMs: a.endMs != null ? Math.max(1, mapTime(el, a.endMs, "end") - mapTime(el, a.startMs)) : a.lengthMs,
+    }));
     if (props.transitionSfxSrc) {
-      switches.forEach((t, i) => audio.push({ id: `transition${i}`, src: props.transitionSfxSrc!, volume: 10 ** (tr.sfx_gain_db / 20),
-        seekMs: 0, startMs: Math.max(0, t - Math.round(tr.duration_ms / 2)), source: false, outputTime: true }));
+      transitionSfx(switches, tr.duration_ms).forEach(([startMs, lengthMs], i) => audio.push({ id: `transition${i}`, src: props.transitionSfxSrc!,
+        volume: 10 ** (tr.sfx_gain_db / 20), seekMs: 0, startMs, lengthMs, source: false, outputTime: true }));
     }
     return { ...props.preview, audio };
   }, [props.preview, props.transitionSfxSrc, el, switches, tr.sfx_gain_db, tr.duration_ms]);

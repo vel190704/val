@@ -251,9 +251,14 @@ def parse_loudnorm(stderr: str) -> dict:
     return json.loads(m[-1])
 
 
-def loudnorm_pass2_filter(measured: dict, ln: Loudness, lra: float = 11.0) -> str:
+def loudnorm_pass2_filter(measured: dict, ln: Loudness, lra: float = 11.0,
+                          ceiling_db: float | None = None) -> str:
+    """Pass 2 (linear when it fits; loudnorm falls back to dynamic limiting when the gain
+    would push the true peak over the ceiling). `ceiling_db` overrides the true-peak ceiling
+    (E1)."""
+    tp = ln.true_peak_db if ceiling_db is None else ceiling_db
     return (
-        f"loudnorm=I={ln.target_lufs:g}:TP={ln.true_peak_db:g}:LRA={lra:g}"
+        f"loudnorm=I={ln.target_lufs:g}:TP={tp:g}:LRA={lra:g}"
         f":measured_I={measured['input_i']}:measured_TP={measured['input_tp']}"
         f":measured_LRA={measured['input_lra']}:measured_thresh={measured['input_thresh']}"
         f":offset={measured['target_offset']}:linear=true:print_format=summary"
@@ -261,8 +266,9 @@ def loudnorm_pass2_filter(measured: dict, ln: Loudness, lra: float = 11.0) -> st
 
 
 def render_mix(plan: MixPlan, dur_ms: int, out_wav: Path, loudness: Loudness,
-               work_dir: Path) -> dict:
-    """Premix -> measure -> normalise. Returns a small loudness report."""
+               work_dir: Path, keep_premix: bool = False) -> dict:
+    """Premix -> measure -> normalise. Returns a small loudness report. `keep_premix` leaves
+    premix.wav for `encode_peak_safe` to renormalise from (the caller deletes it)."""
     work_dir.mkdir(parents=True, exist_ok=True)
     premix = work_dir / "premix.wav"
     run_ffmpeg([*plan.args, "-filter_complex", plan.graph, "-map", "[mix]",
@@ -276,14 +282,81 @@ def render_mix(plan: MixPlan, dur_ms: int, out_wav: Path, loudness: Loudness,
         report["measured"] = m
         silent = m["input_i"] in ("-inf", "inf") or float(m["input_i"]) < -70
         if not silent:
-            run_ffmpeg(["-i", premix, "-af",
-                        loudnorm_pass2_filter(m, loudness) + f",aresample={SR}",
-                        "-c:a", "pcm_s16le", "-ar", str(SR), "-ac", "2", out_wav])
+            normalize_to(premix, m, loudness, out_wav)
             report["normalized"] = True
     if not report["normalized"]:
         run_ffmpeg(["-i", premix, "-c:a", "pcm_s16le", "-ar", str(SR), "-ac", "2", out_wav])
-    premix.unlink(missing_ok=True)
+    if keep_premix:
+        report["premix"] = str(premix)
+    else:
+        premix.unlink(missing_ok=True)
     return report
+
+
+def normalize_to(premix: Path, measured: dict, loudness: Loudness, out_wav: Path,
+                 ceiling_db: float | None = None) -> None:
+    run_ffmpeg(["-i", premix, "-af",
+                loudnorm_pass2_filter(measured, loudness, ceiling_db=ceiling_db)
+                + f",aresample={SR}",
+                "-c:a", "pcm_s16le", "-ar", str(SR), "-ac", "2", out_wav])
+
+
+# --- E1: true peak of the *encoded* audio ---------------------------------------------------
+# AAC adds quantisation noise, so the encoded true peak can exceed the PCM mix's (by 1-3 dB on
+# dense, limited game audio). The final file is measured; when it is over the ceiling, loudnorm
+# is asked for a lower ceiling (it limits peaks and keeps the loudness), and only when that
+# isn't enough is the whole mix turned down.
+TP_TOLERANCE_DB = 0.05
+CEILING_RANGE_DB = 6.0   # never ask loudnorm for a ceiling more than 6 dB under the target
+MAX_CEILING_STEPS = 3
+
+
+def peak_fix_step(tp: float | None, target: float, ceiling: float, can_renormalize: bool,
+                  ceiling_steps: int) -> tuple[str, float] | None:
+    """After measuring the encoded audio: None (fine), ("ceiling", new loudnorm ceiling) or
+    ("gain", dB to add, negative)."""
+    if tp is None or tp <= target + TP_TOLERANCE_DB:
+        return None
+    over = tp - target
+    new = round(ceiling - over - 0.2, 2)
+    if can_renormalize and ceiling_steps < MAX_CEILING_STEPS and new >= target - CEILING_RANGE_DB:
+        return ("ceiling", new)
+    return ("gain", -round(over + 0.1, 2))
+
+
+def mux_args(video: Path, wav: Path, out: Path, *, bitrate_kbps: int, dur_ms: int,
+             gain_db: float = 0.0) -> list:
+    af = ["-af", f"volume={gain_db:g}dB"] if gain_db else []
+    return ["-i", video, "-i", wav, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", *af,
+            "-c:a", "aac", "-b:a", f"{bitrate_kbps}k", "-ar", str(SR),
+            "-t", f"{dur_ms / 1000:.3f}", "-movflags", "+faststart", out]
+
+
+def encode_peak_safe(video: Path, mix_wav: Path, out: Path, *, bitrate_kbps: int, dur_ms: int,
+                     loudness: Loudness, mix_report: dict, max_passes: int = 6) -> dict:
+    """Mux video + AAC audio, measure the encoded true peak and correct it (see above).
+    Returns {"passes", "true_peak_dbtp", "ceiling_db", "gain_db"} for the render report."""
+    target = loudness.true_peak_db
+    premix = mix_report.get("premix")
+    measured = mix_report.get("measured")
+    can = bool(loudness.enabled and mix_report.get("normalized") and premix and measured)
+    ceiling, gain, steps, tp = target, 0.0, 0, None
+    passes = 0
+    for passes in range(1, max_passes + 1):  # noqa: B007
+        run_ffmpeg(mux_args(video, mix_wav, out, bitrate_kbps=bitrate_kbps, dur_ms=dur_ms,
+                            gain_db=gain))
+        if not loudness.enabled:
+            break
+        tp = measure_loudness(out)["true_peak_dbtp"]
+        step = peak_fix_step(tp, target, ceiling, can, steps)
+        if step is None:
+            break
+        if step[0] == "ceiling":
+            ceiling, steps = step[1], steps + 1
+            normalize_to(Path(premix), measured, loudness, mix_wav, ceiling_db=ceiling)
+        else:
+            gain = round(gain + step[1], 2)
+    return {"passes": passes, "true_peak_dbtp": tp, "ceiling_db": ceiling, "gain_db": gain}
 
 
 _EBU_I = re.compile(r"Integrated loudness:\s*\n\s*I:\s*(-?[\d.]+|-inf) LUFS")

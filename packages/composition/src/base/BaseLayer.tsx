@@ -263,7 +263,7 @@ function PreviewAudioLayer({ media, el, mute }: { media: PreviewMedia; el: EditL
         }
       </Pieces>
       {assets.map((a) => (
-        <Sequence key={a.id} from={msToFrame(a.startMs, fps)} layout="none">
+        <Sequence key={a.id} from={msToFrame(a.startMs, fps)} durationInFrames={a.lengthMs ? Math.max(1, msToFrame(a.lengthMs, fps)) : undefined} layout="none">
           <Audio src={a.src} startFrom={msToFrame(a.seekMs, fps)} volume={vol(a, a.startMs)} loop={a.loop} />
         </Sequence>
       ))}

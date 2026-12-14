@@ -16,6 +16,10 @@ export interface PreviewAudio {
   loop?: boolean;
   /** startMs is already output time (transition whooshes) */
   outputTime?: boolean;
+  /** play at most this long (output ms), as the render's mix does (sfx, whooshes) */
+  lengthMs?: number | null;
+  /** clip-timeline end (sfx overlays, meme video audio): the composition turns it into lengthMs */
+  endMs?: number | null;
 }
 
 /** A file an overlay references (meme image/GIF/video), keyed by asset_id or path. */

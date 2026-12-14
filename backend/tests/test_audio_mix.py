@@ -147,3 +147,91 @@ def test_edit_list_retimes_source_tracks_only():
     assert "[ed0]apad=whole_dur=9.500" in g  # retimed track is not delayed/resampled again
     assert "[1:a:0]aresample=48000" in g and "adelay=2000" in g  # asset track placed as given
     assert "e1s" not in g
+
+
+# --- E1: true peak of the encoded AAC ------------------------------------------------------
+
+def test_peak_fix_step_prefers_a_lower_ceiling_then_gain():
+    from studio.media.audio_mix import MAX_CEILING_STEPS, peak_fix_step
+
+    assert peak_fix_step(-1.2, -1.0, -1.0, True, 0) is None
+    assert peak_fix_step(-0.97, -1.0, -1.0, True, 0) is None  # within 0.05 dB
+    assert peak_fix_step(None, -1.0, -1.0, True, 0) is None
+    assert peak_fix_step(0.3, -1.0, -1.0, True, 0) == ("ceiling", -2.5)
+    # no premix to renormalise (loudness off / silent) -> turn the gain down by the overshoot
+    assert peak_fix_step(0.3, -1.0, -1.0, False, 0) == ("gain", -1.4)
+    # ceiling steps run out, or the ceiling would go more than 6 dB under -> gain
+    assert peak_fix_step(0.3, -1.0, -2.5, True, MAX_CEILING_STEPS)[0] == "gain"
+    assert peak_fix_step(0.3, -1.0, -6.0, True, 0)[0] == "gain"
+
+
+def test_mux_args_gain_only_when_needed():
+    from studio.media.audio_mix import mux_args
+
+    a = mux_args(Path("v.mp4"), Path("m.wav"), Path("o.mp4"), bitrate_kbps=256, dur_ms=1500)
+    assert "-af" not in a and a[a.index("-t") + 1] == "1.500"
+    b = mux_args(Path("v.mp4"), Path("m.wav"), Path("o.mp4"), bitrate_kbps=256, dur_ms=1500,
+                 gain_db=-1.4)
+    assert b[b.index("-af") + 1] == "volume=-1.4dB"
+
+
+def _quiet_transients(tmp_path, dur_s=12):
+    """Quiet, gunshot-like game audio (≈ -37 LUFS, sharp noise bursts): loudnorm must add
+    ~23 dB, falls back to limiting, and the AAC encode then overshoots the ceiling by ~2.5 dB
+    (the first real project overshot by 1.3 dB)."""
+    from studio.media.ffmpeg import run_ffmpeg
+
+    wav = tmp_path / "quiet.wav"
+    run_ffmpeg(["-f", "lavfi", "-i",
+                "aevalsrc='0.06*(random(0)*2-1)*exp(-18*mod(t,0.45))+0.01*sin(2*PI*90*t)'"
+                f":s=48000:d={dur_s}", "-ac", "2", "-c:a", "pcm_f32le", wav])
+    video = tmp_path / "v.mp4"
+    run_ffmpeg(["-f", "lavfi", "-i", f"color=black:s=64x64:r=30:d={dur_s}", "-c:v", "libx264",
+                "-pix_fmt", "yuv420p", video])
+    return wav, video
+
+
+@pytest.mark.ffmpeg
+@pytest.mark.slow
+def test_quiet_limited_audio_keeps_true_peak_after_aac(tmp_path):
+    from studio.media.audio_mix import encode_peak_safe, measure_loudness, mux_args, render_mix
+    from studio.media.ffmpeg import run_ffmpeg
+    from studio.render.validate import validate_output
+
+    wav, video = _quiet_transients(tmp_path)
+    plan = build_premix([MixTrack(id="game", path=wav, stream="a:0", label="game")], 12000)
+    mix = tmp_path / "mix.wav"
+    rep = render_mix(plan, 12000, mix, Loudness(), tmp_path, keep_premix=True)
+    assert rep["normalized"] and Path(rep["premix"]).exists()
+
+    # the bug: a plain encode of the normalised mix is over the ceiling
+    plain = tmp_path / "plain.mp4"
+    run_ffmpeg(mux_args(video, mix, plain, bitrate_kbps=256, dur_ms=12000))
+    assert measure_loudness(plain)["true_peak_dbtp"] > -0.5
+
+    out = tmp_path / "out.mp4"
+    fix = encode_peak_safe(video, mix, out, bitrate_kbps=256, dur_ms=12000,
+                           loudness=Loudness(), mix_report=rep)
+    m = measure_loudness(out)
+    assert m["true_peak_dbtp"] <= -0.95, (m, fix)
+    assert fix["ceiling_db"] < -1.0 and fix["passes"] >= 2
+    # loudness kept as close as the ceiling allows: a lower ceiling, not just a quieter mix
+    assert m["integrated_lufs"] >= -17.0, (m, fix)
+    v = validate_output(out, width=64, height=64, fps=30, duration_ms=12000,
+                        peak_fix=fix, full_decode=False)
+    checks = {c.name: c for c in v.checks}
+    assert checks["true_peak"].ok
+    assert checks["loudness"].ok or checks["loudness"].warning, checks["loudness"]
+
+
+@pytest.mark.ffmpeg
+def test_encode_peak_safe_single_pass_when_fine(tmp_path, fixture_path):
+    from studio.media.audio_mix import encode_peak_safe, render_mix
+
+    _, tracks = _speech_tracks(fixture_path)
+    mix = tmp_path / "mix.wav"
+    rep = render_mix(build_premix(tracks, 4000), 4000, mix, Loudness(), tmp_path, keep_premix=True)
+    _, video = _quiet_transients(tmp_path, dur_s=4)
+    fix = encode_peak_safe(video, mix, tmp_path / "o.mp4", bitrate_kbps=256, dur_ms=4000,
+                           loudness=Loudness(), mix_report=rep)
+    assert fix["passes"] == 1 and fix["gain_db"] == 0 and fix["ceiling_db"] == -1.0, fix
