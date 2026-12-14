@@ -1,5 +1,6 @@
 import { AbsoluteFill } from "remotion";
-import { CAPTION_SAFE } from "../safeZones";
+import { TITLE } from "../geometry";
+import { CANVAS } from "../safeZones";
 import type { TitleBar as TitleBarT } from "../types.generated";
 
 export function TitleBar({ bar }: { bar: TitleBarT }) {
@@ -9,9 +10,9 @@ export function TitleBar({ bar }: { bar: TitleBarT }) {
       <div
         style={{
           position: "absolute",
-          top: 230,
-          left: CAPTION_SAFE.left,
-          right: CAPTION_SAFE.left,
+          top: TITLE.y,
+          left: (CANVAS.w - TITLE.maxW) / 2,
+          right: (CANVAS.w - TITLE.maxW) / 2,
           display: "flex",
           justifyContent: "center",
         }}
@@ -22,13 +23,15 @@ export function TitleBar({ bar }: { bar: TitleBarT }) {
             color: "#fff",
             fontFamily: '"Montserrat", system-ui, sans-serif',
             fontWeight: 900,
-            fontSize: 54,
-            lineHeight: 1.15,
-            padding: "18px 30px",
+            fontSize: TITLE.font,
+            lineHeight: TITLE.lineH,
+            padding: `${TITLE.padY}px ${TITLE.padX}px`,
+            boxSizing: "border-box",
             borderRadius: 18,
-            borderBottom: "6px solid #FF4655",
+            borderBottom: `${TITLE.borderB}px solid #FF4655`,
             textAlign: "center",
-            maxWidth: 960,
+            maxWidth: TITLE.maxW,
+            overflowWrap: "break-word",
           }}
         >
           {bar.text}

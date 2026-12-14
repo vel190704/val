@@ -1,5 +1,6 @@
 import { AbsoluteFill, interpolate, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { msToFrame } from "../props";
+import { HOOK_LABEL } from "../geometry";
 import type { EditList } from "../timeline";
 
 function Label({ text, kind }: { text: string; kind: string }) {
@@ -8,20 +9,25 @@ function Label({ text, kind }: { text: string; kind: string }) {
   const s = spring({ frame: f, fps, config: { damping: 12, stiffness: 180 } });
   const replay = kind === "replay";
   return (
-    <AbsoluteFill style={{ alignItems: "center", justifyContent: replay ? "flex-start" : "center", pointerEvents: "none" }}>
+    <AbsoluteFill style={{ pointerEvents: "none" }}>
       <div
         style={{
-          marginTop: replay ? 300 : -380,
-          transform: `scale(${0.6 + 0.4 * s}) rotate(${replay ? 0 : -3}deg)`,
+          // "wait for it…" centred on HOOK_LABEL.centerY, "▶ REPLAY" from replayTop (geometry.ts)
+          position: "absolute",
+          left: "50%",
+          top: replay ? HOOK_LABEL.replayTop : HOOK_LABEL.centerY,
+          transform: `translate(-50%, ${replay ? 0 : -50}%) scale(${0.6 + 0.4 * s}) rotate(${replay ? 0 : -3}deg)`,
+          boxSizing: "border-box",
+          lineHeight: HOOK_LABEL.lineH,
           opacity: s,
-          padding: replay ? "10px 28px" : "14px 34px",
+          padding: replay ? `${HOOK_LABEL.replayPadY}px ${HOOK_LABEL.replayPadX}px` : `${HOOK_LABEL.padY}px ${HOOK_LABEL.padX}px`,
           background: replay ? "#E5383B" : "rgba(0,0,0,0.75)",
           color: replay ? "white" : "#FFD60A",
-          border: replay ? "none" : "4px solid #FFD60A",
+          border: replay ? "none" : `${HOOK_LABEL.border}px solid #FFD60A`,
           borderRadius: 14,
           fontFamily: "Anton",
-          fontSize: replay ? 64 : 84,
-          letterSpacing: 2,
+          fontSize: replay ? HOOK_LABEL.replayFont : HOOK_LABEL.font,
+          letterSpacing: HOOK_LABEL.letterSpacing,
           textTransform: "uppercase",
           whiteSpace: "nowrap",
         }}

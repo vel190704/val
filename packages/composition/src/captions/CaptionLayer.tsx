@@ -1,6 +1,7 @@
 import type React from "react";
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { frameToMs, msToFrame } from "../props";
+import { captionAnchor } from "../geometry";
 import { CAPTION_SAFE, CAPTION_SAFE_WIDTH } from "../safeZones";
 import type { CaptionSegment, Captions } from "../types.generated";
 import { resolveCaptionStyle, type CaptionStyle } from "./presets";
@@ -25,12 +26,9 @@ function placement(style: CaptionStyle): React.CSSProperties {
     justifyContent: "center",
     textAlign: "center",
   };
-  if (style.position === "upper_third")
-    return { ...base, top: CAPTION_SAFE.top + style.yOffsetPx };
-  if (style.position === "center")
-    return { ...base, top: 960 + style.yOffsetPx, transform: "translateY(-50%)" };
-  // lower third: bottom edge sits on the safe-area bottom
-  return { ...base, bottom: 1920 - CAPTION_SAFE.bottom - style.yOffsetPx };
+  const a = captionAnchor(style);
+  if ("bottom" in a) return { ...base, bottom: a.bottom }; // lower third: bottom edge on the safe-area bottom
+  return { ...base, top: a.top, transform: a.centred ? "translateY(-50%)" : undefined };
 }
 
 function Words({

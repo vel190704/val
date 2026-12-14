@@ -1,9 +1,9 @@
 import { AbsoluteFill, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { CARD_TOP, DIALOGUE } from "../geometry";
 import { msToFrame } from "../props";
 import type { PlayerDialogue } from "../types.generated";
 import { agentOf, nameStyle, Portrait, type Speaker } from "./SpeakerTag";
 
-const TOP = { top: 330, middle: 820, bottom: 1240 } as const;
 
 function Card({ d, s }: { d: PlayerDialogue; s: Speaker }) {
   const f = useCurrentFrame();
@@ -14,22 +14,22 @@ function Card({ d, s }: { d: PlayerDialogue; s: Speaker }) {
     <div
       style={{
         position: "absolute",
-        left: 60,
-        width: 840,
-        top: TOP[d.position],
+        left: DIALOGUE.x,
+        width: DIALOGUE.w,
+        top: CARD_TOP[d.position],
         transform: `translateX(${(1 - k) * -120}px)`,
         opacity: k,
         display: "flex",
-        gap: 18,
+        gap: DIALOGUE.gap,
         alignItems: "flex-start",
       }}
     >
-      <Portrait s={s} size={110} />
-      <div style={{ background: "rgba(10,12,18,0.86)", borderLeft: `8px solid ${a.color}`, borderRadius: 18, padding: "14px 22px", maxWidth: 700 }}>
-        <div style={{ fontFamily: "Montserrat", fontWeight: 800, fontSize: 30, color: a.color }}>
+      <Portrait s={s} size={DIALOGUE.portrait} />
+      <div style={{ background: "rgba(10,12,18,0.86)", borderLeft: `${DIALOGUE.borderL}px solid ${a.color}`, borderRadius: 18, padding: `${DIALOGUE.padY}px ${DIALOGUE.padX}px`, maxWidth: DIALOGUE.bubbleMaxW, boxSizing: "border-box" }}>
+        <div style={{ fontFamily: "Montserrat", fontWeight: 800, fontSize: DIALOGUE.nameFont, lineHeight: DIALOGUE.nameLineH, color: a.color }}>
           <span style={nameStyle(s)}>{s.username}</span>{a.name && <span style={{ color: "#aaa", fontWeight: 700, fontSize: 24 }}> · {a.name}</span>}
         </div>
-        <div style={{ fontFamily: "Montserrat", fontWeight: 800, fontSize: 44, color: "white", lineHeight: 1.15 }}>{d.text}</div>
+        <div style={{ fontFamily: "Montserrat", fontWeight: 800, fontSize: DIALOGUE.font, color: "white", lineHeight: DIALOGUE.lineH, overflowWrap: "break-word" }}>{d.text}</div>
       </div>
     </div>
   );
