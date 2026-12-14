@@ -90,7 +90,7 @@ function ItemRow({ it, onChange, onDelete }: { it: LibraryItem; onChange: (it: L
   const [edit, setEdit] = useState(false);
   const [d, setD] = useState({ name: it.name, licence: it.licence, attribution: it.attribution ?? "", source_url: it.source_url ?? "", tags: it.tags.join(", "), kind: it.kind,
     description: it.description ?? "", emotions: it.emotions ?? [] });
-  const forMemes = ["meme_image", "meme_video", "sfx"].includes(d.kind);
+  const forMemes = ["meme_image", "meme_video", "sfx", "music"].includes(d.kind);
   const [err, setErr] = useState<string | null>(null);
   return (
     <li className="lib-item">

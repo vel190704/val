@@ -81,6 +81,13 @@ export function mapTime(el: EditList, t: number, side: "start" | "end" = "start"
   return t <= main[0]!.src_start_ms ? main[0]!.out_start_ms : main[main.length - 1]!.out_end_ms;
 }
 
+/** F6: output ranges where the music is silent (mirrors timeline.py::music_drop_ranges). */
+export function musicDropRanges(c: Composition, el: EditList): [number, number][] {
+  return (c.audio.music?.drops ?? [])
+    .map((d): [number, number] => [mapTime(el, d.start_ms, "start"), mapTime(el, d.end_ms, "end")])
+    .filter(([a, b]) => b > a);
+}
+
 export const isIdentity = (el: EditList) => el.pieces.length === 1 && el.pieces[0]!.speed === 1;
 
 /** Captions and overlays moved from clip time to output time (mirrors mapped_composition). */

@@ -4,7 +4,8 @@ import { blurFillPanel, centerCropRect, cleanupGeom, dualTopHeight, hudPanelGeom
 import { msToFrame, type OtherMedia, type PreviewAudio, type PreviewMedia } from "../props";
 
 /** Voice tracks silenced in these output ranges (profanity bleep; the render adds the tone). */
-export interface Mute { ids: Set<string>; ranges: [number, number][] }
+/** silenced output ranges: `ranges` on the tracks in `ids` (profanity), `byId` per track (F6 music drops) */
+export interface Mute { ids: Set<string>; ranges: [number, number][]; byId?: Record<string, [number, number][]> }
 import type { EditList, Piece } from "../timeline";
 import { povCutSegments, povSegments, splitPieceByPov } from "../pov";
 import type { Composition, Layout } from "../types.generated";
@@ -292,10 +293,12 @@ export function PreviewBase({ c, media, el, loopTailMs, raw = false, mute = null
 function PreviewAudioLayer({ media, el, mute }: { media: PreviewMedia; el: EditList; mute?: Mute | null }) {
   const { fps } = useVideoConfig();
   /** volume at a frame of a track that starts at output ms `t0` (0 inside a bleep) */
-  const vol = (a: PreviewAudio, t0: number) =>
-    mute && mute.ids.has(a.id) && mute.ranges.length
-      ? (f: number) => { const t = t0 + (f * 1000) / fps; return mute.ranges.some(([x, y]) => t >= x && t < y) ? 0 : a.volume; }
+  const vol = (a: PreviewAudio, t0: number) => {
+    const rs = [...(mute && mute.ids.has(a.id) ? mute.ranges : []), ...(mute?.byId?.[a.id] ?? [])];
+    return rs.length
+      ? (f: number) => { const t = t0 + (f * 1000) / fps; return rs.some(([x, y]) => t >= x && t < y) ? 0 : a.volume; }
       : a.volume;
+  };
   const sources = media.audio.filter((a) => a.source);
   const assets = media.audio.filter((a) => !a.source);
   return (

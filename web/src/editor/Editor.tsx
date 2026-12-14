@@ -176,7 +176,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
         {step === "hooks" && <HooksPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} projectId={projectId} />}
         {step === "memes" && <MemesPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} hud={hud} projectId={projectId} flush={flush} />}
         {step === "narration" && <NarrationPanel comp={comp} projectId={projectId} update={update} />}
-        {step === "audio" && <AudioPanel comp={comp} media={media} projectId={projectId} update={update} playheadOutMs={playheadOutMs} flush={flush} />}
+        {step === "audio" && <AudioPanel comp={comp} media={media} projectId={projectId} update={update} playheadOutMs={playheadOutMs} flush={flush} seek={seek} seekOut={seekOut} />}
         {step === "style" && <StylePanel comp={comp} update={update} projectId={projectId} replace={replace} flush={flush} />}
         {step === "assist" && <AssistantPanel comp={comp} projectId={projectId} flush={flush} replace={replace} />}
         {step === "render" && <RenderPanel projectId={projectId} flush={flush} comp={comp} qa={qa} qaInput={qaInput ?? {}} onSeek={seekOut} update={update} />}

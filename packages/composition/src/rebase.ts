@@ -136,6 +136,15 @@ export function rebaseClip(c: Composition, inMs: number, outMs: number): { compo
     const st = m.start_ms + d;
     // before the clip: skip that much of the file instead, so the music stays on the same moment
     n.audio.music = st >= 0 ? { ...m, start_ms: st } : { ...m, start_ms: 0, source_offset_ms: m.source_offset_ms - st };
+    // F6 drops are clip time (like overlays): shifted, trimmed to the clip, gone under 100 ms
+    const drops: { start_ms: number; end_ms: number }[] = [];
+    (m.drops ?? []).forEach((dr, i) => {
+      const a = dr.start_ms + d, b = dr.end_ms + d, ca = Math.max(0, a), cb = Math.min(len, b);
+      if (cb - ca < 100) { notes.push({ what: "music", id: `drop${i}`, action: "dropped" }); return; }
+      if (ca !== a || cb !== b) notes.push({ what: "music", id: `drop${i}`, action: "trimmed" });
+      drops.push({ start_ms: ca, end_ms: cb });
+    });
+    n.audio.music.drops = drops;
   }
 
   if (c.layout.pov_cuts?.length) n.layout = { ...c.layout, pov_cuts: rebasePovCuts(c.layout.pov_cuts, c.clip.source_id, d, len, notes) };

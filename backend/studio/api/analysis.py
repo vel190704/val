@@ -383,3 +383,32 @@ def recommend_memes(project_id: str, s: Session = Depends(get_session)) -> dict:
 
     return {"moments": [m.to_dict() for m in out], "notes": notes + more,
             "categories": CATEGORIES}
+
+
+@router.post("/projects/{project_id}/audio/recommend")
+def recommend_audio(project_id: str, s: Session = Depends(get_session)) -> dict:
+    """F6: music / drops / SFX / level suggestions from the moments' context. Read-only."""
+    from sqlmodel import col
+
+    from studio import audio_suggest as au
+    from studio import compose, memes
+    from studio.db.models import Project
+
+    p = services.get_project(s, project_id)
+    c = compose.get_composition(p)
+    if c is None:
+        raise HTTPException(409, "pick a clip first")
+    ctxs, notes = moment_contexts(s, project_id, c)
+    others = s.exec(select(Project).where(Project.id != project_id)
+                    .order_by(col(Project.updated_at).desc()).limit(RECENT_SHORTS)).all()
+    recent: dict[str, int] = {}
+    for o in others:
+        a = ((o.composition or {}).get("audio") or {}).get("music") or {}
+        if a.get("asset_id"):
+            recent[a["asset_id"]] = recent.get(a["asset_id"], 0) + 1
+    out, summary, more = au.suggest(ctxs, c, au.music_infos(s),
+                                    memes.library_infos(s, ("sfx",)), used_recently=recent)
+    return {"suggestions": [x.to_dict() for x in out], "summary": summary,
+            "moments": [{"key": x.key, "title": x.title,
+                         "categories": [k.__dict__ for k in x.top()[:3]]} for x in ctxs],
+            "notes": notes + more}

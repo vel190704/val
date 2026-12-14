@@ -6,6 +6,7 @@ import { JobBar } from "../components/JobBar";
 import { Slider } from "./fields";
 import { FilePicker } from "./FilePicker";
 import { MusicSection } from "./MusicSection";
+import { AudioSuggestions } from "./AudioSuggestions";
 
 const AUDIO_EXTS = [".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"];
 
@@ -24,6 +25,8 @@ export function AudioPanel({
   update,
   playheadOutMs,
   flush,
+  seek,
+  seekOut,
 }: {
   comp: Composition;
   media: Media;
@@ -31,6 +34,8 @@ export function AudioPanel({
   update: (fn: (c: Composition) => Composition) => void;
   playheadOutMs: () => number;
   flush: () => Promise<void>;
+  seek: (clipMs: number) => void;
+  seekOut: (outMs: number) => void;
 }) {
   const [picking, setPicking] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -41,7 +46,7 @@ export function AudioPanel({
       update((c) => {
         c.audio.music = {
           asset_id: id, path: null, start_ms: 0, source_offset_ms: 0, loop: true,
-          fade_in_ms: 500, fade_out_ms: 1500, licence_note: null, bpm: null, beat_offset_ms: null,
+          fade_in_ms: 500, fade_out_ms: 1500, licence_note: null, bpm: null, beat_offset_ms: null, drops: c.audio.music?.drops ?? [],
         };
         return c;
       });
@@ -101,6 +106,7 @@ export function AudioPanel({
         The preview mixes tracks with these gains. Ducking and loudness normalisation (−14 LUFS)
         are applied in the export.
       </p>
+      <AudioSuggestions comp={comp} update={update} projectId={projectId} flush={flush} seek={seek} seekOut={seekOut} />
       <MusicSection comp={comp} update={update} projectId={projectId} flush={flush} playheadOutMs={playheadOutMs}
         addFile={() => setPicking((p) => !p)} />
       {picking && <FilePicker exts={AUDIO_EXTS} onPick={addMusic} />}

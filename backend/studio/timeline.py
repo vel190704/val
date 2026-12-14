@@ -185,6 +185,14 @@ def build_edit_list(c: Composition) -> EditList:
     return el
 
 
+def music_drop_ranges(c: Composition, el: EditList) -> list[tuple[int, int]]:
+    """F6: output ranges where the music is silent (mirrors timeline.ts::musicDropRanges).
+    Drops are clip time and play once, through the main pass (like an overlay)."""
+    m = c.audio.music
+    out = [(el.map(d.start_ms), el.map(d.end_ms, "end")) for d in (m.drops if m else [])]
+    return [(a, b) for a, b in out if b > a]
+
+
 def mapped_composition(c: Composition, el: EditList | None = None) -> dict:
     """The composition as JSON with captions, overlays and asset-track starts moved to output
     time (what the FFmpeg mix and debugging tools need). Remotion maps on its own (timeline.ts)."""

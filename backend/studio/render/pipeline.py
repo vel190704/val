@@ -55,6 +55,7 @@ from studio.timeline import (
     EditList,
     build_edit_list,
     ms_to_frame,
+    music_drop_ranges,
     pov_cut_segments,
     pov_window,
     switch_times,
@@ -272,7 +273,7 @@ def _mix_tracks(c: Composition, synced: dict[str, SyncedSource], resolver: Resol
         m = c.audio.music
         music = MixTrack(id="music", path=resolver.asset(m.asset_id, m.path), stream="a:0",
                          seek_ms=m.source_offset_ms, start_ms=el.map(m.start_ms), kind="music",
-                         loop=m.loop)
+                         loop=m.loop, mute_ranges=tuple(music_drop_ranges(c, el)))
     return tracks, music
 
 

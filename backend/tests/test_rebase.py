@@ -45,7 +45,9 @@ def doc() -> dict:
             {"id": "n1", "kind": "narration", "path": "n.wav", "start_ms": 200},
             {"id": "n2", "kind": "sfx", "path": "s.wav", "start_ms": 3000}],
             "music": {"path": "music.m4a", "start_ms": 0, "source_offset_ms": 2000,
-                      "bpm": 120, "beat_offset_ms": 250}},
+                      "bpm": 120, "beat_offset_ms": 250,
+                      "drops": [{"start_ms": 100, "end_ms": 700},
+                                {"start_ms": 5000, "end_ms": 6000}]}},
         "publish": {"cover_ms": 13000},  # main pass (clip 6000 ms)
     }).model_dump(mode="json")
 

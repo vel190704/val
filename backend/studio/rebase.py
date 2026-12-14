@@ -186,6 +186,16 @@ def rebase_clip(doc: dict, in_ms: int, out_ms: int) -> tuple[dict, list[dict]]:
         n["audio"]["music"] = ({**m, "start_ms": st} if st >= 0 else
                                {**m, "start_ms": 0,
                                 "source_offset_ms": m["source_offset_ms"] - st})
+        drops = []
+        for i, dr in enumerate(m.get("drops") or []):
+            sp = _span(dr["start_ms"], dr["end_ms"], d, length, 100)
+            if not sp:
+                _note(notes, "music", f"drop{i}", "dropped")
+                continue
+            if sp[2]:
+                _note(notes, "music", f"drop{i}", "trimmed")
+            drops.append({"start_ms": sp[0], "end_ms": sp[1]})
+        n["audio"]["music"]["drops"] = drops
 
     lay = src["layout"]
     if lay.get("pov_cuts"):

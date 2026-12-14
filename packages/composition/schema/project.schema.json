@@ -1572,6 +1572,13 @@
           "default": null,
           "description": "from the beat analysis (C)"
         },
+        "drops": {
+          "description": "F6: music silent here",
+          "items": {
+            "$ref": "#/$defs/MusicDrop"
+          },
+          "type": "array"
+        },
         "fade_in_ms": {
           "default": 500,
           "description": "integer milliseconds",
@@ -1633,9 +1640,32 @@
         "fade_out_ms",
         "licence_note",
         "bpm",
-        "beat_offset_ms"
+        "beat_offset_ms",
+        "drops"
       ],
       "title": "Music",
+      "type": "object"
+    },
+    "MusicDrop": {
+      "additionalProperties": false,
+      "description": "F6: the music cuts out (comedic drop / silence before a punchline). Clip time like the\noverlays, so it follows the edit list; the render mutes the music track there (mix\n`mute_ranges`), the preview the same (`musicDropRanges`).",
+      "properties": {
+        "end_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "title": "MusicDrop",
       "type": "object"
     },
     "Narration": {

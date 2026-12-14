@@ -27,3 +27,14 @@ test("unmapTime inverts mapTime on main pieces", async () => {
     }
   }
 });
+
+test("music drops map through the main pass like timeline.py::music_drop_ranges", async () => {
+  const { SAMPLE } = await import("./sample.ts");
+  const { musicDropRanges } = await import("./timeline.ts");
+  const c = structuredClone(SAMPLE);
+  c.clip = { ...c.clip, in_ms: 0, out_ms: 12000 };
+  c.hooks = { ...c.hooks, cold_open: null, replays: [], speed_ramps: [], freeze_frames: [{ id: "f", at_ms: 3000, hold_ms: 1000, label: null }] };
+  c.audio.music = { asset_id: null, path: "m.m4a", start_ms: 0, source_offset_ms: 0, loop: true, fade_in_ms: 0, fade_out_ms: 0, licence_note: null, bpm: null, beat_offset_ms: null, drops: [{ start_ms: 4000, end_ms: 5000 }] };
+  const el = buildEditList(c.hooks, c.clip.out_ms - c.clip.in_ms);
+  assert.deepEqual(musicDropRanges(c, el), [[5000, 6000]]); // same case as test_audio_suggest.py
+});

@@ -42,6 +42,21 @@ class AudioTrack(Strict):
         return self
 
 
+class MusicDrop(Strict):
+    """F6: the music cuts out (comedic drop / silence before a punchline). Clip time like the
+    overlays, so it follows the edit list; the render mutes the music track there (mix
+    `mute_ranges`), the preview the same (`musicDropRanges`)."""
+
+    start_ms: Ms
+    end_ms: Ms
+
+    @model_validator(mode="after")
+    def _span(self) -> MusicDrop:
+        if not 100 <= self.end_ms - self.start_ms <= 4000:
+            raise ValueError("a music drop lasts 0.1–4 s")
+        return self
+
+
 class Music(Strict):
     asset_id: Id | None = None
     path: str | None = None
@@ -53,6 +68,7 @@ class Music(Strict):
     licence_note: str | None = None
     bpm: float | None = Field(None, ge=0, le=400, description="from the beat analysis (C)")
     beat_offset_ms: Ms | None = Field(None, description="file time of the first beat")
+    drops: list[MusicDrop] = Field(default_factory=list, description="F6: music silent here")
 
     @model_validator(mode="after")
     def _ref(self) -> Music:

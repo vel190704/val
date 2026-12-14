@@ -183,7 +183,17 @@
      "fade_out_ms": 1500,
      "licence_note": null,
      "bpm": 120.0,
-     "beat_offset_ms": 250
+     "beat_offset_ms": 250,
+     "drops": [
+      {
+       "start_ms": 100,
+       "end_ms": 700
+      },
+      {
+       "start_ms": 5000,
+       "end_ms": 6000
+      }
+     ]
     },
     "ducking": {
      "enabled": true,
@@ -670,7 +680,17 @@
      "fade_out_ms": 1500,
      "licence_note": null,
      "bpm": 120.0,
-     "beat_offset_ms": 250
+     "beat_offset_ms": 250,
+     "drops": [
+      {
+       "start_ms": 0,
+       "end_ms": 333
+      },
+      {
+       "start_ms": 4633,
+       "end_ms": 5633
+      }
+     ]
     },
     "ducking": {
      "enabled": true,
@@ -983,6 +1003,11 @@
     "what": "audio",
     "id": "n1",
     "action": "moved"
+   },
+   {
+    "what": "music",
+    "id": "drop0",
+    "action": "trimmed"
    }
   ]
  },
@@ -1170,7 +1195,17 @@
      "fade_out_ms": 1500,
      "licence_note": null,
      "bpm": 120.0,
-     "beat_offset_ms": 250
+     "beat_offset_ms": 250,
+     "drops": [
+      {
+       "start_ms": 100,
+       "end_ms": 700
+      },
+      {
+       "start_ms": 5000,
+       "end_ms": 6000
+      }
+     ]
     },
     "ducking": {
      "enabled": true,
@@ -1657,7 +1692,17 @@
      "fade_out_ms": 1500,
      "licence_note": null,
      "bpm": 120.0,
-     "beat_offset_ms": 250
+     "beat_offset_ms": 250,
+     "drops": [
+      {
+       "start_ms": 600,
+       "end_ms": 1200
+      },
+      {
+       "start_ms": 5500,
+       "end_ms": 6500
+      }
+     ]
     },
     "ducking": {
      "enabled": true,
@@ -2150,7 +2195,17 @@
      "fade_out_ms": 1500,
      "licence_note": null,
      "bpm": 120.0,
-     "beat_offset_ms": 250
+     "beat_offset_ms": 250,
+     "drops": [
+      {
+       "start_ms": 100,
+       "end_ms": 700
+      },
+      {
+       "start_ms": 5000,
+       "end_ms": 6000
+      }
+     ]
     },
     "ducking": {
      "enabled": true,
@@ -2637,7 +2692,17 @@
      "fade_out_ms": 1500,
      "licence_note": null,
      "bpm": 120.0,
-     "beat_offset_ms": 250
+     "beat_offset_ms": 250,
+     "drops": [
+      {
+       "start_ms": 100,
+       "end_ms": 700
+      },
+      {
+       "start_ms": 5000,
+       "end_ms": 6000
+      }
+     ]
     },
     "ducking": {
      "enabled": true,
@@ -3133,7 +3198,17 @@
      "fade_out_ms": 1500,
      "licence_note": null,
      "bpm": 120.0,
-     "beat_offset_ms": 250
+     "beat_offset_ms": 250,
+     "drops": [
+      {
+       "start_ms": 100,
+       "end_ms": 700
+      },
+      {
+       "start_ms": 5000,
+       "end_ms": 6000
+      }
+     ]
     },
     "ducking": {
      "enabled": true,
@@ -3620,7 +3695,13 @@
      "fade_out_ms": 1500,
      "licence_note": null,
      "bpm": 120.0,
-     "beat_offset_ms": 250
+     "beat_offset_ms": 250,
+     "drops": [
+      {
+       "start_ms": 4000,
+       "end_ms": 5000
+      }
+     ]
     },
     "ducking": {
      "enabled": true,
@@ -3902,6 +3983,11 @@
     "what": "audio",
     "id": "n1",
     "action": "moved"
+   },
+   {
+    "what": "music",
+    "id": "drop0",
+    "action": "dropped"
    }
   ]
  },
@@ -4089,7 +4175,17 @@
      "fade_out_ms": 1500,
      "licence_note": null,
      "bpm": 120.0,
-     "beat_offset_ms": 250
+     "beat_offset_ms": 250,
+     "drops": [
+      {
+       "start_ms": 100,
+       "end_ms": 700
+      },
+      {
+       "start_ms": 5000,
+       "end_ms": 6000
+      }
+     ]
     },
     "ducking": {
      "enabled": true,
@@ -4576,7 +4672,8 @@
      "fade_out_ms": 1500,
      "licence_note": null,
      "bpm": 120.0,
-     "beat_offset_ms": 250
+     "beat_offset_ms": 250,
+     "drops": []
     },
     "ducking": {
      "enabled": true,
@@ -4829,6 +4926,16 @@
     "what": "audio",
     "id": "n2",
     "action": "moved"
+   },
+   {
+    "what": "music",
+    "id": "drop0",
+    "action": "dropped"
+   },
+   {
+    "what": "music",
+    "id": "drop1",
+    "action": "dropped"
    },
    {
     "what": "cover",

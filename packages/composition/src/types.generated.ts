@@ -75,6 +75,10 @@ export interface Music {
    */
   bpm: number | null;
   /**
+   * F6: music silent here
+   */
+  drops: MusicDrop[];
+  /**
    * integer milliseconds
    */
   fade_in_ms: number;
@@ -89,6 +93,24 @@ export interface Music {
    * skip this much of the music file
    */
   source_offset_ms: number;
+  /**
+   * integer milliseconds
+   */
+  start_ms: number;
+}
+/**
+ * F6: the music cuts out (comedic drop / silence before a punchline). Clip time like the
+ * overlays, so it follows the edit list; the render mutes the music track there (mix
+ * `mute_ranges`), the preview the same (`musicDropRanges`).
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "MusicDrop".
+ */
+export interface MusicDrop {
+  /**
+   * integer milliseconds
+   */
+  end_ms: number;
   /**
    * integer milliseconds
    */

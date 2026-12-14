@@ -34,7 +34,7 @@ export function MusicSection({ comp, update, projectId, flush, playheadOutMs, ad
     update((c) => {
       c.audio.music = {
         asset_id: it.id, path: null, start_ms: 0, source_offset_ms: 0, loop: true, fade_in_ms: 500, fade_out_ms: 1500,
-        licence_note: null, bpm: it.bpm || null, beat_offset_ms: it.bpm ? it.beat_offset_ms ?? 0 : null,
+        licence_note: null, bpm: it.bpm || null, beat_offset_ms: it.bpm ? it.beat_offset_ms ?? 0 : null, drops: c.audio.music?.drops ?? [],
       };
       return c;
     });

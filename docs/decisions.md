@@ -708,3 +708,32 @@ The intro title keeps off the crosshairs of the POV on screen at 0. Render QA ch
 **Real footage** (scratch copy of the DB, HUD scanned into scratch storage, recordings only read): one moment over the whole clip (defusing, round banner, 4 killfeed rows). Category: *unexpected outcome* 0.45, inferred: this POV's health read 2 while the round ended, "if the reading is right". Outcome *unknown*: the banner names the defenders, not whether the recorder won. The library's only meme (tag "trash" → embarrassing failure) doesn't fit, so nothing is suggested and the card says why. That is the intended behaviour: no meme is better than one that contradicts what happened. Before the scan, the endpoint returned only notes ("HUD not read yet").
 
 **Limitations:** no vision, so "what it shows" and whether a meme suits the scene comes only from the library's words; categories are as good as the HUD reading and transcript; no per-user taste yet (I1).
+
+## D-050 — F6: music and sound suggestions (2026-12-14)
+
+**Mood (`audio_suggest.short_mood`):** from F5's categories (confidence ≥ 0.3), each moment counting its best category per mood: *hype* (clutch, impressive, celebration, unexpected success), *tense* (panic, surprise), *comedic* (funny, embarrassing, awkward silence, unexpected outcome, frustration). No supported category → no mood → no music suggestion, and the notes say why.
+
+**Suggestions (pure, `POST /projects/{id}/audio/recommend`, read-only).** Each one is separate and explained, with evidence ids where they exist:
+- **Music:** library tracks with a known licence whose analysed energy (`mood_auto` from C's beat analysis) or emotions / tags fit the mood; ranked lower when used in recent Shorts. The file start is chosen so a beat lands on the strongest payoff. The licence line (licence · attribution · source) is shown. **The creator's music is never replaced silently:** an alternative is marked `requires_confirm`, and the UI asks before replacing.
+- **Beat alignment** of the current (analysed) music: a new `source_offset_ms` that puts a beat on the payoff, never negative, with how many switches land on a beat before and after. Switches more than 60 ms off a beat are listed with the shift that fixes them (information + seek; hook boundaries aren't moved for you).
+- **Drops:**
+  - *comedic drop*: the music cuts out on the payoff of a fail / unexpected outcome / frustration, 1.2 s or up to the reaction (≤ 2.5 s);
+  - *silence before a punchline*: 600 ms before to 200 ms into a reaction on a funny / embarrassing / awkward moment.
+  
+  At most 2, never over an existing drop; marked `needs_music` when there's no music yet.
+- **SFX:** library sound effects (known licence) whose emotions fit the moment, on the payoff, at most 3, not within 1.5 s of another SFX.
+- **Level / speech clarity:** music level by mood (hype 0.5, tense 0.4, comedic 0.35, calm 0.3). When someone talks (an unmuted mic / comms / speaker / narration track, or transcript captions): ≤ 0.35, ducking on, ducked level ≤ 0.15, and the speaking tracks' labels added to `duck_under` (the default list doesn't include `my_mic`).
+
+**Music drops (`audio.music.drops`, schema `MusicDrop` 0.1–4 s, clip time):**
+- `timeline.music_drop_ranges` ↔ `musicDropRanges` map them through the main pass. The render mutes the music there (mix `mute_ranges`, ffmpeg-tested); the preview uses the same mute path (`Mute.byId`).
+- Rebase moves / trims / drops them like overlays (`rebase.cases.json`).
+- Picking another music keeps them.
+
+**UI (Audio step):** *Suggest audio* shows the mood with its reason, whether speech was found, your music with its licence, the notes, and each suggestion (reason, licence, evidence on hover, ▶, *Apply* / *Replace…*). Apply saves a version first, then one `update()` = one undo step. The Short's drops are listed with remove. `audioChoice.ts` is pure and tested.
+
+**Real footage** (scratch copy, HUD scanned there): mood *comedic* 45% (inferred close call), no music suggested (the library has none, and the notes say so), one drop on the payoff (needs music), no speech (the only track is muted).
+
+**Limitations:**
+- Music mood is only beats.py's energy or the creator's words; no genre or key.
+- Drops are hard mutes (a comedic cut on purpose); no fades.
+- SFX choice depends on library emotions / tags.

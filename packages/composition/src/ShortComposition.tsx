@@ -15,7 +15,7 @@ import { SafeZoneGuide } from "./overlays/SafeZoneGuide";
 import { TitleBar } from "./overlays/TitleBar";
 import { ZoomPunchWrap } from "./overlays/ZoomPunch";
 import type { ShortProps } from "./props";
-import { buildEditList, mapComposition, mapTime, switchTimes } from "./timeline";
+import { buildEditList, mapComposition, mapTime, musicDropRanges, switchTimes } from "./timeline";
 import { IntroOutro } from "./overlays/IntroOutro";
 import { TransitionOverlay, TransitionWrap } from "./overlays/TransitionLayer";
 import { transitionSfx } from "./transitions";
@@ -47,7 +47,13 @@ export function ShortComposition(props: ShortProps) {
     return { ...props.preview, audio };
   }, [props.preview, props.transitionSfxSrc, el, switches, tr.sfx_gain_db, tr.duration_ms]);
   const mute = useMemo(
-    () => (props.preview && raw.profanity?.bleep && raw.profanity.bleep !== "off" ? { ids: voiceTrackIds(raw), ranges: bleepRanges(raw, el) } : null),
+    () => {
+      if (!props.preview) return null;
+      const bleep = raw.profanity?.bleep && raw.profanity.bleep !== "off";
+      const drops = musicDropRanges(raw, el);
+      if (!bleep && !drops.length) return null;
+      return { ids: bleep ? voiceTrackIds(raw) : new Set<string>(), ranges: bleep ? bleepRanges(raw, el) : [], byId: { music: drops } };
+    },
     [props.preview, raw, el],
   );
   const zooms = c.overlays.filter((o): o is ZoomPunch => o.type === "zoom_punch");
