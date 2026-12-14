@@ -746,6 +746,16 @@
           ],
           "type": "string"
         },
+        "labels": {
+          "$ref": "#/$defs/PovLabels",
+          "default": {
+            "enabled": false,
+            "main_player_id": null,
+            "main_text": null,
+            "second_player_id": null,
+            "second_text": null
+          }
+        },
         "main_crop": {
           "$ref": "#/$defs/CropParams",
           "default": {
@@ -759,6 +769,7 @@
           "default": {
             "border_color": "#FFFFFF",
             "border_px": 6,
+            "radius_px": 0,
             "w": 0.42,
             "x": 0.72,
             "y": 0.24
@@ -785,6 +796,18 @@
           ],
           "default": null
         },
+        "separator_color": {
+          "default": "#FFFFFF",
+          "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$",
+          "type": "string"
+        },
+        "separator_px": {
+          "default": 0,
+          "description": "top_bottom: line between the POVs",
+          "maximum": 24,
+          "minimum": 0,
+          "type": "integer"
+        },
         "split": {
           "default": 0.5,
           "description": "top_bottom: height share of the top",
@@ -805,7 +828,10 @@
         "split",
         "main_crop",
         "second_crop",
-        "pip"
+        "pip",
+        "separator_px",
+        "separator_color",
+        "labels"
       ],
       "title": "DualPov",
       "type": "object"
@@ -1170,6 +1196,13 @@
           "$ref": "#/$defs/DualPov",
           "default": {
             "arrangement": "top_bottom",
+            "labels": {
+              "enabled": false,
+              "main_player_id": null,
+              "main_text": null,
+              "second_player_id": null,
+              "second_text": null
+            },
             "main_crop": {
               "center_x": 0.5,
               "center_y": 0.5,
@@ -1178,6 +1211,7 @@
             "pip": {
               "border_color": "#FFFFFF",
               "border_px": 6,
+              "radius_px": 0,
               "w": 0.42,
               "x": 0.72,
               "y": 0.24
@@ -1188,6 +1222,8 @@
               "zoom": 1.0
             },
             "second_source_id": null,
+            "separator_color": "#FFFFFF",
+            "separator_px": 0,
             "split": 0.5,
             "swap": false
           }
@@ -1593,6 +1629,13 @@
           "minimum": 0,
           "type": "integer"
         },
+        "radius_px": {
+          "default": 0,
+          "description": "rounded corners of the inset",
+          "maximum": 120,
+          "minimum": 0,
+          "type": "integer"
+        },
         "w": {
           "default": 0.42,
           "description": "inset width / canvas width",
@@ -1618,7 +1661,8 @@
         "y",
         "w",
         "border_px",
-        "border_color"
+        "border_color",
+        "radius_px"
       ],
       "title": "PipBox",
       "type": "object"
@@ -1689,6 +1733,76 @@
         "position"
       ],
       "title": "PlayerDialogue",
+      "type": "object"
+    },
+    "PovLabels": {
+      "additionalProperties": false,
+      "description": "A name tag on each POV: a roster player (agent portrait + in-game name, privacy rules\napply) and/or a short text, e.g. \"Me\" (rule 2: never a real photo).",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "main_player_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "main_text": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "shown instead of the name"
+        },
+        "second_player_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "second_text": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "enabled",
+        "main_player_id",
+        "second_player_id",
+        "main_text",
+        "second_text"
+      ],
+      "title": "PovLabels",
       "type": "object"
     },
     "Privacy": {
@@ -2485,6 +2599,13 @@
         },
         "dual": {
           "arrangement": "top_bottom",
+          "labels": {
+            "enabled": false,
+            "main_player_id": null,
+            "main_text": null,
+            "second_player_id": null,
+            "second_text": null
+          },
           "main_crop": {
             "center_x": 0.5,
             "center_y": 0.5,
@@ -2493,6 +2614,7 @@
           "pip": {
             "border_color": "#FFFFFF",
             "border_px": 6,
+            "radius_px": 0,
             "w": 0.42,
             "x": 0.72,
             "y": 0.24
@@ -2503,6 +2625,8 @@
             "zoom": 1.0
           },
           "second_source_id": null,
+          "separator_color": "#FFFFFF",
+          "separator_px": 0,
           "split": 0.5,
           "swap": false
         },

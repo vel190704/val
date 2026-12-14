@@ -18,7 +18,9 @@ export const SAMPLE: Composition = {
     dual: {
       arrangement: "top_bottom", second_source_id: null, swap: false, split: 0.5,
       main_crop: { center_x: 0.5, center_y: 0.5, zoom: 1 }, second_crop: { center_x: 0.5, center_y: 0.5, zoom: 1 },
-      pip: { x: 0.72, y: 0.24, w: 0.42, border_px: 6, border_color: "#FFFFFF" },
+      pip: { x: 0.72, y: 0.24, w: 0.42, border_px: 6, border_color: "#FFFFFF", radius_px: 0 },
+      separator_px: 0, separator_color: "#FFFFFF",
+      labels: { enabled: false, main_player_id: null, second_player_id: null, main_text: null, second_text: null },
     },
   },
   audio: {

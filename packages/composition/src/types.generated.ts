@@ -359,10 +359,16 @@ export interface CropParams {
  */
 export interface DualPov {
   arrangement: "top_bottom" | "pip";
+  labels: PovLabels;
   main_crop: CropParams1;
   pip: PipBox;
   second_crop: CropParams2;
   second_source_id: string | null;
+  separator_color: string;
+  /**
+   * top_bottom: line between the POVs
+   */
+  separator_px: number;
   /**
    * top_bottom: height share of the top
    */
@@ -371,6 +377,20 @@ export interface DualPov {
    * top_bottom: teammate on top; pip: teammate full
    */
   swap: boolean;
+}
+/**
+ * A name tag on each POV: a roster player (agent portrait + in-game name, privacy rules
+ * apply) and/or a short text, e.g. "Me" (rule 2: never a real photo).
+ */
+export interface PovLabels {
+  enabled: boolean;
+  main_player_id: string | null;
+  /**
+   * shown instead of the name
+   */
+  main_text: string | null;
+  second_player_id: string | null;
+  second_text: string | null;
 }
 export interface CropParams1 {
   center_x: number;
@@ -386,6 +406,10 @@ export interface CropParams1 {
 export interface PipBox {
   border_color: string;
   border_px: number;
+  /**
+   * rounded corners of the inset
+   */
+  radius_px: number;
   /**
    * inset width / canvas width
    */
@@ -835,10 +859,16 @@ export interface CropParams3 {
  */
 export interface DualPov1 {
   arrangement: "top_bottom" | "pip";
+  labels: PovLabels;
   main_crop: CropParams1;
   pip: PipBox;
   second_crop: CropParams2;
   second_source_id: string | null;
+  separator_color: string;
+  /**
+   * top_bottom: line between the POVs
+   */
+  separator_px: number;
   /**
    * top_bottom: height share of the top
    */
@@ -939,11 +969,32 @@ export interface PipBox1 {
   border_color: string;
   border_px: number;
   /**
+   * rounded corners of the inset
+   */
+  radius_px: number;
+  /**
    * inset width / canvas width
    */
   w: number;
   x: number;
   y: number;
+}
+/**
+ * A name tag on each POV: a roster player (agent portrait + in-game name, privacy rules
+ * apply) and/or a short text, e.g. "Me" (rule 2: never a real photo).
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "PovLabels".
+ */
+export interface PovLabels1 {
+  enabled: boolean;
+  main_player_id: string | null;
+  /**
+   * shown instead of the name
+   */
+  main_text: string | null;
+  second_player_id: string | null;
+  second_text: string | null;
 }
 /**
  * `hide_non_friends`: anyone not on the roster as a friend (enemies, randoms, unknown chat

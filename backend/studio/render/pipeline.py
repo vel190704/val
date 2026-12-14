@@ -328,6 +328,15 @@ def render_composition(
     t0 = time.monotonic()
     props: dict = {"composition": c.model_dump(mode="json"), "mode": "render",
                    "baseVideoSrc": "asset:base.mp4", "showSafeZone": False}
+    from studio.media.cleanup import cleanup_geom
+
+    g1 = cleanup_geom(rs.info.video.width, rs.info.video.height,
+                      c.source(c.clip.source_id).cleanup)
+    g2 = cleanup_geom(second.src_w, second.src_h, second.cleanup) if second and second.cleanup \
+        else None
+    props["povDims"] = {"main": [g1.w, g1.h],
+                        "second": [g2.w, g2.h] if g2 else
+                        ([second.src_w, second.src_h] if second else None)}
     if c.branding.logo_asset_id or c.branding.logo_path:
         logo = resolver.asset(c.branding.logo_asset_id, c.branding.logo_path)
         shutil.copyfile(logo, work_dir / f"logo{logo.suffix.lower()}")

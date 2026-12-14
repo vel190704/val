@@ -7,6 +7,7 @@ import { resolveSpeaker } from "./identity";
 import { BlurLayer } from "./overlays/BlurLayer";
 import { ChatLayer } from "./overlays/ChatLayer";
 import { DialogueLayer } from "./overlays/DialogueLayer";
+import { DualLabels, DualSeparator } from "./overlays/DualDecor";
 import { HookOverlay } from "./overlays/HookOverlay";
 import { Logo } from "./overlays/Logo";
 import { MemeLayer } from "./overlays/MemeLayer";
@@ -15,6 +16,7 @@ import { TitleBar } from "./overlays/TitleBar";
 import { ZoomPunchWrap } from "./overlays/ZoomPunch";
 import type { ShortProps } from "./props";
 import { buildEditList, mapComposition, mapTime } from "./timeline";
+import { cleanupGeom } from "./layout";
 import type { BlurBox, ChatCard, Meme, PlayerDialogue, ZoomPunch } from "./types.generated";
 
 /** The Short. Same component for the final render (CLI) and the web <Player> preview.
@@ -40,6 +42,14 @@ export function ShortComposition(props: ShortProps) {
   const sender = (m: ChatCard) => resolveSpeaker(raw, props.portraits, m.sender_player_id, m.sender_username, m.channel)!;
   const loopTail = raw.hooks.loop_ending.enabled ? raw.hooks.loop_ending.crossfade_ms : 0;
   const render = props.mode === "render";
+  // the teammate POV's cleaned size (PiP tag position): from the preview media, or the renderer
+  const secondDims = useMemo(() => {
+    if (props.povDims?.second) return { w: props.povDims.second[0], h: props.povDims.second[1] };
+    const m = props.preview?.second;
+    if (!m || raw.layout.type !== "dual_pov") return null;
+    const g = cleanupGeom(m.sourceWidth, m.sourceHeight, raw.sources.find((s) => s.id === raw.layout.dual.second_source_id)?.cleanup);
+    return { w: g.w, h: g.h };
+  }, [props.povDims, props.preview, raw]);
 
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
@@ -49,10 +59,12 @@ export function ShortComposition(props: ShortProps) {
         ) : media ? (
           <PreviewBase c={raw} media={media} el={el} loopTailMs={loopTail} raw={!!media.showOriginal} />
         ) : null}
+        <DualSeparator c={raw} />
         <BlurLayer boxes={blurs} />
       </ZoomPunchWrap>
       <MemeLayer memes={memes} assets={props.assets ?? {}} render={render} />
       <HookOverlay el={el} flashMs={raw.hooks.flash_ms} />
+      <DualLabels c={raw} second={secondDims} speaker={speaker} />
       <TitleBar bar={c.title_bar} />
       <DialogueLayer items={dialogue} speaker={speaker} />
       <ChatLayer cards={chats} sender={sender} />

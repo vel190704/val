@@ -1,5 +1,5 @@
 import type { PlayerRef } from "@remotion/player";
-import { buildEditList, compositionQa, mapTime, msToFrame, unmapTime, type AssetSrc, type PreviewMedia } from "@studio/composition";
+import { buildEditList, cleanupGeom, compositionQa, mapTime, msToFrame, unmapTime, type AssetSrc, type PreviewMedia } from "@studio/composition";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Media } from "../api";
 import { AssistantPanel } from "./AssistantPanel";
@@ -35,7 +35,7 @@ type Step = (typeof STEPS)[number][0];
 
 /** `videos`: the project's recordings; the clip is the composition's my_pov source (falls back to `fallback`). */
 export function Editor({ projectId, videos, fallback }: { projectId: string; videos: Media[]; fallback: Media }) {
-  const { comp, loaded, state, errors, update, replace, flush } = useComposition(projectId);
+  const { comp, loaded, state, errors, update, replace, flush, undo, redo, canUndo, canRedo } = useComposition(projectId);
   const [step, setStep] = useState<Step>("clip");
   const [safeZone, setSafeZone] = useState(true);
   const [showOriginal, setShowOriginal] = useState(false);
@@ -59,6 +59,24 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, loaded, projectId]);
 
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (Cmd on macOS). Text fields keep the browser's own undo.
+  const keys = useRef({ undo, redo });
+  keys.current = { undo, redo };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && !["checkbox", "radio", "range", "button"].includes((t as HTMLInputElement).type)) || t.isContentEditable)) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) keys.current.undo();
+      else if ((k === "z" && e.shiftKey) || k === "y") keys.current.redo();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const mainId = comp?.sources.find((s) => s.role === "my_pov")?.media_id;
   const media = videos.find((v) => v.id === mainId) ?? fallback;
 
@@ -69,6 +87,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
     const dur = preview?.second?.durationMs;
     return compositionQa(comp, {
       second: sec && dur ? { durationMs: dur, offsetMs: sec.sync_offset_ms } : null,
+      secondDims: sec && preview?.second ? (({ w, h }) => ({ w, h }))(cleanupGeom(preview.second.sourceWidth, preview.second.sourceHeight, sec.cleanup)) : null,
       videoAssets: new Set(Object.entries(assets).filter(([, a]) => a.video).map(([k]) => k)),
     });
   }, [comp, preview, assets]);
@@ -104,6 +123,8 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
           {showOriginal && (
             <label className="warn"><input type="checkbox" checked onChange={() => setShowOriginal(false)} /> showing without cleanup</label>
           )}
+          <button className="secondary small" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)">↶ undo</button>
+          <button className="secondary small" disabled={!canRedo} onClick={redo} title="Redo (Ctrl+Shift+Z)">↷ redo</button>
           <span className={`save ${state}`}>{{ idle: "", dirty: "editing…", saving: "saving…", saved: "saved", error: "not saved" }[state]}</span>
         </div>
         {errors.length > 0 && <ul className="error small">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}

@@ -159,6 +159,7 @@ class AssistIn(BaseModel):
 class PatchIn(BaseModel):
     patch: list[dict]
     base_hash: str | None = Field(None, description="the proposal's base; 409 if it changed")
+    keep: list[int] | None = Field(None, description="0-based operations to apply; None = all")
 
 
 @router.post("/projects/{project_id}/assist", response_model=JobOut, status_code=201)
@@ -184,7 +185,8 @@ def patch_composition(project_id: str, body: PatchIn, s: Session = Depends(get_s
     if body.base_hash and body.base_hash != assistant.doc_hash(doc):
         raise HTTPException(409, "the project changed since this proposal: ask again")
     try:
-        after = assistant.apply_patch(doc, body.patch)
+        ops = body.patch if body.keep is None else assistant.select_ops(doc, body.patch, body.keep)
+        after = assistant.apply_patch(doc, ops)
     except assistant.PatchError as e:
         raise HTTPException(422, str(e)) from e
     bad = assistant.protected_changes(doc, after)

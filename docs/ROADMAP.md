@@ -13,7 +13,7 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 | **A1** ✅ | Replay-UI cleanup (done, D-037): detect the replay control bar (OCR of its round counter / speed), remove it without losing the HUD (cut the band out and close the gap, or crop above it), per-POV edge trim, black-border detection, before/after preview | The bar was in both POVs of the first Short |
 | **A2** ✅ | Replay-clock sync (done, D-038): read the replay timestamp (`00:14:29 / 00:29:07`) in both POVs and line them up to one frame. Round banners as sync markers: deferred (see D-038) | Exact, and both POVs of the first Short were replays of the same match |
 | **A3** ✅ | QA warnings (done, D-039): black frames, frozen gameplay, A/V alignment (render); overlaps, YouTube UI areas, long captions, POV gaps (before rendering) | Cheap ffmpeg checks; same pattern as the new `audible` check |
-| **B** | Layout polish (separator, rounded corners, POV name + agent labels, presets) · accept/reject individual AI changes · undo/redo | Editing comfort |
+| **B** ✅ | Layout polish (done, D-040): separator, rounded PiP corners, POV name + agent tags · accept/reject individual AI changes · undo/redo (layout presets moved to D) | Editing comfort |
 | **C** | Music mood + beat detection · meme bounce/shake + "don't cover the HUD" · profanity filter · cover-frame suggestion · saved publishing metadata | Content quality |
 | **D** | Editing presets/profiles · transitions · intro/outro templates · version history | Scale |
 
@@ -51,13 +51,13 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 | Side-by-side | New ⚠ | |
 | Single POV | Done | centre crop, blurred fill, HUD remix |
 | Adjustable split | Done | |
-| Borders / separators | Partial | PiP + HUD panel borders; no separator between stacked POVs |
-| Rounded corners | New → B | |
+| Borders / separators | Done (B) | PiP + HUD panel borders; line between stacked POVs (width + colour) |
+| Rounded corners | Done (B) | PiP inset (ffmpeg mask in the render, CSS in the preview) |
 | Independent zoom + crop | Done | |
-| Player-name labels | Partial | Speaker tags while someone talks; no permanent POV label (B) |
-| Agent icons | Partial | Same as above |
+| Player-name labels | Done (B) | Optional tag per POV: roster player (name + agent portrait, privacy applies) or your own text |
+| Agent icons | Done (B) | In the POV tags |
 | Animated POV switching | New | |
-| Layout presets | New → B | |
+| Layout presets | New → D | Moved to D's presets (one preset system for layout, captions, memes) |
 
 ### P1
 **4. Context-aware captions**: from voice chat **Done** · individual speakers **Partial ⚠** (per-friend voice files; no diarisation of one mixed track) · speakers ↔ players **Done** · custom fonts **Partial** (Montserrat, Anton; no upload) · white text + purple outline **Done** (`purple_outline_bold`) · word highlight **Done** · word timing **Done** · position **Done** · profanity filter **New → C** · animation presets **Done** (pop, bounce, fade) · manual correction **Done**.
@@ -76,7 +76,7 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 **10. Motion graphics**: animated player intro **New** · agent portrait pop-ups **Partial** (speaker tags) · kill / clutch callouts **New ⚠** · animated text emphasis **Done** · punch-in **Done** (zoom punch) · dynamic zoom around moments **Partial** (manual) · motion blur **New ⚠** · scene transitions **New → D**.
 
 ### P3
-**11. AI edit**: analyse the whole recording **Partial** (moment finder scans everything; the assistant sees the moments inside the clip) · strongest moments **Done** · proposed timeline **Partial** · hook text **Partial** · meme placement **Done** · subtitle emphasis **Done** · music + SFX **Partial** (SFX yes; music is protected from AI changes) · crop / layout **Done** · a reason per change **Partial** (one summary + "unsure" list) · accept / reject single changes **New → B** · keep manual edits on regenerate **Done** (patches apply to the current project, stale ones are refused) · undo / redo **New → B**.
+**11. AI edit**: analyse the whole recording **Partial** (moment finder scans everything; the assistant sees the moments inside the clip) · strongest moments **Done** · proposed timeline **Partial** · hook text **Partial** · meme placement **Done** · subtitle emphasis **Done** · music + SFX **Partial** (SFX yes; music is protected from AI changes) · crop / layout **Done** · a reason per change **Partial** (one summary + "unsure" list) · accept / reject single changes **Done** (B) · keep manual edits on regenerate **Done** (patches apply to the current project, stale ones are refused) · undo / redo **Done** (B).
 
 **12. Presets + profiles**: all **New → D** (the brand kit covers part of "saved configuration").
 

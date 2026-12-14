@@ -129,6 +129,115 @@ def apply_patch(doc: Any, ops: list[dict]) -> Any:
     return out
 
 
+# ---------- accepting only some operations (phase B) ----------
+# Array indexes in a patch assume every earlier operation ran: dropping "remove /overlays/1"
+# would make "replace /overlays/2/x" hit the wrong item. So items are tracked by their `id`
+# (overlays, caption segments, hooks, tracks all have one) and the kept operations are re-addressed.
+
+
+def _esc(t: str) -> str:
+    return t.replace("~", "~0").replace("/", "~1")
+
+
+def _anchors(doc: Any, pointer: str, insert_last: bool) -> list[tuple[int, str]]:
+    """(token position, item id) for every list index on the path whose item has an id."""
+    out: list[tuple[int, str]] = []
+    cur = doc
+    toks = _tokens(pointer)
+    for j, t in enumerate(toks):
+        if isinstance(cur, list):
+            if j == len(toks) - 1 and insert_last:
+                break
+            el = cur[_index(cur, t, for_add=False)]
+            if isinstance(el, dict) and isinstance(el.get("id"), str):
+                out.append((j, el["id"]))
+            cur = el
+        elif isinstance(cur, dict) and t in cur:
+            cur = cur[t]
+        else:
+            break
+    return out
+
+
+class _Missing(PatchError):
+    def __init__(self, item_id: str):
+        super().__init__(item_id)
+        self.item_id = item_id
+
+
+def _readdress(doc: Any, pointer: str, anchors: list[tuple[int, str]]) -> str:
+    toks = _tokens(pointer)
+    want = dict(anchors)
+    cur = doc
+    for j, t in enumerate(toks):
+        if isinstance(cur, list):
+            if j in want:
+                k = next((i for i, el in enumerate(cur)
+                          if isinstance(el, dict) and el.get("id") == want[j]), None)
+                if k is None:
+                    raise _Missing(want[j])
+                toks[j] = str(k)
+            elif j == len(toks) - 1:
+                if t != "-" and t.isdigit():
+                    toks[j] = str(min(int(t), len(cur)))  # insertion point: clamp
+                break
+            cur = cur[_index(cur, toks[j], for_add=False)]
+        elif isinstance(cur, dict) and t in cur:
+            cur = cur[t]
+        else:
+            break
+    return "/" + "/".join(_esc(t) for t in toks)
+
+
+def _ids_in(v: Any) -> set[str]:
+    if isinstance(v, dict):
+        own = {v["id"]} if isinstance(v.get("id"), str) else set()
+        return own.union(*(_ids_in(x) for x in v.values())) if v else own
+    if isinstance(v, list):
+        return set().union(*(_ids_in(x) for x in v)) if v else set()
+    return set()
+
+
+def select_ops(doc: dict, ops: list[dict], keep: list[int]) -> list[dict]:
+    """The kept operations (0-based, in order), re-addressed so they apply without the others.
+    PatchError if a kept change edits something only a left-out change creates."""
+    if not isinstance(ops, list):
+        raise PatchError("a patch is a list of operations")
+    keep_set = set(keep)
+    if any(not 0 <= k < len(ops) for k in keep_set):
+        raise PatchError("unknown change number")
+    sim = copy.deepcopy(doc)
+    plan: list[tuple[int, dict, list, list]] = []
+    made_by: dict[str, int] = {}
+    for n, op in enumerate(ops):
+        kind = op.get("op")
+        a_path = _anchors(sim, op.get("path", ""), insert_last=kind in ("add", "move", "copy"))
+        a_from = _anchors(sim, op["from"], insert_last=False) if "from" in op else []
+        before = _ids_in(sim)
+        sim = apply_patch(sim, [op])
+        for i in _ids_in(sim) - before:
+            made_by.setdefault(i, n)
+        plan.append((n, op, a_path, a_from))
+    cur = copy.deepcopy(doc)
+    out: list[dict] = []
+    for n, op, a_path, a_from in plan:
+        if n not in keep_set:
+            continue
+        try:
+            new = dict(op)
+            if "from" in op:
+                new["from"] = _readdress(cur, op["from"], a_from)
+            new["path"] = _readdress(cur, op["path"], a_path)
+        except _Missing as e:
+            dep = made_by.get(e.item_id)
+            hint = f": keep change {dep + 1} too" if dep is not None else ""
+            raise PatchError(f"change {n + 1} edits {e.item_id!r}, which a change you left out "
+                             f"adds or removes{hint}") from None
+        cur = apply_patch(cur, [new])
+        out.append(new)
+    return out
+
+
 # ---------- what the assistant may touch ----------
 
 # Identity, sources and output format are the creator's (rules 1, 5); asset references must come

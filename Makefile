@@ -18,10 +18,11 @@ setup:  ## install python (incl. OCR + AI extras) + js deps
 dev:  ## run API, worker and web together (Ctrl-C stops all)
 	@bash scripts/dev.sh
 
-test:  ## backend tests (generates fixtures first if ffmpeg exists) + TS timeline tests
+test:  ## backend tests (generates fixtures first if ffmpeg exists) + TS tests (composition, web)
 	@if command -v ffmpeg >/dev/null; then $(MAKE) --no-print-directory fixtures; fi
 	$(UV) run pytest -q
 	pnpm --dir packages/composition --silent test
+	pnpm --dir web --silent test
 
 lint:  ## ruff + TS typecheck
 	$(UV) run ruff check studio tests

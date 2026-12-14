@@ -158,6 +158,10 @@ class Composition(Strict):
                 raise ValueError("dual_pov: choose the second POV (layout.dual.second_source_id)")
             if sid == self.clip.source_id:
                 raise ValueError("dual_pov: the second POV must be a different source")
+        lb = self.layout.dual.labels
+        for pid in (lb.main_player_id, lb.second_player_id):
+            if pid and pid not in players:
+                raise ValueError("layout.dual.labels: player not in roster")
         for o in self.overlays:
             if getattr(o, "player_id", None) and o.player_id not in players:
                 raise ValueError(f"overlay {o.id}: player not in roster")

@@ -90,3 +90,13 @@ test("dual POV: the teammate's recording doesn't cover the whole clip", () => {
   // a file 16 ms shorter than the clip: not worth a warning
   assert.deepEqual(kinds(c, { second: { offsetMs: 0, durationMs: 4984 } }), []);
 });
+
+test("POV tags are checked like other text", () => {
+  const c = base();
+  c.layout.type = "dual_pov";
+  c.layout.dual.labels = { enabled: true, main_player_id: null, second_player_id: null, main_text: "Me", second_text: "Pavithran" };
+  assert.deepEqual(kinds(c), []);
+  c.title_bar.text = "a very very long title that fills the whole bar width";
+  c.layout.dual.arrangement = "pip"; // the full POV's tag sits at the top left, under the title
+  assert.ok(kinds(c, { secondDims: { w: 1280, h: 720 } }).includes("overlap"));
+});

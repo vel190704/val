@@ -126,7 +126,7 @@ export function LaidOut({ L, W, H, video, second }: { L: Layout; W: number; H: n
     return (
       <>
         {band(first.which, first.w, first.h, first.c, 0, 1920, "dual-full")}
-        <div style={{ position: "absolute", left: rect.x, top: rect.y, width: rect.w, height: rect.h, boxSizing: "border-box", border: border ? `${border}px solid ${d.pip.border_color}` : undefined, background: d.pip.border_color, overflow: "hidden" }}>
+        <div style={{ position: "absolute", left: rect.x, top: rect.y, width: rect.w, height: rect.h, boxSizing: "border-box", border: border ? `${border}px solid ${d.pip.border_color}` : undefined, background: d.pip.border_color, overflow: "hidden", borderRadius: Math.min(d.pip.radius_px, Math.floor(Math.min(rect.w, rect.h) / 2)) }}>
           {video({ position: "absolute", left: 0, top: 0, width: rect.w - 2 * border, height: rect.h - 2 * border, objectFit: "fill" }, "dual-inset", other.which)}
         </div>
       </>

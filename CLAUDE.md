@@ -2,7 +2,7 @@
 
 A local web app that turns recorded VALORANT gameplay into edited, captioned 1080×1920 Shorts.
 The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs/decisions.md`
-(that log wins over the prompt where they differ). M1–M6 are implemented; D-027..D-029 cover M3, D-030..D-031 M4, D-032..D-033 M5, D-034..D-035 M6, D-036 first-Short fixes, D-037 recording cleanup (roadmap A1), D-038 replay-clock sync (A2), D-039 QA warnings (A3); see `docs/ROADMAP.md`. YouTube upload is deliberately not built (D-035).
+(that log wins over the prompt where they differ). M1–M6 are implemented; D-027..D-029 cover M3, D-030..D-031 M4, D-032..D-033 M5, D-034..D-035 M6, D-036 first-Short fixes, D-037 recording cleanup (roadmap A1), D-038 replay-clock sync (A2), D-039 QA warnings (A3), D-040 undo/redo + picking AI changes + layout polish (B); see `docs/ROADMAP.md`. YouTube upload is deliberately not built (D-035).
 
 ## Commands
 | Command | What it does |
@@ -46,7 +46,9 @@ polled by one `studio worker` process (no Redis/Celery).
 - `studio/ocr.py`: OCR engine protocol (RapidOCR optional, `set_engine` for tests) + pure chat parsing / merging / name matching; jobs `chat_ocr`, `scoreboard_ocr` (`POST /projects/{id}/ocr/{chat,scoreboard}`) return drafts only.
 - `packages/composition/src/identity.ts::resolveSpeaker`: the one place that turns a player id / chat sender into name + portrait and applies `privacy.hide_non_friends`.
 - `studio/highlights.py`: streamed signals (comms spikes, killfeed change, transcript laughter) → ranked moments (`highlights` job, `POST /media/{id}/highlights`). `media/ffmpeg.py::stream_ffmpeg` yields raw pipe output in chunks.
-- `studio/assistant.py`: RFC 6902 `apply_patch`, `protected_changes` (checked on the result), prompt + `AnthropicProvider` (optional SDK, `set_provider` for tests), `propose` with one retry. Accept = `POST /projects/{id}/composition/patch`.
+- `studio/assistant.py`: RFC 6902 `apply_patch`, `protected_changes` (checked on the result), prompt + `AnthropicProvider` (optional SDK, `set_provider` for tests), `propose` with one retry. Accept = `POST /projects/{id}/composition/patch`; `keep` + `select_ops` accept a subset (kept ops re-addressed by item id).
+- Undo/redo: `web/src/editor/history.ts` (pure, tested) used by `useComposition` (`undo`/`redo`/`canUndo`); browser-only, not saved.
+- Dual-POV polish: separator + POV tags are a Remotion overlay (`overlays/DualDecor.tsx`, slots in `povLabels.ts`), same in preview and render; rounded PiP = `layout_ffmpeg.round_mask` in the render, CSS in the preview. Render props carry `povDims` (cleaned sizes).
 - M6: `Composition.variants` + `with_variant()`; `studio/variants.py` (suggestions), `services.queue_render` (variant + batch), `/renders/batch`, `/batches/{id}`, `studio/publish.py` (upload package).
 - Identity (D-028): `players` table (person) ≠ `roster.players[].agent_id` (per Short) ≠ `Source` (recording). Portraits come only from the library (`agent_portrait`), never bundled.
 - `docker/`, `compose.yaml`, `compose.gpu.yaml`: untested build (no disk locally); see D-023.

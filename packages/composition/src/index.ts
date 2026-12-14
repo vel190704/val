@@ -5,7 +5,7 @@ export { durationInFrames, frameToMs, msToFrame } from "./props";
 export type { AssetSrc, PreviewAudio, PreviewMedia, ShortProps } from "./props";
 export { buildEditList, mapTime, unmapTime, type EditList, type Piece } from "./timeline";
 export { PRESETS, resolveCaptionStyle } from "./captions/presets";
-export { blurFillPanel, centerCropRect, dualTopHeight, hudPanelGeom, pipInsetRect } from "./layout";
+export { blurFillPanel, centerCropRect, cleanupGeom, dualTopHeight, hudPanelGeom, pipInsetRect } from "./layout";
 export { CAPTION_SAFE, UI_ZONES } from "./safeZones";
 export { AGENTS, agentById, type Agent } from "./agents";
 export { anonName, findRosterPlayer, resolveSpeaker, type Speaker } from "./identity";

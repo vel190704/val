@@ -247,6 +247,16 @@ def test_assist_propose_review_accept(client, fixture_path):
     stale = client.post(f"/api/projects/{pid}/composition/patch",
                         json={"patch": r["patch"], "base_hash": r["base_hash"]})
     assert stale.status_code == 409
+
+    # accept only some changes: keep the caption switch, leave the freeze edit out
+    cur = client.get(f"/api/projects/{pid}/composition").json()
+    two = [{"op": "replace", "path": "/hooks/freeze_frames/0/hold_ms", "value": 900},
+           {"op": "replace", "path": "/captions/enabled", "value": True}]
+    part = client.post(f"/api/projects/{pid}/composition/patch",
+                       json={"patch": two, "keep": [1], "base_hash": asst.doc_hash(cur)})
+    assert part.status_code == 200, part.text
+    assert part.json()["captions"]["enabled"] is True
+    assert part.json()["hooks"]["freeze_frames"][0]["hold_ms"] != 900
     assert c["clip"]["out_ms"] == 3000
 
 
@@ -286,3 +296,39 @@ def test_added_captions_get_switched_on():
     p = asst.propose(d, "freeze", moments=[], library=[], validate=_validate,
                      provider=Scripted(reply2))
     assert p.patch == [FREEZE]
+
+
+def _ov(i, x=0.5):
+    return {"id": i, "x": x}
+
+
+def test_select_ops_readdresses_by_id_when_a_change_is_left_out():
+    doc = {"overlays": [_ov("a"), _ov("b"), _ov("c")], "captions": {"enabled": False}}
+    ops = [{"op": "remove", "path": "/overlays/0"},  # a
+           {"op": "replace", "path": "/overlays/1/x", "value": 0.9},  # c (after a is gone)
+           {"op": "replace", "path": "/captions/enabled", "value": True}]
+    kept = asst.select_ops(doc, ops, [1])
+    assert kept == [{"op": "replace", "path": "/overlays/2/x", "value": 0.9}]
+    out = asst.apply_patch(doc, kept)
+    assert [o["x"] for o in out["overlays"]] == [0.5, 0.5, 0.9]
+    # keeping everything is the same as the whole patch
+    assert asst.apply_patch(doc, asst.select_ops(doc, ops, [0, 1, 2])) == \
+        asst.apply_patch(doc, ops)
+    assert asst.select_ops(doc, ops, []) == []
+
+
+def test_select_ops_names_the_change_a_kept_one_depends_on():
+    doc = {"overlays": [_ov("a")]}
+    ops = [{"op": "add", "path": "/overlays/-", "value": _ov("new")},
+           {"op": "replace", "path": "/overlays/1/x", "value": 0.2},
+           {"op": "remove", "path": "/overlays/0"}]
+    with pytest.raises(asst.PatchError, match="keep change 1 too"):
+        asst.select_ops(doc, ops, [1])
+    # removing a, without adding new: fine; an insertion index is clamped
+    assert asst.apply_patch(doc, asst.select_ops(doc, ops, [2])) == {"overlays": []}
+    ins = [{"op": "add", "path": "/overlays/0", "value": _ov("z")},
+           {"op": "add", "path": "/overlays/2", "value": _ov("y")}]
+    assert [o["id"] for o in asst.apply_patch(doc, asst.select_ops(doc, ins, [1]))["overlays"]] \
+        == ["a", "y"]
+    with pytest.raises(asst.PatchError, match="unknown change"):
+        asst.select_ops(doc, ops, [7])

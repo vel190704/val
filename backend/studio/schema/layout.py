@@ -92,6 +92,18 @@ class PipBox(Strict):
     w: float = Field(0.42, ge=0.15, le=0.9, description="inset width / canvas width")
     border_px: int = Field(6, ge=0, le=20)
     border_color: Color = "#FFFFFF"
+    radius_px: int = Field(0, ge=0, le=120, description="rounded corners of the inset")
+
+
+class PovLabels(Strict):
+    """A name tag on each POV: a roster player (agent portrait + in-game name, privacy rules
+    apply) and/or a short text, e.g. "Me" (rule 2: never a real photo)."""
+
+    enabled: bool = False
+    main_player_id: Id | None = None
+    second_player_id: Id | None = None
+    main_text: str | None = Field(None, max_length=40, description="shown instead of the name")
+    second_text: str | None = Field(None, max_length=40)
 
 
 class DualPov(Strict):
@@ -105,6 +117,9 @@ class DualPov(Strict):
     main_crop: CropParams = CropParams()
     second_crop: CropParams = CropParams()
     pip: PipBox = PipBox()
+    separator_px: int = Field(0, ge=0, le=24, description="top_bottom: line between the POVs")
+    separator_color: Color = "#FFFFFF"
+    labels: PovLabels = PovLabels()
 
 
 class Layout(Strict):

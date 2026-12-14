@@ -47,6 +47,8 @@ export interface ShortProps {
   logoSrc?: string | null;
   /** overlay assets (memes) by asset_id or path */
   assets?: Record<string, AssetSrc>;
+  /** render mode: the POVs' sizes after cleanup [w, h] (the preview derives them from media) */
+  povDims?: { main?: [number, number]; second?: [number, number] | null } | null;
   /** agent portraits by agent id (from the library); missing = coloured badge */
   portraits?: Record<string, string>;
   [key: string]: unknown;

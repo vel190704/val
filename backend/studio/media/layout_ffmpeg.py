@@ -148,7 +148,7 @@ def pip_inset_rect(d: DualPov, src_w: int, src_h: int, out_w: int = 1080,
 
 def dual_pov_graph(d: DualPov, main_in: str, second_in: str, main_wh: tuple[int, int],
                    second_wh: tuple[int, int], out_w: int = 1080, out_h: int = 1920,
-                   out_label: str = "[v]") -> str:
+                   out_label: str = "[v]", fps: int = 30) -> str:
     """`main_in`/`second_in` are already time-aligned streams of the two POVs."""
     (a_in, a_wh, a_crop), (b_in, b_wh, b_crop) = (
         (main_in, main_wh, d.main_crop), (second_in, second_wh, d.second_crop))
@@ -162,12 +162,37 @@ def dual_pov_graph(d: DualPov, main_in: str, second_in: str, main_wh: tuple[int,
                 f"[dtop][dbot]vstack=inputs=2{out_label}")
     r, b = pip_inset_rect(d, *b_wh, out_w, out_h)
     color = "0x" + d.pip.border_color.lstrip("#")[:6]
+    full = f"{a_in}{center_crop_chain(*a_wh, a_crop, out_w, out_h)}[dfull];"
+    rad = min(d.pip.radius_px, min(r.w, r.h) // 2)
+    if rad:
+        # like CSS border-radius + overflow:hidden: the picture is rounded with radius - border
+        # and sits on a rounded plate of the border colour
+        iw, ih, ir = r.w - 2 * b, r.h - 2 * b, max(0, rad - b)
+        pic = f"{b_in}scale={iw}:{ih}:flags=lanczos,setsar=1,format=yuva420p[dpic];"
+        if ir:
+            pic += (f"{round_mask(iw, ih, ir, fps)}[dmi];"
+                    f"[dpic][dmi]alphamerge[dpicr];")
+        else:
+            pic = pic.replace("[dpic];", "[dpicr];")
+        plate = (f"color=c={color}:s={r.w}x{r.h}:r={fps},format=yuva420p[dplate];"
+                 f"[dplate][dpicr]overlay=x={b}:y={b}:format=auto:shortest=1,format=yuva420p[dpl];"
+                 f"{round_mask(r.w, r.h, rad, fps)}[dmo];[dpl][dmo]alphamerge[dinset];")
+        return (full + pic + plate
+                + f"[dfull][dinset]overlay=x={r.x}:y={r.y}:format=auto{out_label}")
     inset = f"scale={r.w - 2 * b}:{r.h - 2 * b}:flags=lanczos"
     if b:
         inset += f",pad={r.w}:{r.h}:{b}:{b}:color={color}"
-    return (f"{a_in}{center_crop_chain(*a_wh, a_crop, out_w, out_h)}[dfull];"
-            f"{b_in}{inset},setsar=1[dinset];"
+    return (full + f"{b_in}{inset},setsar=1[dinset];"
             f"[dfull][dinset]overlay=x={r.x}:y={r.y}:format=auto{out_label}")
+
+
+def round_mask(w: int, h: int, r: int, fps: int) -> str:
+    """A w×h grey alpha mask of a rectangle with radius-r corners (anti-aliased edge). Computed
+    for one frame, then looped: geq per frame would cost ~5 ms a frame for nothing."""
+    e = (f"255*clip({r}+0.5-hypot(X-clip(X\\,{r}\\,W-1-{r})\\,Y-clip(Y\\,{r}\\,H-1-{r}))"
+         f"\\,0\\,1)")
+    return (f"color=c=black:s={w}x{h}:r={fps}:d={1.5 / fps:.4f},format=gray,"  # one frame
+            f"geq=lum='{e}',loop=loop=-1:size=1")
 
 
 def layout_graph(layout: Layout, video_in: str, src_w: int, src_h: int,
@@ -234,7 +259,7 @@ def base_video_args(
                 pre.append(chain)
                 pov2 = "[clean1]"
         graph = ";".join([*pre, dual_pov_graph(layout.dual, main_in, pov2, (src_w, src_h),
-                                               (w2, h2), out_w, out_h, "[v]")])
+                                               (w2, h2), out_w, out_h, "[v]", fps)])
     else:
         graph = ";".join([*pre, layout_graph(layout, main_in, src_w, src_h, out_w, out_h,
                                              "[v]")])

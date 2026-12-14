@@ -12,15 +12,21 @@ const IDEAS = [
   ["make it loop", "Make it loop: cold open with the funniest line, loop-friendly ending."],
 ] as const;
 
-/** Edit-by-chat: the model proposes a patch to project.json; the creator reviews and accepts it. */
+/** Edit-by-chat: the model proposes a patch to project.json; the creator reviews it and accepts all
+ * of it or the ticked changes (the server re-addresses them by item id). */
 export function AssistantPanel({ projectId, flush, replace }: { comp: Composition; projectId: string; flush: () => Promise<void>; replace: (c: Composition) => void }) {
   const [brief, setBrief] = useState("");
   const [jobId, setJobId] = useState<string | null>(null);
   const [prop, setProp] = useState<Proposal | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [keep, setKeep] = useState<boolean[]>([]); // one tick per change, all on by default
   useJob(jobId, (j: Job) => {
-    if (j.status === "succeeded") setProp(j.result as unknown as Proposal);
+    if (j.status === "succeeded") {
+      const p = j.result as unknown as Proposal;
+      setProp(p);
+      setKeep(p.changes.map(() => true));
+    }
     else if (j.status === "failed") setErr((j.error ?? "failed").split("\n")[0]!);
     if (j.status === "succeeded" || j.status === "failed") setJobId(null);
   });
@@ -53,18 +59,34 @@ export function AssistantPanel({ projectId, flush, replace }: { comp: Compositio
           {prop.uncertain.length > 0 && (
             <ul className="warn small">{prop.uncertain.map((u) => <li key={u}>⚠ {u}</li>)}</ul>
           )}
-          <ul className="small mono">{prop.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>
+          <ul className="small mono changes">
+            {prop.changes.map((c, i) => (
+              <li key={i}>
+                <label><input type="checkbox" checked={keep[i] ?? true} onChange={(e) => setKeep((k) => k.map((v, j) => (j === i ? e.target.checked : v)))} /> {c}</label>
+              </li>
+            ))}
+          </ul>
           {prop.changes.length === 0 && <p className="small muted">No changes proposed.</p>}
           <div className="row">
-            <button disabled={prop.changes.length === 0} onClick={async () => {
-              try {
-                await flush();
-                const c = await api.post<Composition>(`/projects/${projectId}/composition/patch`, { patch: prop.patch, base_hash: prop.base_hash });
-                replace(c);
-                setProp(null);
-                setDone(`Applied ${prop.changes.length} change${prop.changes.length > 1 ? "s" : ""}. Check the preview; undo by editing as usual.`);
-              } catch (e) { setErr((e as Error).message); }
-            }}>Accept all</button>
+            {(() => {
+              const n = keep.filter(Boolean).length;
+              const all = n === prop.changes.length;
+              return (
+                <button disabled={n === 0} onClick={async () => {
+                  setErr(null);
+                  try {
+                    await flush();
+                    const c = await api.post<Composition>(`/projects/${projectId}/composition/patch`, {
+                      patch: prop.patch, base_hash: prop.base_hash,
+                      keep: all ? null : keep.flatMap((v, i) => (v ? [i] : [])),
+                    });
+                    replace(c);
+                    setProp(null);
+                    setDone(`Applied ${n} change${n > 1 ? "s" : ""}${all ? "" : ` of ${prop.changes.length}`}. Check the preview; ↶ undo takes it back.`);
+                  } catch (e) { setErr((e as Error).message); }
+                }}>{all ? "Accept all" : `Accept ${n} selected`}</button>
+              );
+            })()}
             <button className="secondary" onClick={() => setProp(null)}>Reject</button>
           </div>
         </div>

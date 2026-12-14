@@ -94,7 +94,11 @@ export function DualPovSection({ comp, update, projectId, flush }: { comp: Compo
       <label className="small"><input type="checkbox" checked={D.swap} onChange={(e) => set((d) => (d.swap = e.target.checked))} />
         {D.arrangement === "top_bottom" ? " teammate on top" : " teammate full screen, me in the inset"}</label>
       {D.arrangement === "top_bottom" ? (
-        <Slider label="Top share" value={D.split} min={0.25} max={0.75} step={0.01} onChange={(v) => set((d) => (d.split = v))} fmt={(v) => `${Math.round(v * 100)}%`} />
+        <>
+          <Slider label="Top share" value={D.split} min={0.25} max={0.75} step={0.01} onChange={(v) => set((d) => (d.split = v))} fmt={(v) => `${Math.round(v * 100)}%`} />
+          <Slider label="Separator" value={D.separator_px} min={0} max={24} step={1} onChange={(v) => set((d) => (d.separator_px = v))} fmt={(v) => (v ? `${v}px` : "none")} />
+          {D.separator_px > 0 && <label className="row small">separator colour <input type="color" value={D.separator_color.slice(0, 7)} onChange={(e) => set((d) => (d.separator_color = e.target.value.toUpperCase()))} /></label>}
+        </>
       ) : (
         <>
           <Slider label="Inset x" value={D.pip.x} min={0} max={1} step={0.01} onChange={(v) => set((d) => (d.pip.x = v))} />
@@ -102,10 +106,44 @@ export function DualPovSection({ comp, update, projectId, flush }: { comp: Compo
           <Slider label="Inset width" value={D.pip.w} min={0.15} max={0.9} step={0.01} onChange={(v) => set((d) => (d.pip.w = v))} />
           <Slider label="Border" value={D.pip.border_px} min={0} max={20} step={1} onChange={(v) => set((d) => (d.pip.border_px = v))} fmt={(v) => `${v}px`} />
           <label className="row small">border colour <input type="color" value={D.pip.border_color.slice(0, 7)} onChange={(e) => set((d) => (d.pip.border_color = e.target.value.toUpperCase()))} /></label>
+          <Slider label="Rounded corners" value={D.pip.radius_px} min={0} max={120} step={2} onChange={(v) => set((d) => (d.pip.radius_px = v))} fmt={(v) => (v ? `${v}px` : "square")} />
         </>
       )}
+      <PovLabelControls comp={comp} set={set} />
       <CropSliders label="My POV" crop={D.main_crop} set={(p) => set((d) => (d.main_crop = { ...d.main_crop, ...p }))} />
       <CropSliders label="Teammate POV" crop={D.second_crop} set={(p) => set((d) => (d.second_crop = { ...d.second_crop, ...p }))} />
     </>
+  );
+}
+
+/** A name tag on each POV: a roster player (agent portrait + name) and/or a short text. */
+function PovLabelControls({ comp, set }: { comp: Composition; set: (fn: (d: Composition["layout"]["dual"]) => void) => void }) {
+  const L = comp.layout.dual.labels;
+  const players = comp.roster.players;
+  const row = (who: "main" | "second", title: string) => {
+    const pid = who === "main" ? L.main_player_id : L.second_player_id;
+    const text = (who === "main" ? L.main_text : L.second_text) ?? "";
+    return (
+      <div className="row wrap small" key={who}>
+        <b style={{ minWidth: 90 }}>{title}</b>
+        <select value={pid ?? ""} onChange={(e) => set((d) => { d.labels[who === "main" ? "main_player_id" : "second_player_id"] = e.target.value || null; })}>
+          <option value="">{players.length ? "player…" : "no roster yet"}</option>
+          {players.map((p) => <option key={p.player_id} value={p.player_id}>{p.username} ({p.agent_id})</option>)}
+        </select>
+        <input placeholder="or text, e.g. Me" maxLength={40} value={text} style={{ width: 140 }}
+          onChange={(e) => set((d) => { d.labels[who === "main" ? "main_text" : "second_text"] = e.target.value || null; })} />
+      </div>
+    );
+  };
+  return (
+    <details className="hook-card" open={L.enabled}>
+      <summary className="hook-row">
+        <label><input type="checkbox" checked={L.enabled} onChange={(e) => set((d) => { d.labels.enabled = e.target.checked; })} /> <b>POV name tags</b></label>
+        <span className="muted small">agent portrait + name on each POV</span>
+      </summary>
+      {row("main", "My POV")}
+      {row("second", "Teammate")}
+      <p className="small muted">Names follow <i>Hide players who aren't friends</i>. Text replaces the name. Add players in <b>Roster &amp; voices</b>.</p>
+    </details>
   );
 }

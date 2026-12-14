@@ -4,6 +4,7 @@
 import { resolveCaptionStyle } from "./captions/presets.ts";
 import { CANVAS, CAPTION_SAFE, CAPTION_SAFE_WIDTH, UI_ZONES } from "./safeZones.ts";
 import { buildEditList, mapComposition } from "./timeline.ts";
+import { LABEL_H, povLabelSlots } from "./povLabels.ts";
 import type { Composition } from "./types.generated";
 
 export type QaKind = "safe_zone" | "overlap" | "offscreen" | "caption_long" | "pov_gap";
@@ -19,6 +20,8 @@ export interface QaInput {
   /** meme asset_id/path -> width / height (unknown: square, video: 16:9) */
   aspect?: Record<string, number>;
   videoAssets?: Set<string>;
+  /** dual POV: the teammate POV's cleaned size (PiP label position) */
+  secondDims?: { w: number; h: number } | null;
 }
 
 interface Box { x: number; y: number; w: number; h: number }
@@ -116,6 +119,18 @@ function items(c: Composition, inp: QaInput): Item[] {
     const x = b.position.endsWith("left") ? 50 : CANVAS.w - (b.position === "top_right" ? 50 : 190) - w;
     const y = b.position.startsWith("top") ? 210 : CANVAS.h - 460 - h;
     out.push({ id: "logo", label: b.handle && !logoH ? "@handle" : "logo", text: !!b.handle, start: 0, end, box: { x, y, w, h } });
+  }
+  if (c.layout.type === "dual_pov") {
+    const lb = c.layout.dual.labels;
+    for (const sl of povLabelSlots(c.layout.dual, inp.secondDims ?? null)) {
+      const pid = sl.which === "main" ? lb.main_player_id : lb.second_player_id;
+      const name = (sl.which === "main" ? lb.main_text : lb.second_text)
+        || c.roster.players.find((p) => p.player_id === pid)?.username;
+      if (!name) continue;
+      const w = (pid ? LABEL_H - 12 + 12 : 0) + 28 + textWidth(name, 30);
+      out.push({ id: `label:${sl.which}`, label: `POV tag "${short(name, 16)}"`, text: true, start: 0, end,
+        box: { x: sl.x, y: sl.y, w, h: LABEL_H } });
+    }
   }
   if (c.captions.enabled) {
     const st = resolveCaptionStyle(c.captions.style_preset, c.captions.style_overrides);
