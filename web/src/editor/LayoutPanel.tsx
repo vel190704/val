@@ -1,6 +1,7 @@
 import type { Composition, HudPanel } from "@studio/composition";
 import { CleanupSection } from "./CleanupSection";
 import { DualPovSection } from "./DualPovSection";
+import { PovRecommendationCard } from "./PovRecommendation";
 import { Slider } from "./fields";
 
 // VALORANT HUD regions on a 16:9 recording at default HUD settings (adjust per your settings).
@@ -53,6 +54,7 @@ export function LayoutPanel({
   const L = comp.layout;
   return (
     <div className="panel-body">
+      {comp.sources.length > 1 && <PovRecommendationCard projectId={projectId} comp={comp} update={update} flush={flush} />}
       <CleanupSection comp={comp} update={update} showOriginal={showOriginal} setShowOriginal={setShowOriginal} />
       <div className="row">
         {(["center_crop", "blurred_fill", "hud_remix", "dual_pov"] as const).map((t) => (

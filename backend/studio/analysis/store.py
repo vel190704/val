@@ -282,3 +282,36 @@ def review_moment(row, status: str | None, override: dict | None) -> None:  # no
         if not 0 <= a < b:
             raise ValueError("needs 0 <= in_ms < out_ms")
         row.override = o or None
+
+
+# ---------- POV recommendation (F4a) ----------
+
+
+def pov_sources(s: Session, project_id: str, c, g: dict) -> list:  # noqa: ANN001
+    """`gather` sources + role, sync certainty (from sync jobs) and the POV's player name."""
+    from sqlmodel import col
+
+    from studio.analysis import pov
+    from studio.db.models import Job, JobStatus, JobType
+
+    jobs: dict[str, list[dict]] = {}
+    for j in s.exec(select(Job).where(Job.type == JobType.sync, Job.status == JobStatus.succeeded,
+                                      Job.project_id == project_id)
+                    .order_by(col(Job.created_at).desc())).all():
+        sid = (j.payload or {}).get("source_id")
+        if sid and j.result:
+            jobs.setdefault(sid, []).append(j.result)
+    names = {p.player_id: p.username for p in c.roster.players}
+    labels = c.layout.dual.labels
+    out = []
+    for x in g["sources"]:
+        src = c.source(x.source_id)
+        is_main = x.source_id == c.clip.source_id
+        status, note = pov.sync_status(x.source_id, src.sync_offset_ms, is_main,
+                                       jobs.get(x.source_id, []))
+        pid = labels.main_player_id if is_main else (
+            labels.second_player_id if c.layout.dual.second_source_id == x.source_id else None)
+        out.append(pov.PovSource(x.source_id, x.media_id, x.label, src.role, x.offset_ms,
+                                 x.duration_ms, x.analysed, status, note,
+                                 names.get(pid) if pid else None))
+    return out

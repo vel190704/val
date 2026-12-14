@@ -517,3 +517,72 @@ The "funny" side (comms, transcript reactions) is demonstrated only on generated
 - **`test_headless_render_project_m2_hooks`:** failed twice locally (2026-12-10, and 2026-12-14 while an interrupted suite was probably still running). Only a truncated `studio.r…` summary was kept both times.
   - It didn't reproduce in 15 later runs: alone, with the other render tests, three full-module runs, two full suites, and two suites rendering at the same time.
   - The cause is unknown. Full test output (`--tb=long`) is now kept when investigating, so the next failure names its error.
+
+## D-047 F4a: POV recommendation for the whole clip (2026-12-14)
+**What it answers:** for a window on the main recording (the current clip or an F3 candidate), which recording tells it best: your POV, a teammate's, or both. It's a **usefulness** score (0–100 per POV), kept apart from F2's event confidence and F3's entertainment score. There's no vision: it knows coverage, sync and what the HUD text said, not what the picture shows.
+
+**Coverage** (`studio/analysis/pov.py`):
+- a recording spans [−offset, duration − offset] on the main clock and is never extrapolated;
+- per POV: covered fraction, gaps, and coverage of the key moment (the last round banner or spike state in the window, ±1 s), the setup before it and the aftermath after it.
+
+**Sync certainty**, from the latest succeeded `sync` jobs for that source:
+- *sure*: the composition's offset equals a suggestion that was sure (replay clock `sure`, or audio confidence ≥ 1.5);
+- *unsure*: it equals a suggestion that wasn't sure;
+- *manual*: the offset differs from every suggestion, or was set without one. The note names the last suggestion, so an unapplied one shows.
+- *never*: offset 0 with no sync job.
+
+**Evidence categories**, per POV, inside the window and before any buy phase that follows the key moment (that's the next round):
+- **Personal:** this recording's own HUD (`health_drop`, "you have the spike").
+- **Unique:** a global HUD line read only in this POV, while another *analysed* POV covered that time and read nothing of the same kind within 1.5 s. A mangled duplicate isn't unique.
+  - It means the indicator was *visible in this recording*: "`<name>` DEFUSING" is never read as the owner defusing.
+- **Shared:** read in several POVs; doesn't separate them.
+- **Uncompared:** no other analysed POV to compare with.
+- **Conflicting:** a round banner or spike state read differently in another POV; neither counts.
+
+**Usefulness points** (per category, never per observation; each × `min(1, conf / 0.6)`):
+
+| Factor | Points |
+|---|---|
+| Key moment covered | 30 × fraction (the whole window when there's no key moment) |
+| Setup covered | 10 × fraction |
+| Aftermath covered | 10 × fraction |
+| Personal evidence | 25 |
+| Unique evidence | 10 |
+| The POV's labelled player name fuzzily matches a name in a killfeed row (a name on screen, not who killed whom) | 10 |
+
+- An unanalysed POV's evidence is *unknown* and doesn't count against it.
+
+**Recommendation** (thresholds in `pov.T`, starting values):
+- **Dual**, checked first, when:
+  - both POVs cover ≥ 80% of the window and of the key moment;
+  - the teammate's sync is sure;
+  - both have personal or unique evidence.
+  - Stacked when the scores are within 15 points, otherwise picture-in-picture with the stronger POV full-screen.
+- **Teammate** when it covers ≥ 95%, is ≥ 20 points ahead and its sync is sure.
+- **Otherwise your POV**, which wins ties.
+- Every rejected option says why (`blocked`).
+
+**API:** `POST /projects/{id}/pov/recommend {in_ms?, out_ms?}`, read-only.
+
+**UI:** a Layout-step card (shown when the Short has more than one source):
+- pick the window (current clip or a candidate);
+- recommendation and reasons; conflicts;
+- per-POV coverage bar with the key moment marked, sync, usefulness with its factors, evidence by category;
+- why the alternatives weren't recommended.
+- **Apply**:
+  - a version "before POV recommendation" is saved, then one `update()` (one undo step);
+  - for a candidate window it also sets the clip through `rebaseClip`; **Apply layout only** keeps the clip;
+  - layout mapping:
+    - *main* = turn dual into one POV (crop around the crosshair) or leave it;
+    - *dual* = `dual_pov` with the arrangement and `swap`;
+    - *teammate* = picture-in-picture with the teammate full-screen until F4b's cuts allow the teammate alone.
+  - Other layout settings are kept.
+- **Dismiss** is remembered in the browser per window, never in project.json.
+
+**Real footage** (in memory, read-only DB):
+- **As saved:** the teammate's offset is **0 ms**, but the replay-clock sync suggested **−333 ms (sure)** and it was never applied. So the teammate counts as *manual / unverified* and the recommendation is **your POV**:
+  - usefulness 85 vs 60: your health drops 72→28→2 are personal evidence; "spike defused" was read only in yours;
+  - dual and teammate are blocked by the unverified sync.
+- **With −333 ms applied** (a what-if, nothing saved): **dual, picture-in-picture, your POV full-screen** (85 vs 60).
+  - The teammate's only distinguishing evidence is one killfeed row (`<a>` · `<name>` at 12.3 s) that your POV didn't read. That's thin.
+  - "You have the spike" at 14 s is after the buy phase and isn't counted.

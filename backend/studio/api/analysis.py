@@ -279,3 +279,32 @@ def review_moment(moment_id: str, body: MomentReviewIn,
     s.commit()
     s.refresh(row)
     return MomentOut.model_validate(row, from_attributes=True)
+
+
+# ---------- POV recommendation (F4a) ----------
+
+
+class PovIn(BaseModel):
+    in_ms: int | None = Field(None, ge=0)  # main-recording time; default: the current clip
+    out_ms: int | None = Field(None, ge=1)
+
+
+@router.post("/projects/{project_id}/pov/recommend")
+def recommend_pov(project_id: str, body: PovIn, s: Session = Depends(get_session)) -> dict:
+    """Which POV tells this window best (coverage, sync, HUD evidence). Read-only: nothing is
+    saved and the composition is not touched."""
+    from studio import compose
+    from studio.analysis import pov
+
+    c = compose.get_composition(services.get_project(s, project_id))
+    if c is None:
+        raise HTTPException(409, "pick a clip first")
+    a = c.clip.in_ms if body.in_ms is None else body.in_ms
+    b = c.clip.out_ms if body.out_ms is None else body.out_ms
+    if b <= a:
+        raise HTTPException(422, "out_ms must be after in_ms")
+    g = store.gather(s, project_id, c)
+    srcs = store.pov_sources(s, project_id, c, g)
+    if not srcs:
+        raise HTTPException(409, "no recording in this Short")
+    return pov.recommend(srcs, g["obs"], a, b, g["notes"]).to_dict()
