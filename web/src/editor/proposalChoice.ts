@@ -11,6 +11,8 @@ import type { StoryPlan } from "./storyChoice.ts";
 export interface ProposalItem {
   id: string; kind: string; title: string; reasons: string[]; data: Record<string, unknown>;
   evidence_ids: string[]; needs_clip: boolean; confidence: number | null; warnings: string[];
+  /** ticked when the proposal opens (extra accents start unticked) */
+  default_on?: boolean;
 }
 export interface Proposal {
   moment_key: string; title: string; summary: { text: string; evidence_ids: string[] }[];
@@ -21,7 +23,7 @@ export interface Proposal {
 }
 export interface ProposalsResponse { proposals: Proposal[]; notes: string[] }
 
-const ORDER = ["clip", "hooks", "pov", "meme", "music", "align", "drop", "sfx", "level", "transition", "title"];
+const ORDER = ["clip", "hooks", "pov", "meme", "callout", "zoom", "music", "align", "drop", "sfx", "level", "transition", "title"];
 type Place = (c: Composition, m: Meme) => { x: number; y: number } | null;
 
 export const clipDiffers = (p: Proposal, c: Composition) => p.in_ms !== c.clip.in_ms || p.out_ms !== c.clip.out_ms;
@@ -37,7 +39,8 @@ export function blockedBy(p: Proposal, c: Composition, picked: Set<string>, it: 
   return null;
 }
 
-export function applyProposal(c: Composition, p: Proposal, picked: Set<string>, place?: Place): { comp: Composition; notes: string[] } {
+/** `aim`: where the crosshair is on the canvas (0–1), for a punch-in "on the crosshair". */
+export function applyProposal(c: Composition, p: Proposal, picked: Set<string>, place?: Place, aim?: { x: number; y: number } | null): { comp: Composition; notes: string[] } {
   const items = p.items.filter((i) => picked.has(i.id)).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
   for (const it of items) {
     const why = blockedBy(p, c, picked, it);
@@ -70,6 +73,21 @@ export function applyProposal(c: Composition, p: Proposal, picked: Set<string>, 
       case "music": case "align": case "drop": case "sfx": case "level":
         out = applyAudio(out, d.suggestion as AudioSuggestion, true);
         break;
+      case "callout": case "zoom": {
+        const o = { ...(d.overlay as Record<string, unknown>) };
+        const ids = new Set(out.overlays.map((x) => x.id));
+        let n = 1; while (ids.has(`ai_${it.kind}_${n}`)) n++;
+        const clip = out.clip.out_ms - out.clip.in_ms;
+        o.id = `ai_${it.kind}_${n}`;
+        o.end_ms = Math.min(clip, o.end_ms as number);
+        if (it.kind === "zoom") {
+          delete o.center;
+          o.center_x = aim?.x ?? 0.5;
+          o.center_y = aim?.y ?? 0.5;
+        }
+        out.overlays.push(o as unknown as Composition["overlays"][number]);
+        break;
+      }
       case "transition":
         out.transition = { ...out.transition, style: d.style as Composition["transition"]["style"] };
         break;

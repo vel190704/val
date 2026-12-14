@@ -852,3 +852,28 @@ Otherwise the reason says why it stays: redundant (shared evidence), unverified 
 **Limitations:**
 - The replay's audio is the clip's audio as before; the teammate's comms aren't switched in.
 - Zoom/punch-ins and speed ramps inside the alternate replay are G3.
+
+## D-054 — G3: evidence-gated effects (2026-12-14)
+
+What G3 lists already exists in parts:
+- slow motion and speed ramps, freeze frames, replays (hooks; chosen by G1 with one emphasis at most);
+- alternate-angle replays (G2);
+- zoom punches (B);
+- player identification (roster cards, dual labels, speaker tags);
+- transition styles (D).
+
+G3 adds what was missing, each tied to evidence.
+
+**Callout overlay** (`type: "callout"`, text ≤ 24, clip time, `evidence_ids` = where it came from):
+- A word slammed in at a moment, drawn by the intro's `TitleSlam` (now exported) through `Callouts`.
+- `introOutro.ts::calloutBox` places it with the slam geometry, clear of the crosshairs and the hook label. QA treats it as a text box (overlaps, safe zone).
+- Overlays already map / rebase generically, so nothing else changed.
+- Checked: drawn y 441–549 against the box's 440 + 109; nothing before its start.
+
+**Proposal effects (F7):**
+- *Callout:* only from a banner that was on screen (CLUTCH, ACE, TEAM ACE, FLAWLESS, THRIFTY), at the time of its observation, 1.5 s.
+- *Punch-in on the crosshair:* for an observed hype moment, payoff −150 … +600 ms, 1.35×. **Unticked by default** (`Item.default_on`), since the proposal already has its one emphasis. The web resolves "crosshair" to the crosshair box of the POV on screen (`crosshairs`, now exported).
+
+**Editor:** Hooks step: a *Callouts* list (text, times, ▶, remove; evidence on hover) and *+ Callout at playhead*. Transitions: presets Clean (cut), Punchy (zoom 220 ms), Comic (flash 160 ms), Cinematic (dip 420 ms), Hype (whip 260 ms).
+
+**Not done:** "better motion graphics" beyond the slam and the existing components; animated player identification beyond what exists (roster cards at the intro, dual labels). There's nothing to anchor a name to a player on screen without vision.

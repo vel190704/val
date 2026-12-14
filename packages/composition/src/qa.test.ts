@@ -100,3 +100,14 @@ test("POV tags are checked like other text", () => {
   c.layout.dual.arrangement = "pip"; // the full POV's tag sits at the top left, under the title
   assert.ok(kinds(c, { secondDims: { w: 1280, h: 720 } }).includes("overlap"));
 });
+
+test("G3: a callout is a text box in QA (overlapping a chat card at the same moment)", async () => {
+  const { compositionQa } = await import("./qa.ts");
+  const c = structuredClone(SAMPLE);
+  c.overlays = [
+    { id: "co", type: "callout", text: "CLUTCH", start_ms: 500, end_ms: 2000, evidence_ids: [] },
+    { id: "big", type: "meme", asset_id: null, path: "m.png", start_ms: 500, end_ms: 2000, x: 0.5, y: 0.3, scale: 1, rotation_deg: 0, enter: "none", motion: "none", muted: true },
+  ] as typeof c.overlays;
+  const w = compositionQa(c, {});
+  assert.ok(w.some((x) => x.kind === "overlap" && x.ids.includes("co")), JSON.stringify(w.map((x) => x.message)));
+});

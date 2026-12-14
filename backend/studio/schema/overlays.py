@@ -99,7 +99,17 @@ class ZoomPunch(_Timed):
     ease_ms: int = Field(120, ge=0, le=2000)
 
 
+class Callout(_Timed):
+    """G3: a big word slammed in at a moment (e.g. CLUTCH), only from what was on screen;
+    `evidence_ids` say which observations it came from. Drawn like the intro title slam
+    (introOutro.ts::calloutBox), clear of the crosshairs."""
+
+    type: Literal["callout"] = "callout"
+    text: str = Field(min_length=1, max_length=24)
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
 Overlay = Annotated[
-    PlayerDialogue | ChatCard | Meme | Sfx | ZoomPunch | BlurBox,
+    PlayerDialogue | ChatCard | Meme | Sfx | ZoomPunch | BlurBox | Callout,
     Field(discriminator="type"),
 ]

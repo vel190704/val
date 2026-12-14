@@ -1,5 +1,5 @@
 import { AbsoluteFill, Img, interpolate, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { CARD, FOLLOW, type Rect, SLAM, slamLines, slamText, slamY } from "../introOutro";
+import { calloutBox, CARD, FOLLOW, type Rect, SLAM, slamLines, slamText, slamY } from "../introOutro";
 import { msToFrame } from "../props";
 import type { Composition } from "../types.generated";
 import { agentOf, nameStyle, Portrait, type Speaker } from "./SpeakerTag";
@@ -33,7 +33,7 @@ function PlayerCards({ c, speaker, len }: { c: Composition; speaker: (pid: strin
   );
 }
 
-function TitleSlam({ text, len, top }: { text: string; len: number; top: number }) {
+export function TitleSlam({ text, len, top }: { text: string; len: number; top: number }) {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
   const k = spring({ frame: f, fps, config: { damping: 9, stiffness: 260, mass: 0.7 } });
@@ -75,6 +75,23 @@ function FollowCard({ c, logoSrc }: { c: Composition; logoSrc?: string | null })
 }
 
 /** Intro over the first moments, outro over the last (output time). */
+/** G3: callouts (overlays already on output time), each a title slam at its moment. */
+export function Callouts({ items, avoid }: { items: { id: string; text: string; start_ms: number; end_ms: number }[]; avoid?: Rect[] }) {
+  const { fps } = useVideoConfig();
+  return (
+    <>
+      {items.map((o) => {
+        const len = Math.max(1, msToFrame(o.end_ms, fps) - msToFrame(o.start_ms, fps));
+        return (
+          <Sequence key={o.id} from={msToFrame(o.start_ms, fps)} durationInFrames={len} layout="none">
+            <TitleSlam text={o.text} len={len} top={calloutBox(o.text, avoid).y} />
+          </Sequence>
+        );
+      })}
+    </>
+  );
+}
+
 export function IntroOutro({ c, durationMs, speaker, logoSrc, avoid }: {
   c: Composition; durationMs: number; speaker: (pid: string) => Speaker | null; logoSrc?: string | null; avoid?: Rect[];
 }) {

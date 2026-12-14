@@ -45,3 +45,15 @@ test("clip-timed items need the clip, drops need music", () => {
   const same = proposal(c.clip.in_ms, c.clip.out_ms);
   assert.equal(blockedBy(same, c, new Set(["hooks"]), same.items[1]!), null);
 });
+
+test("G3: callouts and punch-ins become overlays; the punch-in aims at the crosshair", () => {
+  const c = structuredClone(SAMPLE);
+  const p = proposal(c.clip.in_ms, c.clip.out_ms);
+  p.items.push(item("callout", "callout", { overlay: { type: "callout", text: "CLUTCH", start_ms: 1000, end_ms: 99_999, evidence_ids: ["o1"] } }, true));
+  p.items.push({ ...item("punch", "zoom", { overlay: { type: "zoom_punch", start_ms: 900, end_ms: 1600, zoom: 1.35, ease_ms: 120, center: "crosshair" } }, true), default_on: false });
+  const { comp } = applyProposal(c, p, new Set(["callout", "punch"]), undefined, { x: 0.5, y: 0.42 });
+  const co = comp.overlays.find((o) => o.type === "callout")!;
+  const z = comp.overlays.find((o) => o.type === "zoom_punch" && o.id.startsWith("ai_"))!;
+  assert.ok(co.end_ms <= c.clip.out_ms - c.clip.in_ms && (co as { text: string }).text === "CLUTCH");
+  assert.deepEqual([(z as { center_x: number }).center_x, (z as { center_y: number }).center_y, "center" in z], [0.5, 0.42, false]);
+});

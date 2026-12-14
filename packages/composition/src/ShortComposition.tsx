@@ -16,13 +16,13 @@ import { TitleBar } from "./overlays/TitleBar";
 import { ZoomPunchWrap } from "./overlays/ZoomPunch";
 import type { ShortProps } from "./props";
 import { buildEditList, mapComposition, mapTime, musicDropRanges, switchTimes } from "./timeline";
-import { IntroOutro } from "./overlays/IntroOutro";
+import { Callouts, IntroOutro } from "./overlays/IntroOutro";
 import { TransitionOverlay, TransitionWrap } from "./overlays/TransitionLayer";
 import { transitionSfx } from "./transitions";
 import { cleanupGeom } from "./layout";
 import { crosshairs } from "./qa";
 import { bleepRanges, maskComposition, voiceTrackIds } from "./profanity";
-import type { BlurBox, ChatCard, Meme, PlayerDialogue, ZoomPunch } from "./types.generated";
+import type { BlurBox, Callout, ChatCard, Meme, PlayerDialogue, ZoomPunch } from "./types.generated";
 
 /** The Short. Same component for the final render (CLI) and the web <Player> preview.
  * Everything is authored on the clip timeline; the edit list maps it to output time. */
@@ -104,6 +104,7 @@ export function ShortComposition(props: ShortProps) {
       <TransitionOverlay tr={tr} switches={switches} />
       <DualLabels c={raw} second={secondDims} speaker={speaker} />
       <TitleBar bar={c.title_bar} />
+      <Callouts items={c.overlays.filter((o): o is Callout => o.type === "callout")} avoid={aim} />
       <IntroOutro c={c} durationMs={el.duration_ms} speaker={speaker} logoSrc={props.logoSrc} avoid={aim} />
       <DialogueLayer items={dialogue} speaker={speaker} />
       <ChatLayer cards={chats} sender={sender} />

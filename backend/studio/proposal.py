@@ -39,6 +39,7 @@ class Item:
     needs_clip: bool = False  # timed on the proposal's clip
     confidence: float | None = None
     warnings: list[str] = field(default_factory=list)
+    default_on: bool = True  # ticked when the proposal opens (extra accents start unticked)
 
 
 @dataclass
@@ -188,6 +189,37 @@ def build(cand: dict, ctx: MomentContext, incs: list[dict], c: Composition, *,
         items.append(Item("transition", "transition", f"Transition: {style}",
                           [why, "the proposal's hooks switch between pieces"],
                           {"style": style}))
+
+    # G3: a callout at the moment the banner was on screen; a punch-in on the crosshair as an
+    # optional accent for an observed hype moment
+    for cat in sorted(ctx.categories, key=lambda x: -x.confidence):
+        m = BANNER.search(cat.reason) if cat.basis == "observed" else None
+        word = TITLE_FROM_BANNER.get(m.group(1).lower()) if m else None
+        if not word:
+            continue
+        refs = [r for r in cand.get("evidence") or [] if r.get("id") in cat.evidence_ids
+                and r.get("main_ms") is not None]
+        t = min((r["main_ms"] for r in refs), default=None)
+        if t is None or not a <= t < b:
+            break
+        st = t - a
+        items.append(Item("callout", "callout", f"Callout: {word}",
+                          [f"the {word} banner was on screen at {st / 1000:.1f} s"],
+                          {"overlay": {"type": "callout", "text": word, "start_ms": st,
+                                       "end_ms": min(b - a, st + 1500),
+                                       "evidence_ids": cat.evidence_ids}},
+                          cat.evidence_ids, needs_clip=True))
+        break
+    if plan.mood == "hype" and plan.payoff_ms is not None and any(
+            c_.basis == "observed" for c_ in ctx.categories):
+        p0 = plan.payoff_ms
+        items.append(Item("punch", "zoom", "Punch-in on the crosshair",
+                          ["an extra accent on the payoff of an observed hype moment (off by "
+                           "default: the proposal already has one emphasis)"],
+                          {"overlay": {"type": "zoom_punch", "start_ms": max(0, p0 - 150),
+                                       "end_ms": min(b - a, p0 + 600), "zoom": 1.35,
+                                       "ease_ms": 120, "center": "crosshair"}},
+                          needs_clip=True, default_on=False))
 
     text, why, ids = _title(ctx)
     if text and c.intro.style == "none":

@@ -52,6 +52,9 @@ def test_a_proposal_bundles_every_part_with_reasons(storage):
     kinds = {i["kind"]: i for i in p["items"]}
     assert {"hooks", "meme", "music", "sfx", "transition", "title"} <= set(kinds), kinds.keys()
     assert kinds["title"]["data"] == {"style": "title_slam", "text": "CLUTCH"}
+    co = kinds["callout"]["data"]["overlay"]  # G3: at the moment the banner was on screen
+    assert co["text"] == "CLUTCH" and co["start_ms"] == 19000 - p["in_ms"] and co["evidence_ids"]
+    assert kinds["zoom"]["default_on"] is False and kinds["zoom"]["data"]["overlay"]["center"]
     assert kinds["transition"]["data"]["style"] == "zoom"
     assert "CC BY 4.0" in " ".join(kinds["music"]["warnings"])
     assert all(i["reasons"] for i in p["items"])
@@ -130,3 +133,16 @@ def test_the_replay_switches_angle_only_when_the_other_pov_adds_something_and_is
     assert alt_angle(_rec(key=0.6), 20500)[0] is None
     assert alt_angle(_rec(own_ms=10000), 20500)[0] is None  # not near the payoff
     assert "one recording" in alt_angle(None, 20500)[1]
+
+
+def test_callout_overlays_validate():
+    import pydantic
+    import pytest as _pt
+
+    base = {"project": {"id": "p"}, "sources": [{"id": "s", "path": "a.mkv"}],
+            "clip": {"source_id": "s", "in_ms": 0, "out_ms": 5000}}
+    ok = {"type": "callout", "id": "c", "start_ms": 1000, "end_ms": 2500, "text": "CLUTCH",
+          "evidence_ids": ["o1"]}
+    assert Composition.model_validate({**base, "overlays": [ok]}).overlays[0].text == "CLUTCH"
+    with _pt.raises(pydantic.ValidationError):
+        Composition.model_validate({**base, "overlays": [{**ok, "text": "x" * 25}]})

@@ -405,6 +405,53 @@
       "title": "Branding",
       "type": "object"
     },
+    "Callout": {
+      "additionalProperties": false,
+      "description": "G3: a big word slammed in at a moment (e.g. CLUTCH), only from what was on screen;\n`evidence_ids` say which observations it came from. Drawn like the intro title slam\n(introOutro.ts::calloutBox), clear of the crosshairs.",
+      "properties": {
+        "end_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "start_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "maxLength": 24,
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": {
+          "const": "callout",
+          "default": "callout",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "start_ms",
+        "end_ms",
+        "type",
+        "text",
+        "evidence_ids"
+      ],
+      "title": "Callout",
+      "type": "object"
+    },
     "CaptionSegment": {
       "additionalProperties": false,
       "properties": {
@@ -3090,6 +3137,7 @@
         "discriminator": {
           "mapping": {
             "blur_box": "#/$defs/BlurBox",
+            "callout": "#/$defs/Callout",
             "chat_card": "#/$defs/ChatCard",
             "meme": "#/$defs/Meme",
             "player_dialogue": "#/$defs/PlayerDialogue",
@@ -3116,6 +3164,9 @@
           },
           {
             "$ref": "#/$defs/BlurBox"
+          },
+          {
+            "$ref": "#/$defs/Callout"
           }
         ]
       },

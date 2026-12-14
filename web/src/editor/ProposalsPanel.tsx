@@ -1,6 +1,6 @@
 // F7: proposals — per strong moment, the whole edit (story, POV, memes, audio, transition, title)
 // with evidence, confidence and what's uncertain; tick what to keep, apply as one undo step.
-import type { Composition, SrcInfo } from "@studio/composition";
+import { crosshairs, type Composition, type SrcInfo } from "@studio/composition";
 import { useState } from "react";
 import { api, fmtMs } from "../api";
 import { useLoad } from "../hooks";
@@ -25,7 +25,7 @@ export function ProposalsPanel({ comp, update, projectId, flush, seek, hud }: {
       await flush();
       const r = await api.post<ProposalsResponse>(`/projects/${projectId}/proposals`, {});
       setRes(r);
-      setPicked(Object.fromEntries(r.proposals.map((p) => [p.moment_key, new Set(p.items.filter((i) => i.kind !== "music" || !comp.audio.music).map((i) => i.id))])));
+      setPicked(Object.fromEntries(r.proposals.map((p) => [p.moment_key, new Set(p.items.filter((i) => i.default_on !== false && (i.kind !== "music" || !comp.audio.music)).map((i) => i.id))])));
     } catch (e) { setMsg(String(e)); } finally { setBusy(false); }
   };
   const toggle = (k: string, id: string) =>
@@ -38,7 +38,9 @@ export function ProposalsPanel({ comp, update, projectId, flush, seek, hud }: {
       await flush();
       await api.post(`/projects/${projectId}/versions`, { label: "before proposal" }).catch(() => undefined);
       const { place } = memePlacer(comp, hud, lib.data ?? []);
-      const r = applyProposal(comp, p, sel, place);
+      const box = crosshairs(comp, { mainSrc: hud.mainSrc, secondSrc: hud.secondSrc })[0];
+      const aim = box ? { x: +((box.x + box.w / 2) / 1080).toFixed(3), y: +((box.y + box.h / 2) / 1920).toFixed(3) } : null;
+      const r = applyProposal(comp, p, sel, place, aim);
       update(() => r.comp);
       setMsg(`Applied ${sel.size} item(s)${r.notes.length ? `: ${r.notes.join("; ")}` : ""}. Undo reverts all of it.`);
     } catch (e) { setMsg(String(e)); }

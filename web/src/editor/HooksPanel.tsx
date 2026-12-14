@@ -1,6 +1,6 @@
 import { TransitionsSection } from "./TransitionsSection";
 import { VariantsSection } from "./VariantsSection";
-import type { Composition, ZoomPunch } from "@studio/composition";
+import type { Callout, Composition, ZoomPunch } from "@studio/composition";
 import { durationInFrames, povName } from "@studio/composition";
 import { fmtMs } from "../api";
 import { Slider, TimeInput } from "./fields";
@@ -134,6 +134,26 @@ export function HooksPanel({ comp, update, playheadMs, seek, projectId, flush }:
         c.overlays.push({ id: uid("z"), type: "zoom_punch", start_ms: a, end_ms: clampEnd(a, 800), center_x: 0.5, center_y: 0.5, zoom: 1.4, ease_ms: 120 });
         return c;
       })}>+ Zoom punch at playhead</button>
+
+      <h4>Callouts</h4>
+      <p className="muted small">A word slammed in at a moment (e.g. CLUTCH). Use it for what really happened: proposals only add one when the banner was on screen.</p>
+      {comp.overlays.filter((o): o is Callout => o.type === "callout").map((o) => {
+        const set = (patch: Partial<Callout>) => update((c) => ((c.overlays = c.overlays.map((x) => (x.id === o.id ? ({ ...x, ...patch } as typeof x) : x))), c));
+        return (
+          <div className="hook-row" key={o.id} title={o.evidence_ids.length ? `evidence: ${o.evidence_ids.join(", ")}` : "added by hand"}>
+            <input value={o.text} maxLength={24} onChange={(e) => e.target.value.trim() && set({ text: e.target.value })} />
+            <TimeInput value={o.start_ms} max={clip - 1} onChange={(v) => set({ start_ms: v })} />→
+            <TimeInput value={o.end_ms} max={clip} onChange={(v) => set({ end_ms: v })} />
+            <button className="link small" onClick={() => seek(o.start_ms)}>▶</button>
+            <button className="link small danger" onClick={() => update((c) => ((c.overlays = c.overlays.filter((x) => x.id !== o.id)), c))}>remove</button>
+          </div>
+        );
+      })}
+      <button className="secondary" onClick={() => update((c) => {
+        const a = at();
+        c.overlays.push({ id: uid("co"), type: "callout", text: "CLUTCH", start_ms: a, end_ms: clampEnd(a, 1500), evidence_ids: [] });
+        return c;
+      })}>+ Callout at playhead</button>
 
       <h4>Ending</h4>
       <label className="row">

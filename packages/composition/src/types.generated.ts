@@ -12,7 +12,7 @@ export interface Composition {
   narration: Narration | null;
   output: Output;
   outro: Outro;
-  overlays: (PlayerDialogue | ChatCard | Meme | Sfx | ZoomPunch | BlurBox)[];
+  overlays: (PlayerDialogue | ChatCard | Meme | Sfx | ZoomPunch | BlurBox | Callout)[];
   privacy: Privacy;
   profanity: ProfanityFilter;
   project: ProjectMeta;
@@ -715,6 +715,28 @@ export interface BlurBox {
   w: number;
   x: number;
   y: number;
+}
+/**
+ * G3: a big word slammed in at a moment (e.g. CLUTCH), only from what was on screen;
+ * `evidence_ids` say which observations it came from. Drawn like the intro title slam
+ * (introOutro.ts::calloutBox), clear of the crosshairs.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "Callout".
+ */
+export interface Callout {
+  /**
+   * integer milliseconds
+   */
+  end_ms: number;
+  evidence_ids: string[];
+  id: string;
+  /**
+   * integer milliseconds
+   */
+  start_ms: number;
+  text: string;
+  type: "callout";
 }
 /**
  * `hide_non_friends`: anyone not on the roster as a friend (enemies, randoms, unknown chat

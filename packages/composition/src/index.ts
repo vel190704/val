@@ -16,5 +16,5 @@ export { isProfane, maskText } from "./profanity.ts";
 export { beatGridOut, nearestBeat, snapMusicOffset, snapZoomPunches } from "./beats.ts";
 export { describeNote, rebaseClip, type RebaseNote } from "./rebase.ts";
 export { POV_CUT_MIN_SEGMENT_MS, povCutProblems, povCutSegments, povOutputSpans, type PovPiece } from "./pov.ts";
-export { povName, type OtherSrc } from "./qa.ts";
+export { crosshairs, povName, type OtherSrc } from "./qa.ts";
 export { applyFixes, suggestFixes, type AutoFix } from "./autofix.ts";

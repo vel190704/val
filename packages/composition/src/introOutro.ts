@@ -32,6 +32,12 @@ export interface IntroBox { id: string; label: string; start: number; end: numbe
 /** Text a title slam shows (intro text, else the title bar). */
 export const slamText = (c: Composition) => (c.intro?.text || c.title_bar.text || "").trim();
 
+/** G3: a callout's box (same slam geometry, clear of the crosshairs and the hook label). */
+export function calloutBox(text: string, avoid: Rect[] = []): Rect {
+  const h = slamLines(text) * SLAM.font * 1.05;
+  return { x: SLAM.x, y: slamY(h, avoid), w: SLAM.w, h };
+}
+
 /** Boxes on the 1080x1920 canvas, in output time (durationMs = the Short's length). `avoid` = crosshair boxes. */
 export function introOutroBoxes(c: Composition, durationMs: number, avoid: Rect[] = []): IntroBox[] {
   const out: IntroBox[] = [];

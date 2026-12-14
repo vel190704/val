@@ -6,6 +6,10 @@ import { Slider } from "./fields";
 import { LibraryPicker } from "./LibraryPicker";
 
 type Update = (fn: (c: Composition) => Composition) => void;
+/** G3: cinematic presets: a style + length that go together */
+const PRESETS: [string, Composition["transition"]["style"], number][] = [
+  ["Clean", "cut", 260], ["Punchy", "zoom", 220], ["Comic", "flash", 160], ["Cinematic", "dip", 420], ["Hype", "whip", 260],
+];
 const STYLES = [["cut", "cut (none)"], ["flash", "white flash"], ["dip", "dip to black"], ["zoom", "zoom blur"], ["whip", "whip pan"]] as const;
 
 /** Transitions at every switch (teaser → clip, into / out of replays and freezes) + intro / outro. */
@@ -22,6 +26,12 @@ export function TransitionsSection({ comp, update }: { comp: Composition; update
     <>
       <h4>Transitions</h4>
       <p className="muted small">At every switch: teaser → clip, into and out of replays and freeze frames.</p>
+      <div className="row wrap small">
+        presets:
+        {PRESETS.map(([name, style, ms]) => (
+          <button key={name} className={`link small${tr.style === style && tr.duration_ms === ms ? " active" : ""}`} onClick={() => set({ style, duration_ms: ms })}>{name}</button>
+        ))}
+      </div>
       <div className="row wrap">
         <select value={tr.style} onChange={(e) => set({ style: e.target.value as typeof tr.style })}>
           {STYLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

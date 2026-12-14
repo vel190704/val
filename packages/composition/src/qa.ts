@@ -6,7 +6,7 @@ import { captionBox, chatStackBox, dialogueBox, hookLabelBox, lineCount, logoBox
 import { CANVAS, CAPTION_SAFE_WIDTH, UI_ZONES } from "./safeZones.ts";
 import { buildEditList, isAltReplay, mapComposition, mapTime } from "./timeline.ts";
 import { LABEL_H, povLabelSlots } from "./povLabels.ts";
-import { introOutroBoxes } from "./introOutro.ts";
+import { calloutBox, introOutroBoxes } from "./introOutro.ts";
 import { covers, hudZones, type SrcInfo } from "./hud.ts";
 import { povCutProblems, povCutSegments, povOutputSpans } from "./pov.ts";
 import type { Composition } from "./types.generated";
@@ -81,6 +81,7 @@ const cutsInput = (c: Composition) => ({ layoutType: c.layout.type, clipSourceId
 function items(c: Composition, inp: QaInput, durationMs: number, el?: ReturnType<typeof buildEditList>): Item[] {
   const out: Item[] = el ? hookLabels(el) : [];
   for (const b of introOutroBoxes(c, durationMs, crosshairs(c, inp))) out.push({ id: b.id, label: b.label, text: true, start: b.start, end: b.end, box: b.box });
+  for (const o of c.overlays) if (o.type === "callout") out.push({ id: o.id, label: `callout “${o.text}”`, text: true, start: o.start_ms, end: o.end_ms, box: calloutBox(o.text, crosshairs(c, inp)) });
   // chat cards stack per position like a chat log: one item per (position, group of overlapping cards)
   const chats = c.overlays.filter((o) => o.type === "chat_card");
   for (const pos of ["top", "middle", "bottom"] as const) {
