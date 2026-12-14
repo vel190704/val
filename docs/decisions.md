@@ -737,3 +737,50 @@ The intro title keeps off the crosshairs of the POV on screen at 0. Render QA ch
 - Music mood is only beats.py's energy or the creator's words; no genre or key.
 - Drops are hard mutes (a comedic cut on purpose); no fades.
 - SFX choice depends on library emotions / tags.
+
+## D-051 — G1: story construction (2026-12-14)
+
+Roadmap order: G1 (story) before F7 (proposals), so F7 can bundle a story plan with the meme / audio suggestions.
+
+**`studio/story.py` (pure):** a moment candidate (F3, with the creator's in/out / title when set) plus its context (F5) gives a `StoryPlan`:
+- the clip;
+- the sections the evidence supports: hook, context, buildup, payoff, punchline, reaction, ending, each *evidence* or *heuristic*, with a reason and evidence ids;
+- the hooks that serve them;
+- a decision list (what, decision, reason, basis);
+- the sections that are missing and why;
+- the output length against a target for the mood (hype 12–35 s, comedic 8–25 s, tense 10–30 s, otherwise 10–30 s).
+
+**Rules:**
+- **Chronology kept:** only a cold-open teaser plays out of order.
+- **Nothing invented:** no reaction section without a comms spike / transcript reaction. The missing list says so, and names unscanned comms.
+- **Clip:** F3's edges. Longer than 45 s → cut to 20 s before the payoff … reaction + 2.5 s (heuristic, said).
+- **Selective effects: at most one emphasis**, and only when a category is held at ≥ 40 %:
+  - *teaser* when the payoff is more than 6 s in (on the reaction for a funny moment, else payoff −1.2 s … +0.8 s; "wait for it…" for fails / funny);
+  - *freeze* 0.9 s just before a fail's payoff (only without a teaser);
+  - *slowed replay* (0.5×, payoff −1.8 s … +0.4 s) for clutch / impressive / celebration / unexpected success (a teaser may come with it);
+  - *slow motion* (0.5× ±0.3 s) for panic / surprise.
+  
+  Nothing strong → "no effect: it plays as it happened".
+- **Fast-forward 2×** over stretches of ≥ 5 s between the context and the payoff with no evidence of any kind. When comms weren't scanned the reason says to check nobody talks there.
+- **Loop ending** on unless the Short ends on a reaction (looping would cut it mid-line).
+
+**API:** `POST /projects/{id}/story/suggest` (read-only) returns the best 3 plans (0.5 × event confidence + 0.5 × entertainment). `moment_candidates()` is now shared by the meme, audio and story suggestions.
+
+**UI (Hooks step, *Story* card):** per plan:
+- the sections as a line (heuristic ones greyed, reasons / evidence on hover);
+- the decisions with their reasons ("rule of thumb" for heuristics);
+- what isn't in the footage;
+- checkboxes per part (clip, teaser, freeze, replay, speed changes, loop).
+
+*Apply* saves a version, then one `update()`. A new clip goes through `rebaseClip` (its notes are shown). Ticked kinds replace that kind of hook; the rest of the creator's hooks stay. Hooks without their clip are refused, since they're timed for it. `storyChoice.ts` is pure and tested; `@studio/composition/rebase` is exported for node tests.
+
+**Real footage** (scratch copy):
+- One plan: clip 0–14.5 s (edges: 1.5 s before the first event, end of the recording).
+- Teaser 12.8–14.5 s first: the payoff (the inferred close call) comes 14 s in. It is the only emphasis, so no freeze.
+- Loop on; 16.3 s, inside the comedic 8–25 s.
+- Missing: "reaction: … (comms not scanned, no transcript)".
+
+**Limitations:**
+- The replay uses the same POV (an alternate-angle replay is G2).
+- Buildup/context are spans, not chosen shots.
+- Targets are rules of thumb, not learned (I1).

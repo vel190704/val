@@ -316,10 +316,10 @@ def recommend_pov(project_id: str, body: PovIn, s: Session = Depends(get_session
 RECENT_SHORTS = 10  # repeat-avoidance looks at this many other Shorts
 
 
-def moment_contexts(s: Session, project_id: str, c) -> tuple[list, list[str]]:  # noqa: ANN001
-    """F3 candidates (saved ones not rejected; else built in memory, nothing saved) described by
-    analysis/context.py. Shared by the meme and audio suggestions."""
-    from studio.analysis import context as cx
+def moment_candidates(s: Session, project_id: str, c) -> dict:  # noqa: ANN001
+    """F3 candidates (saved ones not rejected, with the creator's title / in / out; else built
+    in memory, nothing saved), the incidents and what the evidence families were. Shared by the
+    meme, audio and story suggestions."""
     from studio.analysis import incidents as inc
     from studio.analysis import moments as mo
 
@@ -336,22 +336,40 @@ def moment_contexts(s: Session, project_id: str, c) -> tuple[list, list[str]]:  
             notes.append("incidents built in memory for this (not saved): use Find candidates "
                          "in the Clip step to review them")
     saved = [r for r in store.list_moments(s, project_id) if r.status != "rejected"]
+    mc = store.moment_context(c, g)
     if saved:
-        cands = [{"key": r.key, "id": r.id, "title": (r.override or {}).get("title") or r.title,
-                  "start_ms": r.start_ms, "end_ms": r.end_ms, "evidence": r.evidence,
-                  "entertainment": r.entertainment, "incident_ids": r.incident_ids}
-                 for r in saved]
+        cands = []
+        for r in saved:
+            ov = r.override or {}
+            clip = dict(r.clip or {})
+            if ov.get("in_ms") is not None and ov.get("out_ms") is not None:
+                clip = {**clip, "in_ms": ov["in_ms"], "out_ms": ov["out_ms"],
+                        "edges": [{"edge": "in", "basis": "evidence", "reason": "set by you"},
+                                  {"edge": "out", "basis": "evidence", "reason": "set by you"}]}
+            cands.append({"key": r.key, "id": r.id, "title": ov.get("title") or r.title,
+                          "start_ms": r.start_ms, "end_ms": r.end_ms, "evidence": r.evidence,
+                          "entertainment": r.entertainment, "incident_ids": r.incident_ids,
+                          "event_confidence": r.event_confidence, "clip": clip,
+                          "status": r.status})
     else:
         built_c, more = mo.build(incs, store.comms_seeds(g), g["transcript"],
-                                 c.hooks.model_dump(mode="json"), store.moment_context(c, g))
+                                 c.hooks.model_dump(mode="json"), mc)
         cands = [x.to_dict() for x in built_c]
         notes += more
-    inside = [x for x in cands if x["end_ms"] > c.clip.in_ms and x["start_ms"] < c.clip.out_ms]
-    if cands and not inside:
+    return {"cands": cands, "incs": incs, "notes": notes, "g": g,
+            "families": {"comms": mc.comms, "transcript": mc.transcript}}
+
+
+def moment_contexts(s: Session, project_id: str, c) -> tuple[list, list[str]]:  # noqa: ANN001
+    """The candidates overlapping the clip, described by analysis/context.py."""
+    from studio.analysis import context as cx
+
+    m = moment_candidates(s, project_id, c)
+    notes = m["notes"]
+    inside = [x for x in m["cands"] if x["end_ms"] > c.clip.in_ms and x["start_ms"] < c.clip.out_ms]
+    if m["cands"] and not inside:
         notes.append("no moment candidate overlaps the current clip")
-    mc = store.moment_context(c, g)
-    fam = {"comms": mc.comms, "transcript": mc.transcript}
-    return [cx.describe(x, incs, fam) for x in inside], notes
+    return [cx.describe(x, m["incs"], m["families"]) for x in inside], notes
 
 
 @router.post("/projects/{project_id}/memes/recommend")
@@ -412,3 +430,29 @@ def recommend_audio(project_id: str, s: Session = Depends(get_session)) -> dict:
             "moments": [{"key": x.key, "title": x.title,
                          "categories": [k.__dict__ for k in x.top()[:3]]} for x in ctxs],
             "notes": notes + more}
+
+
+@router.post("/projects/{project_id}/story/suggest")
+def suggest_story(project_id: str, s: Session = Depends(get_session)) -> dict:
+    """G1: story plans (clip, sections, hooks, reasons) for the strongest moments. Read-only."""
+    from studio import compose, story
+    from studio.analysis import context as cx
+
+    p = services.get_project(s, project_id)
+    c = compose.get_composition(p)
+    if c is None:
+        raise HTTPException(409, "pick a clip first")
+    m = moment_candidates(s, project_id, c)
+    main = next((x for x in m["g"]["sources"] if x.source_id == c.clip.source_id), None)
+    dur = getattr(main, "duration_ms", None) or c.clip.out_ms
+    fam = m["families"]
+    plans = [story.plan(x, cx.describe(x, m["incs"], fam), main_duration_ms=dur,
+                        comms_scanned=fam["comms"] == "scanned", transcript=bool(fam["transcript"]))
+             for x in m["cands"]]
+    plans.sort(key=lambda p: -p.score)
+    notes = m["notes"]
+    if not plans:
+        notes.append("no moment candidates yet: scan the HUD (Clip step) to find what happened")
+    return {"plans": [x.to_dict() for x in plans[:3]], "notes": notes,
+            "has_hooks": bool(c.hooks.cold_open or c.hooks.freeze_frames or c.hooks.replays
+                              or c.hooks.speed_ramps)}

@@ -16,7 +16,7 @@ import math
 from dataclasses import asdict, dataclass, field
 from typing import Literal
 
-from studio.schema.hooks import FreezeFrame, Replay
+from studio.schema.hooks import FreezeFrame, Hooks, Replay
 from studio.schema.project import Composition
 
 PieceKind = Literal["teaser", "main", "freeze", "replay"]
@@ -134,8 +134,11 @@ def transition_sfx(switches: list[int], duration_ms: int) -> list[tuple[int, int
 
 
 def build_edit_list(c: Composition) -> EditList:
-    h = c.hooks
-    dur = c.clip.duration_ms
+    return build_edit_list_from_hooks(c.hooks, c.clip.duration_ms)
+
+
+def build_edit_list_from_hooks(h: Hooks, dur: int) -> EditList:
+    """The edit list for hooks on a clip of `dur` ms (mirrors timeline.ts::buildEditList)."""
     el = EditList()
     out = 0
 

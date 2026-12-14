@@ -4,13 +4,14 @@ import type { Composition, ZoomPunch } from "@studio/composition";
 import { durationInFrames } from "@studio/composition";
 import { fmtMs } from "../api";
 import { Slider, TimeInput } from "./fields";
+import { StorySuggestions } from "./StorySuggestions";
 
 type Update = (fn: (c: Composition) => Composition) => void;
 const uid = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;
 
 /** Hook tools: cold open, freeze frames, replays, speed ramps, zoom punches, loop ending.
  * All times are clip times; "at playhead" converts from the preview's output time. */
-export function HooksPanel({ comp, update, playheadMs, seek, projectId }: { comp: Composition; update: Update; playheadMs: () => number; seek: (clipMs: number) => void; projectId: string }) {
+export function HooksPanel({ comp, update, playheadMs, seek, projectId, flush }: { comp: Composition; update: Update; playheadMs: () => number; seek: (clipMs: number) => void; projectId: string; flush: () => Promise<void> }) {
   const h = comp.hooks;
   const clip = comp.clip.out_ms - comp.clip.in_ms;
   const at = () => Math.max(0, Math.min(clip - 1, playheadMs()));
@@ -20,6 +21,7 @@ export function HooksPanel({ comp, update, playheadMs, seek, projectId }: { comp
 
   return (
     <div className="panel-body hooks">
+      <StorySuggestions comp={comp} update={update} projectId={projectId} flush={flush} />
       <p className="muted small">
         Short length: <b>{fmtMs(outMs)}</b> (clip {fmtMs(clip)}). Scrub the preview, then add a hook at the playhead.
       </p>

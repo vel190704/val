@@ -6,7 +6,8 @@
   "description": "Remotion composition shared by the renderer (CLI) and the web preview (<Player>)",
   "exports": {
     ".": "./src/index.ts",
-    "./pov": "./src/pov.ts"
+    "./pov": "./src/pov.ts",
+    "./rebase": "./src/rebase.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
