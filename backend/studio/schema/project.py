@@ -237,6 +237,10 @@ class Composition(Strict):
             if sid == self.clip.source_id:
                 raise ValueError("dual_pov: the second POV must be a different source")
         self._check_pov_cuts(src_ids, dur)
+        for h in [self.hooks, *(v.hooks for v in self.variants)]:
+            for rp in h.replays:
+                if rp.source_id is not None and rp.source_id not in src_ids:
+                    raise ValueError(f"replay {rp.id}: unknown source {rp.source_id!r}")
         lb = self.layout.dual.labels
         for pid in (lb.main_player_id, lb.second_player_id):
             if pid and pid not in players:

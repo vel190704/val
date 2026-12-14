@@ -53,6 +53,7 @@ from studio.schema.overlays import Meme, Sfx
 from studio.schema.project import Source
 from studio.timeline import (
     EditList,
+    alt_replays,
     build_edit_list,
     ms_to_frame,
     music_drop_ranges,
@@ -296,6 +297,44 @@ def beat_grid(c: Composition, el: EditList) -> dict | None:
     return {"periodMs": period, "phaseMs": phase}
 
 
+def single_layout(c: Composition):  # noqa: ANN201
+    """The layout for one POV on its own (a replay from another angle): dual becomes a centre
+    crop; POV cuts don't apply inside the replay."""
+    lay = c.layout
+    return lay.model_copy(update={"type": "center_crop" if lay.type == "dual_pov" else lay.type,
+                                  "pov_cuts": []})
+
+
+def _replay_bases(c: Composition, replays: list, synced: dict, main: SyncedSource,
+                  work_dir: Path, enc) -> dict[str, str]:  # noqa: ANN001
+    """G2: one small base video per replay from another POV: that recording alone over the
+    replay's clip range, through the same per-source graph as POV cuts (sync, black lead-in,
+    held last frame, cleanup), so frame k = clip frame (first frame + k)."""
+    fps = c.output.fps
+    out: dict[str, str] = {}
+    for i, (key, sid, a, b) in enumerate(replays):
+        so = synced[sid]
+        if so.rs.info.video is None:
+            raise ValueError(f"replay from {sid}: the recording has no video")
+        fa, fb = ms_to_frame(a, fps), ms_to_frame(b, fps)
+        a_ms = round(fa * 1000 / fps)
+        lead = max(0, so.lead_ms - a_ms)
+        seek = so.seek_ms + max(0, a_ms - so.lead_ms)
+        other = SecondPov(path=Path(so.ex.path), video_index=0, src_w=so.rs.info.video.width,
+                          src_h=so.rs.info.video.height, seek_ms=seek, lead_ms=lead,
+                          cleanup=c.source(sid).cleanup)
+        name = f"replay_{i}.mp4"
+        length = max(1, round((fb - fa) * 1000 / fps))
+        mi = main.rs.info.video
+        run_ffmpeg(base_video_args(
+            Path(main.ex.path), work_dir / name, video_index=0, src_w=mi.width, src_h=mi.height,
+            layout=single_layout(c), fps=fps, seek_ms=main.seek_ms + a_ms, duration_ms=length,
+            encoder=enc, quality=16, cleanup=c.source(c.clip.source_id).cleanup,
+            pov_pieces=[(0, fb - fa, 1)], others=[other]), duration_ms=length)
+        out[key] = f"asset:{name}"
+    return out
+
+
 def render_composition(
     c: Composition, out_path: Path, resolver: Resolver, work_dir: Path,
     on_progress: Progress | None = None, keep_work: bool = False,
@@ -333,6 +372,8 @@ def render_composition(
         needed.add(second_id)
     pov_pieces = pov_cut_segments(c)  # F4b: one piece (the clip's source) without cuts
     needed |= {x.source_id for x in pov_pieces}
+    replays_alt = alt_replays(c, el)  # G2: replays from another POV
+    needed |= {sid for _, sid, _, _ in replays_alt}
     synced: dict[str, SyncedSource] = {}
     for i, sid in enumerate(sorted(needed, key=lambda x: x != c.clip.source_id)):
         synced[sid] = sync_source(c, c.source(sid), resolver,
@@ -379,6 +420,7 @@ def render_composition(
         seek_ms=main.seek_ms, duration_ms=clip_ms, encoder=enc, quality=16, second=second,
         cleanup=c.source(c.clip.source_id).cleanup, pov_pieces=pieces, others=others),
         duration_ms=clip_ms, on_progress=stage("base"))
+    replay_bases = _replay_bases(c, replays_alt, synced, main, work_dir, enc)
     timed("base", t0)
 
     t0 = time.monotonic()
@@ -408,6 +450,8 @@ def render_composition(
     t0 = time.monotonic()
     props: dict = {"composition": c.model_dump(mode="json"), "mode": "render",
                    "baseVideoSrc": "asset:base.mp4", "showSafeZone": False}
+    if replay_bases:
+        props["replayBases"] = replay_bases
     from studio.media.cleanup import cleanup_geom
 
     g1 = cleanup_geom(rs.info.video.width, rs.info.video.height,

@@ -332,6 +332,10 @@ export interface Replay {
   from_ms: number;
   id: string;
   label: string | null;
+  /**
+   * G2: replay from this POV (another angle); None = the picture as it was
+   */
+  source_id: string | null;
   speed: number;
   /**
    * integer milliseconds

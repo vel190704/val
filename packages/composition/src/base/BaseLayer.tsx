@@ -6,7 +6,7 @@ import { msToFrame, type OtherMedia, type PreviewAudio, type PreviewMedia } from
 /** Voice tracks silenced in these output ranges (profanity bleep; the render adds the tone). */
 /** silenced output ranges: `ranges` on the tracks in `ids` (profanity), `byId` per track (F6 music drops) */
 export interface Mute { ids: Set<string>; ranges: [number, number][]; byId?: Record<string, [number, number][]> }
-import type { EditList, Piece } from "../timeline";
+import { isAltReplay, replayKey, type EditList, type Piece } from "../timeline";
 import { povCutSegments, povSegments, splitPieceByPov } from "../pov";
 import type { Composition, Layout } from "../types.generated";
 
@@ -51,20 +51,24 @@ export function Pieces({ el, loopTailMs = 0, children }: { el: EditList; loopTai
 }
 
 /** Final render: the FFmpeg base video is laid out on the clip timeline (no edits applied). */
-export function RenderBase({ src, el, loopTailMs }: { src: string; el: EditList; loopTailMs: number }) {
+export function RenderBase({ src, el, loopTailMs, replayBases = null }: { src: string; el: EditList; loopTailMs: number; replayBases?: Record<string, string> | null }) {
   const { fps } = useVideoConfig();
   return (
     <AbsoluteFill>
       <Pieces el={el} loopTailMs={loopTailMs}>
-        {(p) => (
-          <OffthreadVideo
-            src={src}
-            muted
-            startFrom={msToFrame(p.src_start_ms, fps)}
-            playbackRate={p.speed || 1}
-            style={{ width: 1080, height: 1920 }}
-          />
-        )}
+        {(p) => {
+          // G2: a replay from another POV has its own base video, starting at the replay's first frame
+          const alt = p.kind === "replay" && p.source_id ? replayBases?.[replayKey(p)] : undefined;
+          return (
+            <OffthreadVideo
+              src={alt ?? src}
+              muted
+              startFrom={alt ? 0 : msToFrame(p.src_start_ms, fps)}
+              playbackRate={p.speed || 1}
+              style={{ width: 1080, height: 1920 }}
+            />
+          );
+        }}
       </Pieces>
     </AbsoluteFill>
   );
@@ -241,11 +245,23 @@ export function PreviewBase({ c, media, el, loopTailMs, raw = false, mute = null
     return cleaned(style, key, g, sec.sourceWidth, sec.sourceHeight, draw);
   };
 
+  const other = (sid: string): { m: OtherMedia; g: CleanGeom } | null => {
+    const m = media.others?.[sid] ?? (sid === secondId ? media.second : null);
+    return m ? { m, g: cleanupGeom(m.sourceWidth, m.sourceHeight, cleanupOf(sid)) } : null;
+  };
+  // G2: a replay from another POV: that recording alone (dual becomes a centre crop, like the render)
+  const single: Layout = { ...c.layout, type: c.layout.type === "dual_pov" ? "center_crop" : c.layout.type, pov_cuts: [] };
+  const altReplay = (p: Piece) => {
+    if (!isAltReplay(p, c.clip.source_id)) return null;
+    const o = other(p.source_id!);
+    return o ? <LaidOut L={single} W={o.g.w} H={o.g.h} video={(style, key) => drawOther(p, o.m, o.g)(style, key)} /> : <AbsoluteFill />;
+  };
+
   if (!cut) {
     return (
       <AbsoluteFill style={{ backgroundColor: "black", overflow: "hidden" }}>
         <Pieces el={el} loopTailMs={loopTailMs}>
-          {(p) => (
+          {(p) => altReplay(p) ?? (
             <LaidOut
               L={c.layout}
               W={g1.w}
@@ -259,14 +275,10 @@ export function PreviewBase({ c, media, el, loopTailMs, raw = false, mute = null
       </AbsoluteFill>
     );
   }
-  const other = (sid: string): { m: OtherMedia; g: CleanGeom } | null => {
-    const m = media.others?.[sid] ?? (sid === secondId ? media.second : null);
-    return m ? { m, g: cleanupGeom(m.sourceWidth, m.sourceHeight, cleanupOf(sid)) } : null;
-  };
   return (
     <AbsoluteFill style={{ backgroundColor: "black", overflow: "hidden" }}>
       <Pieces el={el} loopTailMs={loopTailMs}>
-        {(p) => (
+        {(p) => altReplay(p) ?? (
           <>
             {splitPieceByPov(p, segs, fps).map((part, i) => {
               const o = part.source_id === c.clip.source_id ? null : other(part.source_id);

@@ -49,6 +49,8 @@ class Replay(Strict):
     to_ms: Ms
     speed: float = Field(0.5, ge=0.25, le=1)
     label: str | None = Field("REPLAY", max_length=40)
+    source_id: Id | None = Field(None, description="G2: replay from this POV (another angle); "
+                                 "None = the picture as it was")
 
     @model_validator(mode="after")
     def _len(self) -> Replay:

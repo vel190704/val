@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { povCutSegments, splitPieceByPov } from "./pov.ts";
 const msToFrame = (ms: number, fps: number) => Math.round((ms / 1000) * fps); // = props.ts::msToFrame
-import { buildEditList } from "./timeline.ts";
+import { buildEditList, replayKey } from "./timeline.ts";
 
 const golden = JSON.parse(readFileSync(new URL("./povcuts.cases.json", import.meta.url), "utf8"));
 const cases = golden.segments;
@@ -97,4 +97,18 @@ test("povCutProblems agrees with the schema on which cut lists are valid", () =>
   for (const v of golden.validity) {
     assert.equal(povCutProblems(v.cuts, "me", ["me", "mate", "mate2"], v.clip_ms).length === 0, v.ok, JSON.stringify(v));
   }
+});
+
+test("G2: a replay from the teammate's angle is checked like a cut to it", () => {
+  const k = (c: Composition, inp = {}) => compositionQa(c, inp).filter((x) => x.ids.includes("replay")).map((x) => `${x.kind}: ${x.message}`);
+  const c = withCuts([]);
+  c.hooks = { ...c.hooks, replays: [{ id: "r", from_ms: 4000, to_ms: 6000, speed: 0.5, label: "REPLAY", source_id: "mate" }] };
+  assert.deepEqual(k(c, { others: { mate: MATE } }), []);
+  assert.match(k(c, {}).join("|"), /pov_cut: replay from the teammate POV .*no video/);
+  assert.match(k(c, { others: { mate: { ...MATE, sync: "unsure" } } }).join("|"), /pov_sync: replay from the teammate POV: sync not verified/);
+  assert.match(k(c, { others: { mate: { ...MATE, offsetMs: -5000 } } }).join("|"), /pov_gap: .*starts 1.0 s into the replay/);
+  // the edit list carries the replay's source and its base-video key
+  const el = buildEditList(c.hooks, 8000);
+  const p = el.pieces.find((x) => x.kind === "replay")!;
+  assert.deepEqual([p.source_id, replayKey(p)], ["mate", "mate@4000-6000"]);
 });

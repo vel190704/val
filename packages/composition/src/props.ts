@@ -56,6 +56,8 @@ export interface ShortProps {
   mode: "render" | "preview";
   /** render mode: the FFmpeg base layer (already 1080x1920, laid out, clip-trimmed) */
   baseVideoSrc?: string | null;
+  /** G2: render only: base videos of replays from another POV, by timeline.replayKey */
+  replayBases?: Record<string, string> | null;
   /** preview mode: proxy + per-track audio */
   preview?: PreviewMedia | null;
   showSafeZone?: boolean;

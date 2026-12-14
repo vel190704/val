@@ -91,7 +91,7 @@ export function ShortComposition(props: ShortProps) {
       <TransitionWrap tr={tr} switches={switches}>
       <ZoomPunchWrap zooms={zooms}>
         {render && props.baseVideoSrc ? (
-          <RenderBase src={props.baseVideoSrc} el={el} loopTailMs={loopTail} />
+          <RenderBase src={props.baseVideoSrc} el={el} loopTailMs={loopTail} replayBases={props.replayBases ?? null} />
         ) : media ? (
           <PreviewBase c={raw} media={media} el={el} loopTailMs={loopTail} raw={!!media.showOriginal} mute={mute} />
         ) : null}

@@ -331,6 +331,8 @@ def base_video_args(
                     pre.append(chain)
                     lab = f"[clean{k}]"
             labelled.append((lab, (w, h)))
+        if all(k != 0 for _, _, k in pov_pieces):  # G2 replay base: only another POV shows
+            pre.append(f"{main_in}nullsink")
         graph = ";".join([*pre, *pov_cuts_graph(layout, pov_pieces, main_in, (src_w, src_h),
                                                 labelled, out_w, out_h)])
     else:

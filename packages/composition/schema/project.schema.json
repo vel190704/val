@@ -2195,6 +2195,20 @@
           ],
           "default": "REPLAY"
         },
+        "source_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "G2: replay from this POV (another angle); None = the picture as it was"
+        },
         "speed": {
           "default": 0.5,
           "maximum": 1,
@@ -2212,7 +2226,8 @@
         "from_ms",
         "to_ms",
         "speed",
-        "label"
+        "label",
+        "source_id"
       ],
       "title": "Replay",
       "type": "object"

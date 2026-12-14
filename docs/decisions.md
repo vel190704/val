@@ -816,3 +816,39 @@ Memes are placed with the same free-spot search as in the Memes step (`memePlace
 No title: the close call is inferred. No meme or music: the library has none that fit, and the uncertainty says so. Captions: "typed, not transcribed".
 
 **Fixed on the way:** F3's entertainment score is 0–100; G1's ranking now divides it by 100 (it was mixing scales).
+
+## D-053 — G2: replay from another POV's angle (2026-12-14)
+
+The editing patterns G2 lists mostly exist already:
+- simultaneous dual POV, and full-screen switches main → teammate → main (F4b cuts);
+- picture-in-picture (dual pip);
+- freeze then replay (hooks).
+
+What was missing is the **alternate-angle replay**, and a sequence proposal that uses it only when it adds something.
+
+**Schema:** `Replay.source_id` (None = the picture as it was). Validated against the sources, for the hooks and every variant. Edit-list pieces carry `source_id` (`timeline.cases.json` regenerated); `replay_key` ↔ `replayKey` name the replay's base video.
+
+**Render:** `pipeline._replay_bases` renders, per alternate replay, a small base video of that recording alone over the replay's clip range (frame-aligned start). It goes through F4b's per-source graph with all pieces from the other POV, so sync offset, black lead-in, held last frame and cleanup are the same code. A dual layout becomes a centre crop inside the replay. The unused main stream goes to `nullsink` (ffmpeg refuses unconnected outputs). Remotion's `RenderBase` plays `replayBases[key]` from its first frame for that piece.
+
+**Preview:** `PreviewBase` draws an alternate replay from that recording's proxy (`drawOther`, same black / held rules), in both the cut and no-cut paths.
+
+**QA (`qa.ts::altReplayQa`):** a replay from a recording with no video; black because it starts later; held because it ends early; sync not verified ("the other angle can be off by a few frames").
+
+**Proposal (F7):** the replay switches angle only when another POV:
+- covers the key moment,
+- is synced for sure (`sync == "sure"`),
+- and shows something of its own (personal HUD, or a line only it saw) within 2.5 s of the payoff (`proposal.alt_angle`).
+
+Otherwise the reason says why it stays: redundant (shared evidence), unverified sync, partial coverage, or one recording.
+
+**Manual:** each replay in the Hooks step has a *from* picker (as shown / another POV) when the Short has more than one recording.
+
+**Tests:**
+- `test_pov_cut_frames[alt_angle_replay]` renders a half-speed replay from a teammate that starts 100 ms into it. Every output frame has the right source and frame (black, then teammate frames), and the preview matches the render on the stills.
+- QA + edit-list keys in `povcuts.test.ts`; `alt_angle` rules in `test_proposal.py`.
+
+**Real footage** (scratch copy, recordings only read): the real clip with a 0.5× replay of 9–11 s from the teammate. Output 18.6 s (14.55 + 4). A frame inside the replay differs from the replay base by 6 (grey mean: label + encoding) and from your POV at the same moment by 41.6, so it shows the other angle. `audible` fails only because the saved Short's one track is muted (as before).
+
+**Limitations:**
+- The replay's audio is the clip's audio as before; the teammate's comms aren't switched in.
+- Zoom/punch-ins and speed ramps inside the alternate replay are G3.

@@ -31,6 +31,7 @@ class Piece:
     out_start_ms: int
     out_end_ms: int
     label: str | None = None
+    source_id: str | None = None  # G2: a replay shown from another POV
 
     @property
     def out_ms(self) -> int:
@@ -143,12 +144,12 @@ def build_edit_list_from_hooks(h: Hooks, dur: int) -> EditList:
     out = 0
 
     def add(kind: PieceKind, a: int, b: int, speed: float, label: str | None = None,
-            hold: int | None = None) -> None:
+            hold: int | None = None, source_id: str | None = None) -> None:
         nonlocal out
         length = hold if speed == 0 else round((b - a) / speed)
         if not length or length <= 0:
             return
-        el.pieces.append(Piece(kind, a, b, speed, out, out + length, label))
+        el.pieces.append(Piece(kind, a, b, speed, out, out + length, label, source_id))
         out += length
 
     if h.cold_open:
@@ -172,7 +173,7 @@ def build_edit_list_from_hooks(h: Hooks, dur: int) -> EditList:
         for f in (i for i in items if isinstance(i, FreezeFrame)):
             add("freeze", t, t, 0, f.label, hold=f.hold_ms)
         for rp in (i for i in items if isinstance(i, Replay)):
-            add("replay", rp.from_ms, rp.to_ms, rp.speed, rp.label)
+            add("replay", rp.from_ms, rp.to_ms, rp.speed, rp.label, source_id=rp.source_id)
 
     def speed_at(t: int) -> float:
         for r in h.speed_ramps:
@@ -186,6 +187,21 @@ def build_edit_list_from_hooks(h: Hooks, dur: int) -> EditList:
         add("main", a, b, speed_at(a))
     emit_inserts(dur)
     return el
+
+
+def replay_key(source_id: str, a: int, b: int) -> str:
+    """G2: names the base video of a replay from another POV (mirrors timeline.ts::replayKey)."""
+    return f"{source_id}@{a}-{b}"
+
+
+def alt_replays(c: Composition, el: EditList) -> list[tuple[str, str, int, int]]:
+    """G2: (key, source_id, from_ms, to_ms) of each replay shown from another POV."""
+    out: dict[str, tuple[str, str, int, int]] = {}
+    for p in el.pieces:
+        if p.kind == "replay" and p.source_id and p.source_id != c.clip.source_id:
+            k = replay_key(p.source_id, p.src_start_ms, p.src_end_ms)
+            out[k] = (k, p.source_id, p.src_start_ms, p.src_end_ms)
+    return list(out.values())
 
 
 def music_drop_ranges(c: Composition, el: EditList) -> list[tuple[int, int]]:

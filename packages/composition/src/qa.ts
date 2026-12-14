@@ -4,7 +4,7 @@
 import { resolveCaptionStyle } from "./captions/presets.ts";
 import { captionBox, chatStackBox, dialogueBox, hookLabelBox, lineCount, logoBox, memeBox, textWidth, titleBox, type Box } from "./geometry.ts";
 import { CANVAS, CAPTION_SAFE_WIDTH, UI_ZONES } from "./safeZones.ts";
-import { buildEditList, mapComposition, mapTime } from "./timeline.ts";
+import { buildEditList, isAltReplay, mapComposition, mapTime } from "./timeline.ts";
 import { LABEL_H, povLabelSlots } from "./povLabels.ts";
 import { introOutroBoxes } from "./introOutro.ts";
 import { covers, hudZones, type SrcInfo } from "./hud.ts";
@@ -196,6 +196,7 @@ export function compositionQa(comp: Composition, inp: QaInput = {}): QaWarning[]
     }
   }
   out.push(...povCutQa(comp, inp, el, segs, cut, nameOf));
+  out.push(...altReplayQa(comp, inp, el, nameOf));
   const seen = new Set<string>();
   for (let a = 0; a < its.length; a++) {
     for (let b = a + 1; b < its.length; b++) {
@@ -262,6 +263,25 @@ function povCutQa(comp: Composition, inp: QaInput, el: ReturnType<typeof buildEd
       warnedSync.add(sg.source_id);
       out.push({ kind: "pov_sync", atMs: t, ids: ["pov"], message: `${name}'s sync is not verified (${o.sync}): a cut to it can land off by a few frames (run Sync in the Layout step)` });
     }
+  }
+  return out;
+}
+
+/** G2: a replay from another POV: missing video, black / held frames inside it, unverified sync. */
+function altReplayQa(comp: Composition, inp: QaInput, el: ReturnType<typeof buildEditList>, nameOf: (sid: string) => string): QaWarning[] {
+  const out: QaWarning[] = [];
+  for (const p of el.pieces) {
+    if (!isAltReplay(p, comp.clip.source_id)) continue;
+    const sid = p.source_id!, name = nameOf(sid), o = inp.others?.[sid];
+    const at = p.out_start_ms, span = `${(p.src_start_ms / 1000).toFixed(1)}–${(p.src_end_ms / 1000).toFixed(1)} s`;
+    if (!o) { out.push({ kind: "pov_cut", atMs: at, ids: ["replay"], message: `replay from ${name} (${span}): it has no video to show` }); continue; }
+    const lead = Math.max(0, -(comp.clip.in_ms + p.src_start_ms + o.offsetMs));
+    if (lead >= POV_GAP_MIN_MS) out.push({ kind: "pov_gap", atMs: at, ids: ["replay"], message: `replay from ${name}: its recording starts ${secs(Math.min(lead, p.src_end_ms - p.src_start_ms))} into the replay, black until then` });
+    if (o.durationMs != null) {
+      const tail = Math.max(0, comp.clip.in_ms + p.src_end_ms + o.offsetMs - o.durationMs);
+      if (tail >= POV_GAP_MIN_MS) out.push({ kind: "pov_gap", atMs: at, ids: ["replay"], message: `replay from ${name}: its recording ends ${secs(tail)} early, it freezes on its last frame` });
+    }
+    if (o.sync && o.sync !== "sure") out.push({ kind: "pov_sync", atMs: at, ids: ["replay"], message: `replay from ${name}: sync not verified (${o.sync}), the other angle can be off by a few frames (run Sync in the Layout step)` });
   }
   return out;
 }

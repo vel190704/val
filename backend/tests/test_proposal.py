@@ -107,3 +107,26 @@ def test_proposal_on_the_same_clip_needs_no_clip_item(storage):
     assert not any(i.needs_clip for i in p.items if i.kind in ("hooks", "pov"))
     Composition.model_validate({**c.model_dump(mode="json"),
                                 "hooks": p.items[0].data["hooks"]})
+
+
+def _rec(sync="sure", key=1.0, own_ms=20000, kind="personal"):
+    ev = {"personal": [], "unique": [], "shared": []}
+    ev[kind] = [{"kind": "killfeed", "main_ms": own_ms, "text": "a kill on its own HUD"}]
+    return {"povs": [{"source_id": "me", "role": "my_pov", "label": "your POV",
+                      "evidence": {"personal": [], "unique": [], "shared": []}},
+                     {"source_id": "mate", "role": "teammate_pov", "label": "the teammate POV",
+                      "sync": sync, "coverage": {"key": key}, "usefulness": {"score": 50},
+                      "evidence": ev}]}
+
+
+def test_the_replay_switches_angle_only_when_the_other_pov_adds_something_and_is_synced():
+    from studio.proposal import alt_angle
+
+    r, why = alt_angle(_rec(), 20500)
+    assert r["source_id"] == "mate" and "its own HUD" in why and "sync verified" in why
+    assert alt_angle(_rec(kind="shared"), 20500)[0] is None  # seen by both: redundant
+    r, why = alt_angle(_rec(sync="unsure"), 20500)
+    assert r is None and "isn't verified" in why
+    assert alt_angle(_rec(key=0.6), 20500)[0] is None
+    assert alt_angle(_rec(own_ms=10000), 20500)[0] is None  # not near the payoff
+    assert "one recording" in alt_angle(None, 20500)[1]

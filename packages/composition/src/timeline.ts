@@ -13,6 +13,8 @@ export interface Piece {
   out_start_ms: number;
   out_end_ms: number;
   label: string | null;
+  /** G2: a replay shown from another POV */
+  source_id: string | null;
 }
 
 export interface EditList {
@@ -33,10 +35,10 @@ export function buildEditList(hooks: Hooks, clipMs: number): EditList {
   const pieces: Piece[] = [];
   let out = 0;
   let flash: number | null = null;
-  const add = (kind: PieceKind, a: number, b: number, speed: number, label: string | null, hold?: number) => {
+  const add = (kind: PieceKind, a: number, b: number, speed: number, label: string | null, hold?: number, sourceId: string | null = null) => {
     const len = speed === 0 ? (hold ?? 0) : pyRound((b - a) / speed);
     if (!len || len <= 0) return;
-    pieces.push({ kind, src_start_ms: a, src_end_ms: b, speed, out_start_ms: out, out_end_ms: out + len, label });
+    pieces.push({ kind, src_start_ms: a, src_end_ms: b, speed, out_start_ms: out, out_end_ms: out + len, label, source_id: sourceId });
     out += len;
   };
 
@@ -56,7 +58,7 @@ export function buildEditList(hooks: Hooks, clipMs: number): EditList {
 
   const emitInserts = (t: number) => {
     for (const f of hooks.freeze_frames) if (f.at_ms === t) add("freeze", t, t, 0, f.label, f.hold_ms);
-    for (const r of hooks.replays) if (r.to_ms === t) add("replay", r.from_ms, r.to_ms, r.speed, r.label);
+    for (const r of hooks.replays) if (r.to_ms === t) add("replay", r.from_ms, r.to_ms, r.speed, r.label, undefined, r.source_id ?? null);
   };
   const speedAt = (t: number) => hooks.speed_ramps.find((r) => r.from_ms <= t && t < r.to_ms)?.speed ?? 1;
 
@@ -80,6 +82,11 @@ export function mapTime(el: EditList, t: number, side: "start" | "end" = "start"
   }
   return t <= main[0]!.src_start_ms ? main[0]!.out_start_ms : main[main.length - 1]!.out_end_ms;
 }
+
+/** G2: names the base video of a replay from another POV (mirrors timeline.py::replay_key). */
+export const replayKey = (p: Pick<Piece, "source_id" | "src_start_ms" | "src_end_ms">) => `${p.source_id}@${p.src_start_ms}-${p.src_end_ms}`;
+/** G2: a replay piece shown from another recording than the clip's */
+export const isAltReplay = (p: Piece, clipSourceId: string) => p.kind === "replay" && !!p.source_id && p.source_id !== clipSourceId;
 
 /** F6: output ranges where the music is silent (mirrors timeline.py::music_drop_ranges). */
 export function musicDropRanges(c: Composition, el: EditList): [number, number][] {

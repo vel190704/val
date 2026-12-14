@@ -71,6 +71,42 @@ def _title(ctx: MomentContext) -> tuple[str | None, str, list[str]]:
     return None, "no banner or callout was observed, so no title claims what happened", []
 
 
+ALT_NEAR_MS = 2500  # the other POV's own evidence must be this close to the payoff
+
+
+def alt_angle(pov_rec: dict | None, payoff_main_ms: int | None) -> tuple[dict | None, str]:
+    """G2: (the teammate POV report to replay from, why / why not). Only a POV that covers the
+    key moment, is synced for sure and shows something of its own (its HUD, or a line only it
+    saw) near the payoff: otherwise the switch would be redundant or off by frames."""
+    if not pov_rec:
+        return None, "only one recording: the replay stays on your POV"
+    if payoff_main_ms is None:
+        return None, "no payoff: the replay stays on your POV"
+    best, why = None, "no other POV adds its own evidence at the payoff: replaying your POV"
+    for r in pov_rec.get("povs") or []:
+        if r.get("role") == "my_pov":
+            continue
+        cov = (r.get("coverage") or {}).get("key")
+        own = [f for k in ("personal", "unique") for f in (r.get("evidence") or {}).get(k, [])
+               if abs(f["main_ms"] - payoff_main_ms) <= ALT_NEAR_MS]
+        if not own:
+            continue
+        if r.get("sync") != "sure":
+            why = f"{r['label']} saw it too, but its sync isn't verified: replaying your POV"
+            continue
+        if cov is None or cov < 0.99:
+            why = f"{r['label']} doesn't cover the whole moment: replaying your POV"
+            continue
+        score = (r.get("usefulness") or {}).get("score", 0)
+        if best is None or score > best[0]:
+            best = (score, r, own)
+    if best is None:
+        return None, why
+    _, r, own = best
+    return r, (f"replayed from {r['label']}'s angle: " + "; ".join(f["text"] for f in own[:2])
+               + " (sync verified)")
+
+
 def build(cand: dict, ctx: MomentContext, incs: list[dict], c: Composition, *,
           main_duration_ms: int, families: dict, pov_for,  # noqa: ANN001
           
@@ -85,6 +121,13 @@ def build(cand: dict, ctx: MomentContext, incs: list[dict], c: Composition, *,
     same_clip = (a, b) == (c.clip.in_ms, c.clip.out_ms)
     doc, _ = rebase_clip(c.model_dump(mode="json"), a, b) if not same_clip else (
         c.model_dump(mode="json"), [])
+    alt_note = None
+    if plan.hooks.get("replays"):
+        pay_main = None if plan.payoff_ms is None else plan.payoff_ms + a
+        r, alt_note = alt_angle(pov_rec, pay_main)
+        if r is not None:
+            plan.hooks["replays"] = [{**x, "source_id": r["source_id"]}
+                                     for x in plan.hooks["replays"]]
     doc["hooks"] = {**plan.hooks, "flash_ms": doc["hooks"].get("flash_ms", 120)}
     cp = Composition.model_validate(doc)
     items: list[Item] = []
@@ -98,7 +141,8 @@ def build(cand: dict, ctx: MomentContext, incs: list[dict], c: Composition, *,
     items.append(Item("hooks", "hooks", "Hooks: " + ("; ".join(hook_bits) or "none"),
                       [f"{d.what.replace('_', ' ')}: {d.reason}" for d in plan.decisions
                        if d.what in ("cold_open", "freeze", "replay", "slow_motion",
-                                     "fast_forward", "loop", "emphasis")],
+                                     "fast_forward", "loop", "emphasis")]
+                      + ([f"replay: {alt_note}"] if alt_note else []),
                       {"hooks": plan.hooks}, needs_clip=not same_clip))
 
     if pov_rec:

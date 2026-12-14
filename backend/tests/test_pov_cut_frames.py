@@ -37,6 +37,13 @@ CASES = {
         hooks={"replays": [{"id": "r", "from_ms": 2500, "to_ms": 3500, "speed": 0.5,
                             "label": None}]},
         stills=[89, 90, 91, 104, 105, 133, 134, 135, 136, 137, 165, 166, 225, 226]),
+    # G2: no cuts; a half-speed replay of 2.5-3.5 s from the teammate's angle, whose recording
+    # starts 100 ms into it (black, then its frames), between two stretches of your POV
+    "alt_angle_replay": dict(
+        off=-2600, mate_s=9.0, clip=(0, 8000), cuts=[],
+        hooks={"replays": [{"id": "r", "from_ms": 2500, "to_ms": 3500, "speed": 0.5,
+                            "label": None, "source_id": "mate"}]},
+        stills=[104, 105, 106, 110, 111, 135, 164, 165, 166]),
 }
 
 
@@ -53,7 +60,8 @@ def _expected(c, n_frames):  # noqa: ANN001, ANN202
         s0 = ms_to_frame(p.src_start_ms, FPS)
         for k in range(f1 - f0):
             clip_f = s0 + math.floor(k * p.speed + 1e-9)
-            sid = [s for a, s in segs if a <= clip_f][-1]
+            sid = (p.source_id if p.kind == "replay" and p.source_id
+                   else [s for a, s in segs if a <= clip_f][-1])
             out.append((sid, clip_f))
     return out[:n_frames]
 

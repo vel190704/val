@@ -1,7 +1,7 @@
 import { TransitionsSection } from "./TransitionsSection";
 import { VariantsSection } from "./VariantsSection";
 import type { Composition, ZoomPunch } from "@studio/composition";
-import { durationInFrames } from "@studio/composition";
+import { durationInFrames, povName } from "@studio/composition";
 import { fmtMs } from "../api";
 import { Slider, TimeInput } from "./fields";
 import { StorySuggestions } from "./StorySuggestions";
@@ -77,12 +77,19 @@ export function HooksPanel({ comp, update, playheadMs, seek, projectId, flush }:
           </select>
           <input className="grow" placeholder="label" value={r.label ?? ""}
             onChange={(e) => update((c) => ((c.hooks.replays[i]!.label = e.target.value || null), c))} />
+          {comp.sources.length > 1 && (
+            <select title="G2: replay from another POV's angle (same moment, synced)" value={r.source_id ?? ""}
+              onChange={(e) => update((c) => ((c.hooks.replays[i]!.source_id = e.target.value || null), c))}>
+              <option value="">as shown</option>
+              {comp.sources.filter((x) => x.id !== comp.clip.source_id).map((x) => <option key={x.id} value={x.id}>from {povName(comp, x.id)}</option>)}
+            </select>
+          )}
           <button className="link small danger" onClick={() => update((c) => (c.hooks.replays.splice(i, 1), c))}>remove</button>
         </div>
       ))}
       <button className="secondary" onClick={() => update((c) => {
         const b = Math.max(500, at());
-        c.hooks.replays.push({ id: uid("r"), from_ms: Math.max(0, b - 1500), to_ms: b, speed: 0.5, label: "REPLAY" });
+        c.hooks.replays.push({ id: uid("r"), from_ms: Math.max(0, b - 1500), to_ms: b, speed: 0.5, label: "REPLAY", source_id: null });
         return c;
       })}>+ Replay the 1.5 s before the playhead</button>
 
