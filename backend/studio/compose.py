@@ -233,11 +233,27 @@ def preview_payload(s: Session, c: Composition) -> dict:  # noqa: C901
             second = {"proxySrc": f"/api/media/{b.id}/proxy", "sourceWidth": b.width,
                       "sourceHeight": b.height, "offsetMs": s2.sync_offset_ms,
                       "durationMs": b.duration_ms}
+    others = {}  # F4b: POV cuts can show any other recording (+ its sync certainty, for QA)
+    from studio.analysis.pov import sync_status
+    from studio.analysis.store import sync_jobs
+
+    jobs = sync_jobs(s, c.project.id) if len(c.sources) > 1 else {}
+    for x in c.sources:
+        if x.id == c.clip.source_id or not x.media_id:
+            continue
+        m = s.get(MediaAsset, x.media_id)
+        if m is not None and m.proxy_path and m.kind == "video":
+            others[x.id] = {"proxySrc": f"/api/media/{m.id}/proxy", "sourceWidth": m.width,
+                            "sourceHeight": m.height, "offsetMs": x.sync_offset_ms,
+                            "durationMs": m.duration_ms,
+                            "sync": sync_status(x.id, x.sync_offset_ms, False,
+                                                jobs.get(x.id, []))[0]}
     agents = sorted({p.agent_id for p in c.roster.players})
     found = portrait_items(s, agents) if agents else {}
     logo = c.branding.logo_asset_id
     return {"preview": {"proxySrc": f"/api/media/{a.id}/proxy", "sourceWidth": a.width,
-                        "sourceHeight": a.height, "audio": audio, "second": second},
+                        "sourceHeight": a.height, "audio": audio, "second": second,
+                        "others": others},
             "assets": assets, "logoSrc": asset_url(s, logo) if logo else None,
             "portraits": {ag: f"/api/library/{it.id}/file" for ag, it in found.items()},
             "transitionSfxSrc": asset_url(s, c.transition.sfx_asset_id)

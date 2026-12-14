@@ -42,3 +42,101 @@ export function povSegments(p: Piece, inMs: number, offsetMs: number, durationMs
   }
   return out;
 }
+
+// ---------- F4b: POV cuts ----------
+
+/** Which recording a single-POV layout shows over [startMs, endMs) of clip time. Mirrors
+ * timeline.py::pov_cut_segments; pinned by povcuts.cases.json. */
+export interface PovPiece { start_ms: number; end_ms: number; source_id: string }
+
+export interface CutsInput {
+  layoutType: string; clipSourceId: string; clipDurationMs: number;
+  cuts: { at_ms: number; source_id: string }[];
+}
+
+export function povCutSegments(x: CutsInput): PovPiece[] {
+  const cuts = x.layoutType === "dual_pov" ? [] : x.cuts;
+  const out: PovPiece[] = [];
+  let t = 0, sid = x.clipSourceId;
+  for (const c of cuts) {
+    if (c.at_ms > t) out.push({ start_ms: t, end_ms: c.at_ms, source_id: sid });
+    t = c.at_ms; sid = c.source_id;
+  }
+  out.push({ start_ms: t, end_ms: x.clipDurationMs, source_id: sid });
+  return out;
+}
+
+/** One edit-list piece split where the POV changes, in frames like the render (which joins the
+ * base video at frame msToFrame(cut) of clip time). Output frames relative to the piece start;
+ * `piece` = the clip-time stretch shown, as a Piece for povSegments. A frozen piece shows the
+ * POV at its frame. */
+export interface PieceByPov { source_id: string; fromFrame: number; toFrame: number; piece: Piece }
+
+export function splitPieceByPov(p: Piece, segs: PovPiece[], fps: number): PieceByPov[] {
+  const f = (ms: number) => Math.round((ms / 1000) * fps);
+  const startF = f(p.src_start_ms);
+  const outLen = f(p.out_end_ms) - f(p.out_start_ms);
+  const at = (frame: number) => segs.find((s) => f(s.start_ms) <= frame && frame < f(s.end_ms)) ?? segs[segs.length - 1]!;
+  if (p.speed === 0) return [{ source_id: at(startF).source_id, fromFrame: 0, toFrame: outLen, piece: p }];
+  const out: PieceByPov[] = [];
+  // output frame k of the piece shows clip frame startF + k * speed (Remotion startFrom +
+  // playbackRate on the base video); a cut at clip frame C starts at k = ceil((C - startF) / speed)
+  const ks = [0];
+  for (const s of segs) {
+    const k = Math.ceil((f(s.start_ms) - startF) / p.speed);
+    if (k > 0 && k < outLen) ks.push(k);
+  }
+  ks.push(outLen);
+  const uniq = [...new Set(ks)].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < uniq.length; i++) {
+    const a = uniq[i]!, b = uniq[i + 1]!;
+    const clipF = startF + a * p.speed;
+    const src = at(Math.floor(clipF + 1e-9)).source_id;
+    const fromMs = (clipF / fps) * 1000;
+    const prev = out[out.length - 1];
+    if (prev && prev.source_id === src) { prev.toFrame = b; continue; }
+    out.push({
+      source_id: src, fromFrame: a, toFrame: b,
+      piece: { ...p, src_start_ms: fromMs, out_start_ms: p.out_start_ms + (a * 1000) / fps, out_end_ms: p.out_start_ms + (b * 1000) / fps },
+    });
+  }
+  return out;
+}
+
+export const POV_CUT_MIN_SEGMENT_MS = 2500; // = schema/layout.py POV_CUT_MIN_SEGMENT_MS
+
+/** What is wrong with a list of POV cuts: the schema's own rules (project.py::_check_pov_cuts),
+ * so the editor can refuse an edit before the server does. Empty = valid. */
+export function povCutProblems(
+  cuts: { id: string; at_ms: number; source_id: string }[], clipSourceId: string, sourceIds: string[], clipDurationMs: number,
+): string[] {
+  const MIN = POV_CUT_MIN_SEGMENT_MS;
+  const out: string[] = [];
+  if (new Set(cuts.map((x) => x.id)).size !== cuts.length) out.push("duplicate cut ids");
+  let prevT = 0, showing = clipSourceId;
+  cuts.forEach((x, i) => {
+    const t = (x.at_ms / 1000).toFixed(1);
+    if (!sourceIds.includes(x.source_id)) out.push(`cut at ${t} s: unknown recording`);
+    if (x.at_ms >= clipDurationMs || x.at_ms < 0) out.push(`cut at ${t} s is not inside the clip`);
+    if (i && x.at_ms <= cuts[i - 1]!.at_ms) out.push("cuts must be in time order, one per moment");
+    if (x.source_id === showing) out.push(`cut at ${t} s: that POV is already showing`);
+    if ((i || x.at_ms > 0) && x.at_ms - prevT < MIN) out.push(`cut at ${t} s: pieces must be at least ${MIN / 1000} s (${x.at_ms - prevT} ms after the previous switch)`);
+    prevT = x.at_ms; showing = x.source_id;
+  });
+  if (cuts.length && clipDurationMs - prevT < MIN) out.push(`the last piece must be at least ${MIN / 1000} s (${clipDurationMs - prevT} ms before the clip ends)`);
+  return out;
+}
+
+/** The POV pieces on the output timeline (after hooks): where each source is on screen. */
+export function povOutputSpans(el: { pieces: Piece[] }, segs: PovPiece[], fps: number): { source_id: string; start: number; end: number }[] {
+  const out: { source_id: string; start: number; end: number }[] = [];
+  for (const p of el.pieces) {
+    for (const part of splitPieceByPov(p, segs, fps)) {
+      const start = p.out_start_ms + (part.fromFrame * 1000) / fps, end = p.out_start_ms + (part.toFrame * 1000) / fps;
+      const prev = out[out.length - 1];
+      if (prev && prev.source_id === part.source_id && Math.abs(prev.end - start) < 1) prev.end = end;
+      else out.push({ source_id: part.source_id, start, end });
+    }
+  }
+  return out;
+}

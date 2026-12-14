@@ -5,13 +5,14 @@
   "type": "module",
   "description": "Remotion composition shared by the renderer (CLI) and the web preview (<Player>)",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./pov": "./src/pov.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
     "studio": "remotion studio src/entry.ts",
     "still": "remotion still src/entry.ts",
-    "test": "node --experimental-strip-types --no-warnings --test src/timeline.test.ts src/cleanup.test.ts src/qa.test.ts src/profanity.test.ts src/hud.test.ts src/beats.test.ts src/transitions.test.ts src/rebase.test.ts src/pov.test.ts src/autofix.test.ts"
+    "test": "node --experimental-strip-types --no-warnings --test src/timeline.test.ts src/cleanup.test.ts src/qa.test.ts src/profanity.test.ts src/hud.test.ts src/beats.test.ts src/transitions.test.ts src/rebase.test.ts src/pov.test.ts src/autofix.test.ts src/povcuts.test.ts"
   },
   "dependencies": {
     "@fontsource/anton": "^5.3.1",

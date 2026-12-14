@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from studio.schema.base import Color, Id, Strict, Unit
+from studio.schema.base import Color, Id, Ms, Strict, Unit
 
 
 class Insets(Strict):
@@ -122,6 +122,18 @@ class DualPov(Strict):
     labels: PovLabels = PovLabels()
 
 
+POV_CUT_MIN_SEGMENT_MS = 2500
+
+
+class PovCut(Strict):
+    """From `at_ms` (clip time) the single-POV layout shows `source_id`, until the next cut. Before
+    the first cut it shows the clip's own source. Ignored by `dual_pov` (F4b, D-048)."""
+
+    id: Id
+    at_ms: Ms
+    source_id: Id
+
+
 class Layout(Strict):
     # M2 adds "hud_remix", M3 adds "dual_stack" / "pip"
     type: Literal["center_crop", "blurred_fill", "hud_remix", "dual_pov"] = "center_crop"
@@ -129,3 +141,5 @@ class Layout(Strict):
     blur_fill: BlurFillParams = BlurFillParams()
     hud: HudRemix = HudRemix()
     dual: DualPov = DualPov()
+    pov_cuts: list[PovCut] = Field(
+        default_factory=list, description="mid-clip POV switches for single-POV layouts")

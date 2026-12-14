@@ -586,3 +586,95 @@ The "funny" side (comms, transcript reactions) is demonstrated only on generated
 - **With −333 ms applied** (a what-if, nothing saved): **dual, picture-in-picture, your POV full-screen** (85 vs 60).
   - The teammate's only distinguishing evidence is one killfeed row (`<a>` · `<name>` at 12.3 s) that your POV didn't read. That's thin.
   - "You have the spike" at 14 s is after the buy phase and isn't counted.
+
+## D-048 F4b: mid-clip POV switching (2026-12-14)
+**What it is:** single-POV layouts (centre crop, blurred fill, HUD remix) can switch the picture between recordings mid-clip. The audio doesn't switch: the mix is unchanged (your POV's tracks, as set in the Audio step).
+
+**Schema:** `layout.pov_cuts: [{id, at_ms, source_id}]`, default `[]`, so existing projects load and render as before (their FFmpeg arguments are byte-identical; checked against the previous code for every layout, with and without cleanup).
+- `at_ms` is clip time. Each cut switches to `source_id` from then on.
+- `Composition._check_pov_cuts` rejects:
+  - duplicate ids;
+  - unknown sources;
+  - cuts at or after the clip's end;
+  - cuts out of time order or at the same moment;
+  - a cut to the POV already showing;
+  - a piece shorter than 2.5 s (`POV_CUT_MIN_SEGMENT_MS`), including the last one. A first cut at 0 is allowed: the teammate for the whole clip.
+- `dual_pov` ignores cuts. They are still validated and kept, and QA says they're ignored.
+- `pov.ts::povCutProblems` applies the same rules, so the editor refuses an invalid edit before the server does (parity cases in `povcuts.cases.json`).
+
+**Render:** `timeline.pov_cut_segments` gives the clip-time pieces. The pipeline syncs every recording that a piece uses (`sync_source`: seek, black lead-in, held last frame, as for dual). `layout_ffmpeg.pov_cuts_graph` then:
+- lays out each recording on its own (its own size, cleanup, crop and HUD panels; labels prefixed per copy);
+- takes `trim=start_frame:end_frame` of each piece on the clip's exact 1/fps grid;
+- joins the pieces with `concat`.
+
+The cut frame is `ms_to_frame(at_ms)` (= `props.ts::msToFrame`; the same values as JS for 0–20 s at 24/25/30/50/60 fps). Remotion's `RenderBase` still maps the edit list over the base video, so hooks see the cuts at clip time.
+
+**Preview:** `PreviewBase` splits each edit-list piece where the POV changes, in frames, as the render does.
+- Output frame k of a piece shows clip frame `startF + k·speed`, so a cut at clip frame C starts at `k = ceil((C − startF)/speed)`. A freeze shows the POV at its frame.
+- Each part is laid out from its own recording (`media.others[source_id]` from the preview payload; a recording without a proxy shows black).
+- `povcuts.test.ts` checks every output frame against the base video's POV through cold open, freeze, replay and speed ramp.
+
+`test_pov_cut_frames.py` renders flat-coloured clips and checks:
+- every rendered frame: right source, right frame, black before the teammate starts, its last frame held, nothing repeated or dropped;
+- preview stills at and around every cut, and in a half-speed replay across a cut.
+
+Known, and older than F4b: at half frames in slow motion (clip frame 89.5) the browser `<Video>` shows frame 90 and the render 89, with or without cuts. The test compares only the source there.
+
+**Recommender (`pov.suggest_cuts`, thresholds in `pov.T`).** Conservative, because there is no vision: the system can't tell whether a switch helps the picture, only whether the HUD gives a reason. A switch needs all of:
+- the teammate's **personal** evidence (its own health readout dropped, "you have the spike"). Unique global lines never switch on their own: they say a line was readable, not that the picture is better;
+- your POV has **no evidence of its own** in that segment (otherwise it already tells it);
+- **sure sync**;
+- **coverage** of the whole segment ± 0.5 s;
+- a usefulness gain of **≥ 10** over your POV for the segment.
+
+Segment shape:
+- the segment is the evidence − 1.5 s … + 2 s, at least 2.5 s;
+- it is widened to a window edge when less than 2.5 s would be left there;
+- **no cut within the payoff ± 1 s**, and the key moment stays on your POV (main wins ties);
+- one teammate's nearby segments merge, never across the key moment;
+- cuts are ≥ 4 s apart; the better switch wins an overlap.
+
+Output:
+- every cut carries its reason and evidence ids; `cut_notes` say why there is no switch (or why a candidate was dropped);
+- suggested for *main* and *dual* recommendations (for dual as an alternative with a single layout); not for *teammate*, which already means the teammate throughout.
+
+**QA (`qa.ts`):**
+- HUD collisions per POV piece, using that recording's size and cleanup (an overlay over the teammate's minimap only warns while the teammate is on screen);
+- invalid cuts; cuts a dual layout ignores;
+- a recording missing for its piece;
+- black lead-in / held frame inside a piece;
+- unverified sync (the preview payload's `others[sid].sync` = `pov.sync_status`).
+
+The intro title keeps off the crosshairs of the POV on screen at 0. Render QA checks frozen gameplay per piece, only where each recording is on screen.
+
+**Rebase (`rebase.py` ↔ `rebase.ts`, `rebase.cases.json`):** cuts move with the clip (they mark gameplay moments).
+- A cut before the new start becomes a cut at 0 (note *moved*).
+- Cuts at or after the new end go (note *dropped*).
+- A piece left shorter than 2.5 s is given to the piece before it (the first piece to the one after).
+- Neighbours on the same POV merge (the later cut goes).
+- The result always validates; moving back and forth is exact.
+
+**Presets:** never carry cuts (moments and source ids of one project); applying a layout preset keeps the project's own.
+
+**UI (Layout step, more than one source):**
+- **POV cuts** section:
+  - a bar of the pieces coloured by recording (click to seek) and the pieces as text;
+  - per cut: time, recording, *to playhead*, *go*, delete (a switch back that becomes pointless goes with it);
+  - *Add cut at playhead*;
+  - an invalid edit is refused with the reason; every edit is one `update()` = one undo step.
+- The recommendation card lists the suggested cuts with reasons (evidence ids on hover) and *Apply cuts*: a version "before POV recommendation" is saved first, then one `update()`. The clip is set to the window when it differs.
+- Applying a *teammate* recommendation now means a single layout with one cut at 0 (F4a used picture-in-picture until this existed). Applying *main* removes existing cuts and says so.
+
+**Real footage** (the real project untouched: read-only DB, scratch storage, recordings only read):
+- **Suggestions:** in every scenario (as saved with offset 0; −333 ms applied; partial coverage as a −5 s what-if, unverified and as if sure), the teammate has no evidence from its own HUD, only a killfeed row also readable as a global line. So **no switch is justified**, and the notes say so.
+  - With −333 ms, F4a still recommends dual picture-in-picture with your POV full-screen (cuts aren't needed for that).
+  - A candidate with personal evidence in both POVs doesn't exist in this footage; that case is covered by tests only.
+- **Renders with manual cuts:** offset 0 and −333 ms (cuts at 4 s and 9 s), a 3 s cut into a teammate that starts at 5 s (black 3–5 s, flagged by render QA), and a teammate that ends at 11.5 s (held).
+  - At every cut, the preview (540p proxies) matches the render on F−1, F and F+1. The mean grey difference is ≈ 5 on the same frame against 40–138 across the cut, so the cut lands on the same frame.
+  - The `audible: silent` check failed because the saved Short's only audio track is muted; the same render without cuts fails the same way.
+
+**Limitations:**
+- No vision: "a switch improves the visual narrative" is approximated by HUD evidence only.
+- The audio stays on your POV's tracks.
+- A teammate's offset changed in the editor reaches the preview after the save refresh, as for dual.
+- Pieces shorter than 2.5 s aren't possible.

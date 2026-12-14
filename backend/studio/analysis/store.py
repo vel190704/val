@@ -287,11 +287,10 @@ def review_moment(row, status: str | None, override: dict | None) -> None:  # no
 # ---------- POV recommendation (F4a) ----------
 
 
-def pov_sources(s: Session, project_id: str, c, g: dict) -> list:  # noqa: ANN001
-    """`gather` sources + role, sync certainty (from sync jobs) and the POV's player name."""
+def sync_jobs(s: Session, project_id: str) -> dict[str, list[dict]]:
+    """source id -> succeeded sync job results, newest first (pov.sync_status reads them)."""
     from sqlmodel import col
 
-    from studio.analysis import pov
     from studio.db.models import Job, JobStatus, JobType
 
     jobs: dict[str, list[dict]] = {}
@@ -301,6 +300,14 @@ def pov_sources(s: Session, project_id: str, c, g: dict) -> list:  # noqa: ANN00
         sid = (j.payload or {}).get("source_id")
         if sid and j.result:
             jobs.setdefault(sid, []).append(j.result)
+    return jobs
+
+
+def pov_sources(s: Session, project_id: str, c, g: dict) -> list:  # noqa: ANN001
+    """`gather` sources + role, sync certainty (from sync jobs) and the POV's player name."""
+    from studio.analysis import pov
+
+    jobs = sync_jobs(s, project_id)
     names = {p.player_id: p.username for p in c.roster.players}
     labels = c.layout.dual.labels
     out = []

@@ -103,6 +103,11 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
       second: sec && dur ? { durationMs: dur, offsetMs: sec.sync_offset_ms } : null,
       secondDims: sec && preview?.second ? (({ w, h }) => ({ w, h }))(cleanupGeom(preview.second.sourceWidth, preview.second.sourceHeight, sec.cleanup)) : null,
       videoAssets: new Set(Object.entries(assets).filter(([, a]) => a.video).map(([k]) => k)),
+      // F4b: every other recording, for QA per POV cut piece
+      others: Object.fromEntries(Object.entries(preview?.others ?? {}).map(([sid, o]) => [sid, {
+        w: o.sourceWidth, h: o.sourceHeight, cleanup: comp.sources.find((s) => s.id === sid)?.cleanup ?? null,
+        offsetMs: comp.sources.find((s) => s.id === sid)?.sync_offset_ms ?? o.offsetMs, durationMs: o.durationMs ?? null, sync: o.sync ?? null,
+      }])),
       ...hud,
     };
   }, [comp, preview, assets, hud]);
@@ -162,7 +167,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
           ))}
         </nav>
         {step === "clip" && <ClipPanel comp={comp} media={media} update={update} />}
-        {step === "layout" && <LayoutPanel comp={comp} update={update} projectId={projectId} flush={flush} showOriginal={showOriginal} setShowOriginal={setShowOriginal} />}
+        {step === "layout" && <LayoutPanel comp={comp} update={update} projectId={projectId} flush={flush} showOriginal={showOriginal} setShowOriginal={setShowOriginal} playheadMs={playheadMs} seek={seek} />}
         {step === "roster" && <RosterPanel comp={comp} update={update} projectId={projectId} flush={flush} seek={seek} playheadMs={playheadMs} />}
         {step === "chat" && <ChatPanel comp={comp} update={update} projectId={projectId} flush={flush} seek={seek} playheadMs={playheadMs} />}
         {step === "captions" && (

@@ -28,6 +28,9 @@ export interface AssetSrc {
   video: boolean;
 }
 
+/** Another recording lined up with the clip; offsetMs = its time - main time. */
+export interface OtherMedia { proxySrc: string; sourceWidth: number; sourceHeight: number; offsetMs: number; durationMs?: number | null; /** F4b: sync certainty (main | sure | unsure | manual | never), for QA */ sync?: string | null }
+
 export interface PreviewMedia {
   /** proxy video of the clip's source (source timeline) */
   proxySrc: string;
@@ -36,7 +39,9 @@ export interface PreviewMedia {
   sourceHeight: number;
   audio: PreviewAudio[];
   /** dual_pov: the teammate POV's proxy; offsetMs = its time - main time */
-  second?: { proxySrc: string; sourceWidth: number; sourceHeight: number; offsetMs: number; durationMs?: number | null } | null;
+  second?: OtherMedia | null;
+  /** F4b: every other recording by source id (POV cuts can show any of them) */
+  others?: Record<string, OtherMedia> | null;
   /** before/after: show the recordings without their cleanup (trim / cut band) */
   showOriginal?: boolean;
 }
@@ -63,7 +68,7 @@ export interface ShortProps {
   /** overlay assets (memes) by asset_id or path */
   assets?: Record<string, AssetSrc>;
   /** render mode: the POVs' sizes after cleanup [w, h] (the preview derives them from media) */
-  povDims?: { main?: [number, number]; second?: [number, number] | null } | null;
+  povDims?: { main?: [number, number]; second?: [number, number] | null; others?: Record<string, [number, number]> | null } | null;
   /** agent portraits by agent id (from the library); missing = coloured badge */
   portraits?: Record<string, string>;
   [key: string]: unknown;

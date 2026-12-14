@@ -1,6 +1,7 @@
 import type { Composition, HudPanel } from "@studio/composition";
 import { CleanupSection } from "./CleanupSection";
 import { DualPovSection } from "./DualPovSection";
+import { PovCutsSection } from "./PovCutsSection";
 import { PovRecommendationCard } from "./PovRecommendation";
 import { Slider } from "./fields";
 
@@ -43,6 +44,8 @@ export function LayoutPanel({
   flush,
   showOriginal,
   setShowOriginal,
+  playheadMs,
+  seek,
 }: {
   comp: Composition;
   update: (fn: (c: Composition) => Composition) => void;
@@ -50,11 +53,14 @@ export function LayoutPanel({
   flush: () => Promise<void>;
   showOriginal: boolean;
   setShowOriginal: (v: boolean) => void;
+  playheadMs: () => number;
+  seek: (clipMs: number) => void;
 }) {
   const L = comp.layout;
   return (
     <div className="panel-body">
       {comp.sources.length > 1 && <PovRecommendationCard projectId={projectId} comp={comp} update={update} flush={flush} />}
+      {comp.sources.length > 1 && <PovCutsSection comp={comp} update={update} playheadMs={playheadMs} seek={seek} />}
       <CleanupSection comp={comp} update={update} showOriginal={showOriginal} setShowOriginal={setShowOriginal} />
       <div className="row">
         {(["center_crop", "blurred_fill", "hud_remix", "dual_pov"] as const).map((t) => (

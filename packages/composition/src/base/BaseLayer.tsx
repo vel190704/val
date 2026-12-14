@@ -1,12 +1,12 @@
 import type React from "react";
 import { AbsoluteFill, Audio, Freeze, interpolate, OffthreadVideo, Sequence, useCurrentFrame, Video, useVideoConfig } from "remotion";
 import { blurFillPanel, centerCropRect, cleanupGeom, dualTopHeight, hudPanelGeom, isIdentityClean, pipInsetRect, type CleanGeom } from "../layout";
-import { msToFrame, type PreviewAudio, type PreviewMedia } from "../props";
+import { msToFrame, type OtherMedia, type PreviewAudio, type PreviewMedia } from "../props";
 
 /** Voice tracks silenced in these output ranges (profanity bleep; the render adds the tone). */
 export interface Mute { ids: Set<string>; ranges: [number, number][] }
 import type { EditList, Piece } from "../timeline";
-import { povSegments } from "../pov";
+import { povCutSegments, povSegments, splitPieceByPov } from "../pov";
 import type { Composition, Layout } from "../types.generated";
 
 /** Renders one video element showing clip time `piece.src_start_ms` onwards (at piece.speed).
@@ -201,50 +201,86 @@ function cleaned(style: React.CSSProperties, key: string, g: CleanGeom, srcW: nu
 }
 
 /** Preview: the source proxy laid out with CSS, edited with the same pieces as the render.
- * `raw` shows the recordings without cleanup (before/after). */
+ * `raw` shows the recordings without cleanup (before/after). F4b: with POV cuts each piece is
+ * split where the POV changes (in frames, like the render) and each part is laid out from its
+ * own recording. */
 export function PreviewBase({ c, media, el, loopTailMs, raw = false, mute = null }: { c: Composition; media: PreviewMedia; el: EditList; loopTailMs: number; raw?: boolean; mute?: Mute | null }) {
   const { fps } = useVideoConfig();
   const cleanupOf = (id: string | null | undefined) => (raw ? null : c.sources.find((s) => s.id === id)?.cleanup);
   const g1 = cleanupGeom(media.sourceWidth, media.sourceHeight, cleanupOf(c.clip.source_id));
   const secondId = c.layout.type === "dual_pov" ? c.layout.dual.second_source_id : null;
   const g2 = media.second ? cleanupGeom(media.second.sourceWidth, media.second.sourceHeight, cleanupOf(secondId)) : null;
+  const segs = povCutSegments({ layoutType: c.layout.type, clipSourceId: c.clip.source_id, clipDurationMs: c.clip.out_ms - c.clip.in_ms, cuts: c.layout.pov_cuts ?? [] });
+  const cut = segs.length > 1 || segs[0]!.source_id !== c.clip.source_id;
+
+  const drawMain = (p: Piece) => (style: React.CSSProperties, key: string) => {
+    const draw = (st: React.CSSProperties, k: string) => (
+      <Video key={k} src={media.proxySrc} startFrom={msToFrame(c.clip.in_ms + p.src_start_ms, fps)} playbackRate={p.speed || 1} muted style={st} />
+    );
+    return cleaned(style, key, g1, media.sourceWidth, media.sourceHeight, draw);
+  };
+  // E3: another recording as the render shows it: black before it starts, its last frame
+  // held after it ends (pov.ts mirrors pipeline.sync_source)
+  const drawOther = (p: Piece, sec: OtherMedia, g: CleanGeom) => (style: React.CSSProperties, key: string) => {
+    const parts = povSegments(p, c.clip.in_ms, sec.offsetMs, sec.durationMs ?? null);
+    const draw = (st: React.CSSProperties, k: string) => (
+      <>
+        {parts.map((sg, j) => {
+          if (sg.kind === "black") return null;
+          const from = msToFrame(sg.fromMs, fps);
+          const v = <Video src={sec.proxySrc} startFrom={msToFrame(sg.fileMs, fps)} playbackRate={p.speed || 1} muted style={st} />;
+          return (
+            <Sequence key={`${k}-${j}`} from={from} durationInFrames={Math.max(1, msToFrame(sg.toMs, fps) - from)} layout="none">
+              {sg.kind === "last" ? <Freeze frame={0}>{v}</Freeze> : v}
+            </Sequence>
+          );
+        })}
+      </>
+    );
+    return cleaned(style, key, g, sec.sourceWidth, sec.sourceHeight, draw);
+  };
+
+  if (!cut) {
+    return (
+      <AbsoluteFill style={{ backgroundColor: "black", overflow: "hidden" }}>
+        <Pieces el={el} loopTailMs={loopTailMs}>
+          {(p) => (
+            <LaidOut
+              L={c.layout}
+              W={g1.w}
+              H={g1.h}
+              second={g2 ? { w: g2.w, h: g2.h } : null}
+              video={(style, key, which) => (which === "second" && media.second ? drawOther(p, media.second, g2!) : drawMain(p))(style, key)}
+            />
+          )}
+        </Pieces>
+        <PreviewAudioLayer media={media} el={el} mute={mute} />
+      </AbsoluteFill>
+    );
+  }
+  const other = (sid: string): { m: OtherMedia; g: CleanGeom } | null => {
+    const m = media.others?.[sid] ?? (sid === secondId ? media.second : null);
+    return m ? { m, g: cleanupGeom(m.sourceWidth, m.sourceHeight, cleanupOf(sid)) } : null;
+  };
   return (
     <AbsoluteFill style={{ backgroundColor: "black", overflow: "hidden" }}>
       <Pieces el={el} loopTailMs={loopTailMs}>
         {(p) => (
-          <LaidOut
-            L={c.layout}
-            W={g1.w}
-            H={g1.h}
-            second={g2 ? { w: g2.w, h: g2.h } : null}
-            video={(style, key, which) => {
-              const sec = which === "second" ? media.second : null;
-              if (!sec) {
-                const draw = (st: React.CSSProperties, k: string) => (
-                  <Video key={k} src={media.proxySrc} startFrom={msToFrame(c.clip.in_ms + p.src_start_ms, fps)} playbackRate={p.speed || 1} muted style={st} />
-                );
-                return cleaned(style, key, g1, media.sourceWidth, media.sourceHeight, draw);
-              }
-              // E3: the teammate's recording as the render shows it: black before it starts,
-              // its last frame held after it ends (pov.ts mirrors pipeline.sync_source)
-              const segs = povSegments(p, c.clip.in_ms, sec.offsetMs, sec.durationMs ?? null);
-              const draw = (st: React.CSSProperties, k: string) => (
-                <>
-                  {segs.map((sg, j) => {
-                    if (sg.kind === "black") return null;
-                    const from = msToFrame(sg.fromMs, fps);
-                    const v = <Video src={sec.proxySrc} startFrom={msToFrame(sg.fileMs, fps)} playbackRate={p.speed || 1} muted style={st} />;
-                    return (
-                      <Sequence key={`${k}-${j}`} from={from} durationInFrames={Math.max(1, msToFrame(sg.toMs, fps) - from)} layout="none">
-                        {sg.kind === "last" ? <Freeze frame={0}>{v}</Freeze> : v}
-                      </Sequence>
-                    );
-                  })}
-                </>
+          <>
+            {splitPieceByPov(p, segs, fps).map((part, i) => {
+              const o = part.source_id === c.clip.source_id ? null : other(part.source_id);
+              const body = o
+                ? <LaidOut L={c.layout} W={o.g.w} H={o.g.h} video={(style, key) => drawOther(part.piece, o.m, o.g)(style, key)} />
+                : part.source_id === c.clip.source_id
+                  ? <LaidOut L={c.layout} W={g1.w} H={g1.h} video={(style, key) => drawMain(part.piece)(style, key)} />
+                  : null; // a recording without a proxy: black, like a missing source
+              return (
+                <Sequence key={`pov-${i}`} from={part.fromFrame} durationInFrames={Math.max(1, part.toFrame - part.fromFrame)} layout="none">
+                  {body}
+                </Sequence>
               );
-              return cleaned(style, key, g2!, sec.sourceWidth, sec.sourceHeight, draw);
-            }}
-          />
+            })}
+          </>
         )}
       </Pieces>
       <PreviewAudioLayer media={media} el={el} mute={mute} />

@@ -4,13 +4,14 @@
 import { resolveCaptionStyle } from "./captions/presets.ts";
 import { captionBox, chatStackBox, dialogueBox, hookLabelBox, lineCount, logoBox, memeBox, textWidth, titleBox, type Box } from "./geometry.ts";
 import { CANVAS, CAPTION_SAFE_WIDTH, UI_ZONES } from "./safeZones.ts";
-import { buildEditList, mapComposition } from "./timeline.ts";
+import { buildEditList, mapComposition, mapTime } from "./timeline.ts";
 import { LABEL_H, povLabelSlots } from "./povLabels.ts";
 import { introOutroBoxes } from "./introOutro.ts";
 import { covers, hudZones, type SrcInfo } from "./hud.ts";
+import { povCutProblems, povCutSegments, povOutputSpans } from "./pov.ts";
 import type { Composition } from "./types.generated";
 
-export type QaKind = "safe_zone" | "overlap" | "offscreen" | "caption_long" | "pov_gap" | "hud";
+export type QaKind = "safe_zone" | "overlap" | "offscreen" | "caption_long" | "pov_gap" | "hud" | "pov_cut" | "pov_sync";
 export interface QaWarning {
   kind: QaKind;
   /** output time (ms) where it first happens: the editor seeks there */
@@ -30,7 +31,10 @@ export interface QaInput {
   /** original recording sizes + cleanup: where the VALORANT HUD lands (C) */
   mainSrc?: SrcInfo | null;
   secondSrc?: SrcInfo | null;
+  /** F4b: every other recording (preview payload `others` + its cleanup): POV cuts */
+  others?: Record<string, OtherSrc> | null;
 }
+export interface OtherSrc extends SrcInfo { offsetMs: number; durationMs?: number | null; sync?: string | null }
 
 interface Item { id: string; label: string; text: boolean; start: number; end: number; box: Box }
 
@@ -66,8 +70,13 @@ export function memeAspect(o: { asset_id?: string | null; path?: string | null }
 }
 
 /** Crosshair boxes on the canvas (the title slam keeps off them). */
-export const crosshairs = (c: Composition, inp: { mainSrc?: SrcInfo | null; secondSrc?: SrcInfo | null }) =>
-  hudZones(c.layout, inp.mainSrc, inp.secondSrc).filter((z) => z.name.endsWith("crosshair")).map((z) => z.box);
+export const crosshairs = (c: Composition, inp: { mainSrc?: SrcInfo | null; secondSrc?: SrcInfo | null; others?: Record<string, SrcInfo> | null }) => {
+  // F4b: the POV on screen when the clip starts (the intro title is over it)
+  const first = povCutSegments(cutsInput(c))[0]!.source_id;
+  const src = first === c.clip.source_id ? inp.mainSrc : (inp.others?.[first] ?? null);
+  return hudZones(c.layout, src, inp.secondSrc).filter((z) => z.name.endsWith("crosshair")).map((z) => z.box);
+};
+const cutsInput = (c: Composition) => ({ layoutType: c.layout.type, clipSourceId: c.clip.source_id, clipDurationMs: c.clip.out_ms - c.clip.in_ms, cuts: c.layout.pov_cuts ?? [] });
 
 function items(c: Composition, inp: QaInput, durationMs: number, el?: ReturnType<typeof buildEditList>): Item[] {
   const out: Item[] = el ? hookLabels(el) : [];
@@ -162,18 +171,31 @@ export function compositionQa(comp: Composition, inp: QaInput = {}): QaWarning[]
       if (n > 2) out.push({ kind: "caption_long", atMs: i.start, ids: [i.id], message: `${i.label} may wrap onto ${n} lines (split it or use a smaller size)` });
     }
   }
-  const zones = hudZones(c.layout, inp.mainSrc, inp.secondSrc);
+  // HUD per POV piece (F4b): each recording's HUD lands where its own size + cleanup put it
+  const segs = povCutSegments(cutsInput(comp));
+  const cut = segs.length > 1 || segs[0]!.source_id !== comp.clip.source_id;
+  const fps = comp.output.fps;
+  const spans = cut ? povOutputSpans(el, segs, fps) : [{ source_id: comp.clip.source_id, start: 0, end: Number.MAX_SAFE_INTEGER }];
+  const nameOf = (sid: string) => povName(comp, sid);
   const hudSeen = new Set<string>();
-  for (const i of its) {
-    for (const z of zones) {
-      if (!covers(i.box, z.box)) continue;
-      const key = `${i.id.startsWith("cap:") ? "captions" : i.id}|${z.name}`;
-      if (hudSeen.has(key)) continue;
-      hudSeen.add(key);
-      const what = i.id.startsWith("cap:") ? "captions" : i.label;
-      out.push({ kind: "hud", atMs: at(i), ids: [i.id], message: `${what} cover${what === "captions" ? "" : "s"} ${z.name} (move ${what === "captions" ? "them" : "it"} so viewers can follow the play)` });
+  for (const sp of spans) {
+    const src = sp.source_id === comp.clip.source_id ? inp.mainSrc : inp.others?.[sp.source_id];
+    if (cut && !src) continue; // unknown size: nothing to check
+    const zones = hudZones(c.layout, src, cut ? null : inp.secondSrc);
+    for (const i of its) {
+      if (i.end <= sp.start || i.start >= sp.end) continue;
+      for (const z of zones) {
+        if (!covers(i.box, z.box)) continue;
+        const key = `${i.id.startsWith("cap:") ? "captions" : i.id}|${z.name}`;
+        if (hudSeen.has(key)) continue;
+        hudSeen.add(key);
+        const what = i.id.startsWith("cap:") ? "captions" : i.label;
+        const where = cut ? ` on ${nameOf(sp.source_id)}` : "";
+        out.push({ kind: "hud", atMs: Math.max(at(i), cut ? sp.start : 0), ids: [i.id], message: `${what} cover${what === "captions" ? "" : "s"} ${z.name}${where} (move ${what === "captions" ? "them" : "it"} so viewers can follow the play)` });
+      }
     }
   }
+  out.push(...povCutQa(comp, inp, el, segs, cut, nameOf));
   const seen = new Set<string>();
   for (let a = 0; a < its.length; a++) {
     for (let b = a + 1; b < its.length; b++) {
@@ -201,3 +223,54 @@ export function compositionQa(comp: Composition, inp: QaInput = {}): QaWarning[]
   }
   return out.sort((x, y) => x.atMs - y.atMs);
 }
+
+/** F4b: the POV cuts themselves. Invalid cuts (the schema's rules), cuts a dual layout ignores,
+ * pieces of a recording that isn't there or doesn't cover them (black / held frame), and
+ * switches to a recording whose sync isn't verified. */
+function povCutQa(comp: Composition, inp: QaInput, el: ReturnType<typeof buildEditList>, segs: ReturnType<typeof povCutSegments>,
+  cut: boolean, nameOf: (sid: string) => string): QaWarning[] {
+  const out: QaWarning[] = [];
+  const cuts = comp.layout.pov_cuts ?? [];
+  if (!cuts.length) return out;
+  const dur = comp.clip.out_ms - comp.clip.in_ms;
+  const atOut = (clipMs: number) => mapTime(el, clipMs);
+  if (comp.layout.type === "dual_pov") {
+    out.push({ kind: "pov_cut", atMs: 0, ids: ["pov"], message: `${cuts.length} POV cut${cuts.length > 1 ? "s are" : " is"} ignored: the dual layout shows both POVs (pick a single-POV layout to use them)` });
+    return out;
+  }
+  for (const m of povCutProblems(cuts, comp.clip.source_id, comp.sources.map((x) => x.id), dur)) out.push({ kind: "pov_cut", atMs: 0, ids: ["pov"], message: m });
+  if (!cut) return out;
+  const warnedSync = new Set<string>();
+  for (const sg of segs) {
+    if (sg.source_id === comp.clip.source_id) continue;
+    const t = atOut(sg.start_ms);
+    const name = nameOf(sg.source_id);
+    const o = inp.others?.[sg.source_id];
+    if (!o) {
+      out.push({ kind: "pov_cut", atMs: t, ids: ["pov"], message: `${name} has no video to show (${(sg.start_ms / 1000).toFixed(1)}–${(sg.end_ms / 1000).toFixed(1)} s): add or re-ingest its recording` });
+      continue;
+    }
+    // file time = main time + offset; the clip starts at main time in_ms
+    const lead = Math.max(0, -(comp.clip.in_ms + sg.start_ms + o.offsetMs));
+    const len = sg.end_ms - sg.start_ms;
+    if (lead >= POV_GAP_MIN_MS) out.push({ kind: "pov_gap", atMs: t, ids: ["pov"], message: `cut to ${name} at ${(sg.start_ms / 1000).toFixed(1)} s: its recording starts ${secs(Math.min(lead, len))} later, black until then` });
+    if (o.durationMs != null) {
+      const tail = Math.max(0, comp.clip.in_ms + sg.end_ms + o.offsetMs - o.durationMs);
+      if (tail >= POV_GAP_MIN_MS) out.push({ kind: "pov_gap", atMs: atOut(Math.max(sg.start_ms, sg.end_ms - tail)), ids: ["pov"], message: `${name} ends ${secs(Math.min(tail, len))} before its piece does (${(sg.end_ms / 1000).toFixed(1)} s): it freezes on its last frame` });
+    }
+    if (o.sync && o.sync !== "sure" && !warnedSync.has(sg.source_id)) {
+      warnedSync.add(sg.source_id);
+      out.push({ kind: "pov_sync", atMs: t, ids: ["pov"], message: `${name}'s sync is not verified (${o.sync}): a cut to it can land off by a few frames (run Sync in the Layout step)` });
+    }
+  }
+  return out;
+}
+
+/** "your POV" / "the teammate POV" / "teammate POV 2" (sources carry no names). */
+export function povName(c: Composition, sid: string): string {
+  if (sid === c.clip.source_id) return "your POV";
+  const mates = c.sources.filter((x) => x.id !== c.clip.source_id);
+  const i = mates.findIndex((x) => x.id === sid);
+  return mates.length <= 1 ? "the teammate POV" : `teammate POV ${i + 1}`;
+}
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;

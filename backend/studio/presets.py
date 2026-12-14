@@ -56,6 +56,7 @@ def capture(doc: dict, parts: list[str], *, library_ids: set[str] | None = None,
             lay = d.get("layout") or {}
             dual = lay.get("dual") or {}
             dual.pop("second_source_id", None)
+            lay.pop("pov_cuts", None)  # F4b: moments + source ids of this project
             labels = dual.get("labels") or {}
             for k in ("main_player_id", "second_player_id", "main_text", "second_text"):
                 labels.pop(k, None)
@@ -124,6 +125,7 @@ def apply(doc: dict, data: dict, parts: list[str] | None = None, *,
             old = (d.get("layout") or {}).get("dual") or {}
             dual = v.setdefault("dual", {})
             dual["second_source_id"] = old.get("second_source_id")
+            v["pov_cuts"] = (d.get("layout") or {}).get("pov_cuts") or []  # the project's own
             labels = dual.setdefault("labels", {})
             for k in ("main_player_id", "second_player_id", "main_text", "second_text"):
                 labels[k] = (old.get("labels") or {}).get(k)

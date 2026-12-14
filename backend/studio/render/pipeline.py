@@ -54,6 +54,8 @@ from studio.schema.project import Source
 from studio.timeline import (
     EditList,
     build_edit_list,
+    ms_to_frame,
+    pov_cut_segments,
     pov_window,
     switch_times,
     transition_sfx,
@@ -200,21 +202,26 @@ def sync_source(c: Composition, src: Source, resolver: Resolver,
     return SyncedSource(rs=rs, ex=ex, seek_ms=w.lo - ex.start_ms, lead_ms=w.lead_ms)
 
 
-def frozen_gameplay(povs: list[tuple[str, SyncedSource]], clip_ms: int, el: EditList):  # noqa: ANN201
+def frozen_gameplay(povs: list[tuple], clip_ms: int, el: EditList):  # noqa: ANN201
     """A3: stretches where a POV's own picture doesn't change (paused replay, a stalled capture),
-    measured on the source window, so intended freeze hooks don't count. Output-time ranges."""
+    measured on the source window, so intended freeze hooks don't count. Output-time ranges.
+    `povs`: (label, synced source) for the whole clip, or (label, synced source, a, b) for the
+    clip-time piece [a, b) it is on screen (F4b POV cuts)."""
     from studio.render import qa
 
-    per = []
-    for label, ss in povs:
-        dur = clip_ms - ss.lead_ms
+    per: dict[str, list] = {}
+    for label, ss, *span in povs:
+        a, b = span if span else (0, clip_ms)
+        t0 = max(a, ss.lead_ms)  # before the recording starts it's black, not frozen
+        dur = b - t0
         if dur < qa.FREEZE_MIN_S * 1000:
+            per.setdefault(label, [])
             continue
-        err = run_ffmpeg(qa.freeze_args(Path(ss.ex.path), ss.seek_ms, dur), loglevel="info")
-        ranges = [(el.map(ss.lead_ms + a, "start"), el.map(ss.lead_ms + b, "end"))
-                  for a, b in qa.parse_freeze(err, dur)]
-        per.append((label, ranges))
-    return qa.frozen_check(per)
+        err = run_ffmpeg(qa.freeze_args(Path(ss.ex.path), ss.seek_ms + t0 - ss.lead_ms, dur),
+                         loglevel="info")
+        per.setdefault(label, []).extend(
+            (el.map(t0 + x, "start"), el.map(t0 + y, "end")) for x, y in qa.parse_freeze(err, dur))
+    return qa.frozen_check(list(per.items()))
 
 
 def _mix_tracks(c: Composition, synced: dict[str, SyncedSource], resolver: Resolver,
@@ -323,6 +330,8 @@ def render_composition(
     second_id = c.layout.dual.second_source_id if c.layout.type == "dual_pov" else None
     if second_id:
         needed.add(second_id)
+    pov_pieces = pov_cut_segments(c)  # F4b: one piece (the clip's source) without cuts
+    needed |= {x.source_id for x in pov_pieces}
     synced: dict[str, SyncedSource] = {}
     for i, sid in enumerate(sorted(needed, key=lambda x: x != c.clip.source_id)):
         synced[sid] = sync_source(c, c.source(sid), resolver,
@@ -341,6 +350,25 @@ def render_composition(
                            src_h=s2.rs.info.video.height, seek_ms=s2.seek_ms, lead_ms=s2.lead_ms,
                            cleanup=c.source(second_id).cleanup)
 
+    others: list[SecondPov] = []
+    order: list[str] = []
+    pieces = None
+    if len(pov_pieces) > 1 or pov_pieces[0].source_id != c.clip.source_id:
+        order = [sid for sid in dict.fromkeys(x.source_id for x in pov_pieces)
+                 if sid != c.clip.source_id]
+        for sid in order:
+            so = synced[sid]
+            if so.rs.info.video is None:
+                raise ValueError(f"source {sid} has no video")
+            others.append(SecondPov(path=Path(so.ex.path), video_index=0,
+                                    src_w=so.rs.info.video.width, src_h=so.rs.info.video.height,
+                                    seek_ms=so.seek_ms, lead_ms=so.lead_ms,
+                                    cleanup=c.source(sid).cleanup))
+        fps_ = c.output.fps
+        pieces = [(ms_to_frame(x.start_ms, fps_), ms_to_frame(x.end_ms, fps_),
+                   0 if x.source_id == c.clip.source_id else 1 + order.index(x.source_id))
+                  for x in pov_pieces]
+
     t0 = time.monotonic()
     enc = detect_h264_encoder()
     base = work_dir / "base.mp4"
@@ -348,7 +376,7 @@ def render_composition(
         Path(ex.path), base, video_index=0, src_w=rs.info.video.width,
         src_h=rs.info.video.height, layout=c.layout, fps=c.output.fps,
         seek_ms=main.seek_ms, duration_ms=clip_ms, encoder=enc, quality=16, second=second,
-        cleanup=c.source(c.clip.source_id).cleanup),
+        cleanup=c.source(c.clip.source_id).cleanup, pov_pieces=pieces, others=others),
         duration_ms=clip_ms, on_progress=stage("base"))
     timed("base", t0)
 
@@ -391,6 +419,12 @@ def render_composition(
     props["povDims"] = {"main": [g1.w, g1.h],
                         "second": [g2.w, g2.h] if g2 else
                         ([second.src_w, second.src_h] if second else None)}
+    if others:
+        dims = {}
+        for sid, o in zip(order, others, strict=True):
+            g = cleanup_geom(o.src_w, o.src_h, o.cleanup) if o.cleanup else None
+            dims[sid] = [g.w, g.h] if g else [o.src_w, o.src_h]
+        props["povDims"]["others"] = dims
     if c.branding.logo_asset_id or c.branding.logo_path:
         logo = resolver.asset(c.branding.logo_asset_id, c.branding.logo_path)
         shutil.copyfile(logo, work_dir / f"logo{logo.suffix.lower()}")
@@ -441,7 +475,15 @@ def render_composition(
                                  true_peak_db=ln.true_peak_db if ln.enabled else None,
                                  peak_fix=mix_report.get("encoded"))
     cb(0.6)
-    povs = [("your POV", main)] + ([("the teammate's POV", synced[second_id])] if second_id else [])
+    if pieces:  # F4b: each recording only where it is on screen
+        names = {c.clip.source_id: "your POV"} | {
+            sid: ("the teammate's POV" if len(order) == 1 else f"teammate POV {i + 1}")
+            for i, sid in enumerate(order)}
+        povs = [(names[x.source_id], synced[x.source_id], x.start_ms, x.end_ms)
+                for x in pov_pieces]
+    else:
+        povs = [("your POV", main)] + ([("the teammate's POV", synced[second_id])]
+                                       if second_id else [])
     validation.checks.append(frozen_gameplay(povs, clip_ms, el))
     validation.ok = all(ch.ok or ch.warning for ch in validation.checks)
     try:

@@ -59,13 +59,62 @@ MOVES = {
 }
 
 
+def cuts_doc() -> dict:
+    """F4b: your POV 0–5 s, teammate 5–10 s, yours 10–14 s, a second teammate 14–20 s."""
+    return Composition.model_validate({
+        "project": {"id": "p"},
+        "sources": [{"id": "s", "path": "a.mkv"},
+                    {"id": "t", "path": "b.mkv", "role": "teammate_pov", "sync_offset_ms": -333},
+                    {"id": "u", "path": "c.mkv", "role": "teammate_pov"}],
+        "clip": {"source_id": "s", "in_ms": 1000, "out_ms": 21000},
+        "layout": {"pov_cuts": [{"id": "c0", "at_ms": 5000, "source_id": "t"},
+                                {"id": "c1", "at_ms": 10000, "source_id": "s"},
+                                {"id": "c2", "at_ms": 14000, "source_id": "u"}]},
+    }).model_dump(mode="json")
+
+
+CUT_MOVES = {
+    "cuts_later_start": (3000, 21000),  # all shift 2 s earlier
+    "cuts_earlier_start": (0, 20000),  # all shift 1 s later
+    "cuts_start_inside_teammate": (7000, 21000),  # the teammate's cut moves to 0
+    "cuts_short_first_piece": (9000, 21000),  # 2 s of teammate left: given to your POV
+    "cuts_short_last_piece": (1000, 16000),  # 1 s of the second teammate left: dropped
+    "cuts_only_last_left": (16000, 21000),  # the second teammate from 0
+}
+
+
 def compute() -> list[dict]:
     out = []
     for name, (i, o) in MOVES.items():
         got, notes = rebase_clip(doc(), i, o)
         out.append({"name": name, "in_ms": i, "out_ms": o, "doc": doc(), "expect": got,
                     "notes": notes})
+    for name, (i, o) in CUT_MOVES.items():
+        got, notes = rebase_clip(cuts_doc(), i, o)
+        out.append({"name": name, "in_ms": i, "out_ms": o, "doc": cuts_doc(), "expect": got,
+                    "notes": notes})
     return out
+
+
+def test_pov_cuts_move_with_the_clip():
+    def cuts(i, o):  # noqa: ANN001, ANN202
+        got, notes = rebase_clip(cuts_doc(), i, o)
+        Composition.model_validate(got)  # always valid
+        return ([(x["at_ms"], x["source_id"]) for x in got["layout"]["pov_cuts"]],
+                [(n["id"], n["action"]) for n in notes if n["what"] == "pov_cut"])
+
+    assert cuts(3000, 21000) == ([(3000, "t"), (8000, "s"), (12000, "u")], [])
+    assert cuts(0, 20000) == ([(6000, "t"), (11000, "s"), (15000, "u")], [])
+    assert cuts(7000, 21000) == ([(0, "t"), (4000, "s"), (8000, "u")], [("c0", "moved")])
+    assert cuts(9000, 21000) == ([(6000, "u")], [("c0", "dropped"), ("c1", "dropped")])
+    assert cuts(1000, 16000) == ([(5000, "t"), (10000, "s")], [("c2", "dropped")])
+    assert cuts(15000, 21000) == ([(0, "u")], [("c0", "dropped"), ("c1", "dropped")])
+    assert cuts(16000, 21000) == ([(0, "u")], [("c0", "dropped"), ("c1", "dropped"),
+                                               ("c2", "moved")])
+    # back and forth is exact while nothing was clipped
+    a, _ = rebase_clip(cuts_doc(), 3000, 21000)
+    back, notes = rebase_clip(a, 1000, 21000)
+    assert back["layout"]["pov_cuts"] == cuts_doc()["layout"]["pov_cuts"] and not notes
 
 
 def test_cases_file_matches():

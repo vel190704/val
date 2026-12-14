@@ -22,6 +22,7 @@ export const SAMPLE: Composition = {
       separator_px: 0, separator_color: "#FFFFFF",
       labels: { enabled: false, main_player_id: null, second_player_id: null, main_text: null, second_text: null },
     },
+    pov_cuts: [],
   },
   audio: {
     tracks: [],

@@ -1290,6 +1290,13 @@
             ]
           }
         },
+        "pov_cuts": {
+          "description": "mid-clip POV switches for single-POV layouts",
+          "items": {
+            "$ref": "#/$defs/PovCut"
+          },
+          "type": "array"
+        },
         "type": {
           "default": "center_crop",
           "enum": [
@@ -1306,7 +1313,8 @@
         "crop",
         "blur_fill",
         "hud",
-        "dual"
+        "dual",
+        "pov_cuts"
       ],
       "title": "Layout",
       "type": "object"
@@ -1888,6 +1896,34 @@
         "position"
       ],
       "title": "PlayerDialogue",
+      "type": "object"
+    },
+    "PovCut": {
+      "additionalProperties": false,
+      "description": "From `at_ms` (clip time) the single-POV layout shows `source_id`, until the next cut. Before\nthe first cut it shows the clip's own source. Ignored by `dual_pov` (F4b, D-048).",
+      "properties": {
+        "at_ms": {
+          "description": "integer milliseconds",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "source_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "at_ms",
+        "source_id"
+      ],
+      "title": "PovCut",
       "type": "object"
     },
     "PovLabels": {
@@ -2962,6 +2998,7 @@
             }
           ]
         },
+        "pov_cuts": [],
         "type": "center_crop"
       }
     },

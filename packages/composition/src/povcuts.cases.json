@@ -1,0 +1,474 @@
+{
+ "segments": [
+  {
+   "name": "none",
+   "layout": "center_crop",
+   "clip_ms": 12000,
+   "fps": 30,
+   "cuts": [],
+   "expect": [
+    {
+     "start_ms": 0,
+     "end_ms": 12000,
+     "source_id": "me"
+    }
+   ],
+   "frames": [
+    [
+     0,
+     360
+    ]
+   ]
+  },
+  {
+   "name": "one_switch",
+   "layout": "center_crop",
+   "clip_ms": 12000,
+   "fps": 30,
+   "cuts": [
+    {
+     "at_ms": 4000,
+     "source_id": "mate"
+    }
+   ],
+   "expect": [
+    {
+     "start_ms": 0,
+     "end_ms": 4000,
+     "source_id": "me"
+    },
+    {
+     "start_ms": 4000,
+     "end_ms": 12000,
+     "source_id": "mate"
+    }
+   ],
+   "frames": [
+    [
+     0,
+     120
+    ],
+    [
+     120,
+     360
+    ]
+   ]
+  },
+  {
+   "name": "there_and_back",
+   "layout": "hud_remix",
+   "clip_ms": 12000,
+   "fps": 60,
+   "cuts": [
+    {
+     "at_ms": 3000,
+     "source_id": "mate"
+    },
+    {
+     "at_ms": 8000,
+     "source_id": "me"
+    }
+   ],
+   "expect": [
+    {
+     "start_ms": 0,
+     "end_ms": 3000,
+     "source_id": "me"
+    },
+    {
+     "start_ms": 3000,
+     "end_ms": 8000,
+     "source_id": "mate"
+    },
+    {
+     "start_ms": 8000,
+     "end_ms": 12000,
+     "source_id": "me"
+    }
+   ],
+   "frames": [
+    [
+     0,
+     180
+    ],
+    [
+     180,
+     480
+    ],
+    [
+     480,
+     720
+    ]
+   ]
+  },
+  {
+   "name": "teammate_whole_clip",
+   "layout": "blurred_fill",
+   "clip_ms": 9000,
+   "fps": 30,
+   "cuts": [
+    {
+     "at_ms": 0,
+     "source_id": "mate"
+    }
+   ],
+   "expect": [
+    {
+     "start_ms": 0,
+     "end_ms": 9000,
+     "source_id": "mate"
+    }
+   ],
+   "frames": [
+    [
+     0,
+     270
+    ]
+   ]
+  },
+  {
+   "name": "three_povs",
+   "layout": "center_crop",
+   "clip_ms": 10000,
+   "fps": 30,
+   "cuts": [
+    {
+     "at_ms": 2500,
+     "source_id": "mate"
+    },
+    {
+     "at_ms": 5000,
+     "source_id": "mate2"
+    },
+    {
+     "at_ms": 7500,
+     "source_id": "me"
+    }
+   ],
+   "expect": [
+    {
+     "start_ms": 0,
+     "end_ms": 2500,
+     "source_id": "me"
+    },
+    {
+     "start_ms": 2500,
+     "end_ms": 5000,
+     "source_id": "mate"
+    },
+    {
+     "start_ms": 5000,
+     "end_ms": 7500,
+     "source_id": "mate2"
+    },
+    {
+     "start_ms": 7500,
+     "end_ms": 10000,
+     "source_id": "me"
+    }
+   ],
+   "frames": [
+    [
+     0,
+     75
+    ],
+    [
+     75,
+     150
+    ],
+    [
+     150,
+     225
+    ],
+    [
+     225,
+     300
+    ]
+   ]
+  },
+  {
+   "name": "half_frame_rounding",
+   "layout": "center_crop",
+   "clip_ms": 9050,
+   "fps": 30,
+   "cuts": [
+    {
+     "at_ms": 2550,
+     "source_id": "mate"
+    },
+    {
+     "at_ms": 5050,
+     "source_id": "me"
+    }
+   ],
+   "expect": [
+    {
+     "start_ms": 0,
+     "end_ms": 2550,
+     "source_id": "me"
+    },
+    {
+     "start_ms": 2550,
+     "end_ms": 5050,
+     "source_id": "mate"
+    },
+    {
+     "start_ms": 5050,
+     "end_ms": 9050,
+     "source_id": "me"
+    }
+   ],
+   "frames": [
+    [
+     0,
+     77
+    ],
+    [
+     77,
+     152
+    ],
+    [
+     152,
+     272
+    ]
+   ]
+  },
+  {
+   "name": "dual_ignores",
+   "layout": "dual_pov",
+   "clip_ms": 12000,
+   "fps": 30,
+   "cuts": [
+    {
+     "at_ms": 3000,
+     "source_id": "mate2"
+    }
+   ],
+   "expect": [
+    {
+     "start_ms": 0,
+     "end_ms": 12000,
+     "source_id": "me"
+    }
+   ],
+   "frames": [
+    [
+     0,
+     360
+    ]
+   ]
+  }
+ ],
+ "validity": [
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 3000,
+     "source_id": "nobody"
+    }
+   ],
+   "clip_ms": 12000,
+   "ok": false
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 12000,
+     "source_id": "mate"
+    }
+   ],
+   "clip_ms": 12000,
+   "ok": false
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 6000,
+     "source_id": "mate"
+    },
+    {
+     "id": "c1",
+     "at_ms": 3000,
+     "source_id": "me"
+    }
+   ],
+   "clip_ms": 12000,
+   "ok": false
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 3000,
+     "source_id": "mate"
+    },
+    {
+     "id": "c1",
+     "at_ms": 3000,
+     "source_id": "me"
+    }
+   ],
+   "clip_ms": 12000,
+   "ok": false
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 3000,
+     "source_id": "me"
+    }
+   ],
+   "clip_ms": 12000,
+   "ok": false
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 3000,
+     "source_id": "mate"
+    },
+    {
+     "id": "c1",
+     "at_ms": 6000,
+     "source_id": "mate"
+    }
+   ],
+   "clip_ms": 12000,
+   "ok": false
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 2000,
+     "source_id": "mate"
+    }
+   ],
+   "clip_ms": 12000,
+   "ok": false
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 3000,
+     "source_id": "mate"
+    },
+    {
+     "id": "c1",
+     "at_ms": 5000,
+     "source_id": "me"
+    }
+   ],
+   "clip_ms": 12000,
+   "ok": false
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 10000,
+     "source_id": "mate"
+    }
+   ],
+   "clip_ms": 12000,
+   "ok": false
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 0,
+     "source_id": "mate"
+    }
+   ],
+   "clip_ms": 12000,
+   "ok": true
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 2500,
+     "source_id": "mate"
+    },
+    {
+     "id": "c1",
+     "at_ms": 5000,
+     "source_id": "mate2"
+    },
+    {
+     "id": "c2",
+     "at_ms": 7500,
+     "source_id": "me"
+    }
+   ],
+   "clip_ms": 10000,
+   "ok": true
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 2500,
+     "source_id": "mate"
+    }
+   ],
+   "clip_ms": 5000,
+   "ok": true
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 2500,
+     "source_id": "mate"
+    }
+   ],
+   "clip_ms": 4999,
+   "ok": false
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 0,
+     "source_id": "mate"
+    },
+    {
+     "id": "c1",
+     "at_ms": 2499,
+     "source_id": "me"
+    }
+   ],
+   "clip_ms": 9000,
+   "ok": false
+  },
+  {
+   "cuts": [
+    {
+     "id": "c0",
+     "at_ms": 0,
+     "source_id": "mate"
+    },
+    {
+     "id": "c1",
+     "at_ms": 2500,
+     "source_id": "me"
+    }
+   ],
+   "clip_ms": 9000,
+   "ok": true
+  },
+  {
+   "cuts": [],
+   "clip_ms": 3000,
+   "ok": true
+  }
+ ]
+}

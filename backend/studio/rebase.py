@@ -77,6 +77,51 @@ def _main_out_time(c: Composition, clip_ms: int) -> int | None:
     return None
 
 
+def _pov_cuts(cuts: list[dict], main: str, d: int, length: int, notes: list) -> list[dict]:
+    """POV cuts move with the clip (they mark moments of the gameplay). A cut before the new
+    start becomes a cut at 0 (its POV is what shows there); cuts at or after the new end go;
+    a piece left shorter than 2.5 s is given to the piece before it (the first piece to the one
+    after); neighbours on the same POV become one piece (the later cut goes)."""
+    from studio.schema.layout import POV_CUT_MIN_SEGMENT_MS as MIN
+
+    # pieces on the new clip: [start, end, source, cut id (None = the clip's own start)]
+    segs, t, sid, cid = [], 0, main, None
+    for x in cuts:
+        segs.append((t + d, x["at_ms"] + d, sid, cid))
+        t, sid, cid = x["at_ms"], x["source_id"], x["id"]
+    segs.append((t + d, None, sid, cid))
+    kept = []
+    for a, b, sid, cid in segs:
+        a2, b2 = max(0, a), length if b is None else min(length, b)
+        if b2 > a2:
+            kept.append([a2, b2, sid, cid])
+
+    def merge(i: int, into: int) -> None:
+        kept[into][0] = min(kept[into][0], kept[i][0])
+        kept[into][1] = max(kept[into][1], kept[i][1])
+        del kept[i]
+
+    while True:
+        same = next((i for i in range(1, len(kept)) if kept[i][2] == kept[i - 1][2]), None)
+        if same is not None:
+            merge(same, same - 1)
+            continue
+        short = next((i for i, k in enumerate(kept) if k[1] - k[0] < MIN), None)
+        if short is None or len(kept) == 1:
+            break
+        merge(short, short - 1 if short else 1)
+    out = [{"id": cid, "at_ms": a, "source_id": sid}
+           for i, (a, _, sid, cid) in enumerate(kept)
+           if cid is not None and not (i == 0 and sid == main)]
+    at = {x["id"]: x["at_ms"] for x in out}
+    for x in cuts:
+        if x["id"] not in at:
+            _note(notes, "pov_cut", x["id"], "dropped")
+        elif at[x["id"]] != x["at_ms"] + d:
+            _note(notes, "pov_cut", x["id"], "moved")
+    return out
+
+
 def rebase_clip(doc: dict, in_ms: int, out_ms: int) -> tuple[dict, list[dict]]:
     """(doc with the clip set to [in_ms, out_ms] and every clip-timeline item rebased, notes)."""
     c = Composition.model_validate(doc)
@@ -141,6 +186,11 @@ def rebase_clip(doc: dict, in_ms: int, out_ms: int) -> tuple[dict, list[dict]]:
         n["audio"]["music"] = ({**m, "start_ms": st} if st >= 0 else
                                {**m, "start_ms": 0,
                                 "source_offset_ms": m["source_offset_ms"] - st})
+
+    lay = src["layout"]
+    if lay.get("pov_cuts"):
+        n["layout"] = {**lay, "pov_cuts": _pov_cuts(lay["pov_cuts"], src["clip"]["source_id"],
+                                                    d, length, notes)}
 
     cover = src["publish"]["cover_ms"]
     if cover is not None:

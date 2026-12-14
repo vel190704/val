@@ -14,6 +14,7 @@ hud_remix    : center_crop or blurred_fill background + floating HUD panels (kil
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -224,21 +225,76 @@ class SecondPov:
     cleanup: SourceCleanup | None = None
 
 
+_LABEL = re.compile(r"\[([A-Za-z_][A-Za-z0-9_]*)\]")
+
+
+def prefix_labels(graph: str, prefix: str, keep: set[str]) -> str:
+    """Rename a graph's own [labels] (layout graphs use fixed names like [bg]) so two copies can
+    live in one filter_complex. Stream specifiers like [0:0] and `keep` stay."""
+    return _LABEL.sub(lambda m: m[0] if m[0] in keep else f"[{prefix}{m[1]}]", graph)
+
+
+def second_prep(k: int, second: SecondPov, fps: int, dur: str, out_label: str) -> str:
+    """Another POV on the clip's exact 1/fps grid: black before it starts, last frame held."""
+    prep = f"fps={fps}"
+    if second.lead_ms:
+        prep += f",tpad=start_duration={second.lead_ms / 1000:.3f}:color=black"
+    prep += f",tpad=stop_mode=clone:stop_duration={dur},trim=duration={dur}"
+    # fps again after the pads: the cloned tail's timestamps aren't on the exact grid, and
+    # vstack then stalled the main POV by 2 frames where the teammate's recording ended (E3)
+    return f"[{k}:{second.video_index}]{prep},setpts=PTS-STARTPTS,fps={fps}{out_label}"
+
+
+def pov_cuts_graph(layout: Layout, pieces: list[tuple[int, int, int]], main_in: str,
+                   main_wh: tuple[int, int], others: list[tuple[str, tuple[int, int]]],
+                   out_w: int, out_h: int) -> list[str]:
+    """F4b: each source laid out on its own (own size, cleanup done before), then the clip's
+    frames [f0, f1) of piece i taken from source k and joined. `pieces`: (f0, f1, k), k = 0
+    the main POV, k ≥ 1 `others[k - 1]` (label, cleaned size). All inputs are on one exact
+    1/fps grid starting at clip frame 0, so frame f of every stream is clip frame f."""
+    used = sorted({k for _, _, k in pieces})
+    parts, n_use = [], {k: sum(1 for p in pieces if p[2] == k) for k in used}
+    for k in used:
+        lab, (w, h) = (main_in, main_wh) if k == 0 else others[k - 1]
+        g = layout_graph(layout, lab, w, h, out_w, out_h, f"[lay{k}]")
+        parts.append(prefix_labels(g, f"s{k}_", {lab, f"[lay{k}]"}))
+        if n_use[k] > 1:
+            parts.append(f"[lay{k}]split={n_use[k]}" + "".join(f"[lay{k}_{j}]"
+                                                               for j in range(n_use[k])))
+    seen = dict.fromkeys(used, 0)
+    outs = []
+    for i, (f0, f1, k) in enumerate(pieces):
+        src = f"[lay{k}]" if n_use[k] == 1 else f"[lay{k}_{seen[k]}]"
+        seen[k] += 1
+        parts.append(f"{src}trim=start_frame={f0}:end_frame={f1},setpts=PTS-STARTPTS[g{i}]")
+        outs.append(f"[g{i}]")
+    if len(outs) == 1:
+        parts.append(f"{outs[0]}null[v]")
+    else:
+        parts.append("".join(outs) + f"concat=n={len(outs)}:v=1:a=0[v]")
+    return parts
+
+
 def base_video_args(
     src: Path, dst: Path, *, video_index: int, src_w: int, src_h: int, layout: Layout,
     fps: int, seek_ms: int, duration_ms: int, encoder: Encoder, quality: int = 16,
     out_w: int = 1080, out_h: int = 1920, second: SecondPov | None = None,
     cleanup: SourceCleanup | None = None,
+    pov_pieces: list[tuple[int, int, int]] | None = None, others: list[SecondPov] | None = None,
 ) -> list:
     """Encode the laid-out base video (no audio) for [seek, seek+duration] of `src`.
 
     High quality on purpose: Remotion re-encodes it once more with the captions on top.
+    `pov_pieces` (F4b, single-POV layouts): clip frames [f0, f1) from source k (0 = `src`,
+    k ≥ 1 = `others[k - 1]`). None or one main piece = the usual single-source graph.
     """
     dur = f"{duration_ms / 1000:.3f}"
     inputs: list = ["-ss", f"{seek_ms / 1000:.3f}", "-t", dur, "-i", src]
+    cut = (layout.type != "dual_pov" and pov_pieces is not None
+           and (len(pov_pieces) > 1 or pov_pieces[0][2] != 0))
     pre: list[str] = []  # cleanup chains run before the layout sees the frames
     main_in = f"[0:{video_index}]"
-    if layout.type == "dual_pov":
+    if layout.type == "dual_pov" or cut:
         # E3: both POVs on one exact 1/fps time base before vstack/overlay pairs their frames.
         # The extract's MKV timestamps are ms-rounded (33/34 ms); against the second POV's
         # fps-filtered stream, framesync repeated and dropped main frames (0,1,1,1,2,3,4,4,6…).
@@ -253,13 +309,7 @@ def base_video_args(
         if second is None:
             raise ValueError("dual_pov: the second POV is missing")
         inputs += ["-ss", f"{second.seek_ms / 1000:.3f}", "-t", dur, "-i", second.path]
-        prep = f"fps={fps}"
-        if second.lead_ms:
-            prep += f",tpad=start_duration={second.lead_ms / 1000:.3f}:color=black"
-        prep += f",tpad=stop_mode=clone:stop_duration={dur},trim=duration={dur}"
-        # fps again after the pads: the cloned tail's timestamps aren't on the exact grid, and
-        # vstack then stalled the main POV by 2 frames where the teammate's recording ended (E3)
-        pre.append(f"[1:{second.video_index}]{prep},setpts=PTS-STARTPTS,fps={fps}[pov2]")
+        pre.append(second_prep(1, second, fps, dur, "[pov2]"))
         pov2, w2, h2 = "[pov2]", second.src_w, second.src_h
         if second.cleanup is not None:
             chain, w2, h2 = cleanup_chain("[pov2]", "[clean1]", w2, h2, second.cleanup, "c1")
@@ -268,6 +318,21 @@ def base_video_args(
                 pov2 = "[clean1]"
         graph = ";".join([*pre, dual_pov_graph(layout.dual, main_in, pov2, (src_w, src_h),
                                                (w2, h2), out_w, out_h, "[v]", fps)])
+    elif cut:
+        assert pov_pieces is not None
+        labelled: list[tuple[str, tuple[int, int]]] = []
+        for k, o in enumerate(others or [], start=1):
+            inputs += ["-ss", f"{o.seek_ms / 1000:.3f}", "-t", dur, "-i", o.path]
+            pre.append(second_prep(k, o, fps, dur, f"[pov{k}]"))
+            lab, w, h = f"[pov{k}]", o.src_w, o.src_h
+            if o.cleanup is not None:
+                chain, w, h = cleanup_chain(lab, f"[clean{k}]", w, h, o.cleanup, f"c{k}")
+                if chain:
+                    pre.append(chain)
+                    lab = f"[clean{k}]"
+            labelled.append((lab, (w, h)))
+        graph = ";".join([*pre, *pov_cuts_graph(layout, pov_pieces, main_in, (src_w, src_h),
+                                                labelled, out_w, out_h)])
     else:
         graph = ";".join([*pre, layout_graph(layout, main_in, src_w, src_h, out_w, out_h,
                                              "[v]")])

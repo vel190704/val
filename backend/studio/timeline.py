@@ -12,6 +12,7 @@ At one cut point, freezes come before replays (in list order).
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, field
 from typing import Literal
 
@@ -92,6 +93,35 @@ def pov_window(in_ms: int, out_ms: int, offset_ms: int, duration_ms: int) -> Pov
     a, b = in_ms + offset_ms, out_ms + offset_ms
     lo, hi = max(0, a), min(b, duration_ms)
     return PovWindow(lo=lo, hi=hi, lead_ms=lo - a)
+
+
+def ms_to_frame(ms: float, fps: int) -> int:
+    """props.ts::msToFrame exactly (Math.round on the same float ops)."""
+    return math.floor(ms / 1000 * fps + 0.5)
+
+
+@dataclass(frozen=True)
+class PovPiece:
+    """F4b: which recording a single-POV layout shows over [start_ms, end_ms) of clip time.
+    Frames: [ms_to_frame(start), ms_to_frame(end)). Mirrors pov.ts::povCutSegments."""
+
+    start_ms: int
+    end_ms: int
+    source_id: str
+
+
+def pov_cut_segments(c: Composition) -> list[PovPiece]:
+    """The clip split at `layout.pov_cuts` (one piece, the clip's source, when there are none or
+    the layout is dual_pov, which ignores them)."""
+    dur = c.clip.duration_ms
+    cuts = [] if c.layout.type == "dual_pov" else c.layout.pov_cuts
+    out, t, sid = [], 0, c.clip.source_id
+    for x in cuts:
+        if x.at_ms > t:
+            out.append(PovPiece(t, x.at_ms, sid))
+        t, sid = x.at_ms, x.source_id
+    out.append(PovPiece(t, dur, sid))
+    return out
 
 
 WHOOSH_MAX_MS = 1500  # a transition whoosh plays at most this long (preview and render)

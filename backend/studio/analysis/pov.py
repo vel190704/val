@@ -28,6 +28,14 @@ T = {
     "key_pad_ms": 1000,  # the key moment = payoff ± this
     "audio_sync_sure": 1.5,  # audio cross-correlation confidence counted as sure
     "conf_full": 0.6,  # evidence at or above this confidence earns full points
+    # F4b mid-clip switches (D-048)
+    "cut_min_segment_ms": 2500,  # = schema POV_CUT_MIN_SEGMENT_MS
+    "cut_spacing_ms": 4000,  # at most one cut per this
+    "cut_min_gain": 10,  # usefulness points the switched-to POV must add over the segment
+    "cut_lead_ms": 1500,  # show the teammate this long before its evidence
+    "cut_tail_ms": 2000,  # and this long after
+    "cut_cover_margin_ms": 500,  # the teammate must cover the segment ± this
+    "payoff_guard_ms": 1000,  # no cut within the payoff ± this
 }
 POINTS = {"key": 30, "setup": 10, "aftermath": 10, "personal": 25, "unique": 10,
           "name_in_killfeed": 10}
@@ -100,6 +108,8 @@ class Recommendation:
     blocked: list[str]  # why the other layouts weren't recommended
     conflicts: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    cuts: list[dict] = field(default_factory=list)  # F4b: suggested mid-clip switches
+    cut_notes: list[str] = field(default_factory=list)  # why (no) switches
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -408,8 +418,146 @@ def recommend(sources: list[PovSource], obs_by_media: dict[str, list[dict]], in_
                      "next round: not counted")
     notes.append("no vision: usefulness comes from HUD text and coverage, not from what the "
                  "picture shows")
+    cuts, cut_notes = [], []
+    if layout == "teammate":
+        cut_notes.append("no mid-clip switches suggested: the teammate POV is recommended for "
+                         "the whole window")
+    elif len(sources) > 1:
+        cuts, cut_notes = suggest_cuts(sources, cats, w)
+        if layout == "dual" and cuts:
+            cut_notes.insert(0, "an alternative to the dual layout: cuts apply to single-POV "
+                             "layouts only")
     win = {"in_ms": in_ms, "out_ms": out_ms, "payoff_ms": w.payoff_ms,
            "payoff": w.payoff_note, "key": list(w.key),
            "evidence_end_ms": w.evidence_end_ms}
     return Recommendation(win, reports, layout, pick.source_id if pick else None, arrangement,
-                          swap, reasons, blocked, conflicts, notes)
+                          swap, reasons, blocked, conflicts, notes, cuts, cut_notes)
+
+
+# ---------- F4b: mid-clip switches ----------
+
+
+def _in(f: inc.Fact, a: int, b: int) -> bool:
+    return f.main_ms < b and f.main_end_ms >= a
+
+
+def _seg_points(ev: dict, a: int, b: int) -> tuple[float, list[inc.Fact]]:
+    """Usefulness of one POV over [a, b): its own personal and unique evidence there."""
+    pts, used = 0.0, []
+    for k in ("personal", "unique"):
+        xs = [f for f in ev[k] if _in(f, a, b)]
+        if xs:
+            pts += POINTS[k] * _scale(max(f.confidence for f in xs))
+            used += xs
+    return pts, used
+
+
+def suggest_cuts(sources: list[PovSource], cats: dict[str, dict], w: Window
+                 ) -> tuple[list[dict], list[str]]:
+    """Switches away from your POV and back, for single-POV layouts. Conservative: a switch
+    needs the teammate's *personal* evidence (its own HUD), sure sync, full coverage of the
+    segment, a usefulness gain of `cut_min_gain` over your POV there, and your POV must not have
+    evidence of its own then (it already tells that part). Unique global lines alone never
+    switch: they say a line was readable, not that the picture is better. No cut within the
+    payoff ± `payoff_guard_ms`, and the key moment stays on your POV (main wins ties). Cut times
+    are on the window's clock (= clip time when the window is the clip)."""
+    main = sources[0]
+    notes: list[str] = []
+    lo_w, hi_w, seg_min = w.in_ms, w.out_ms, T["cut_min_segment_ms"]
+    k0, k1 = (w.payoff_ms - T["payoff_guard_ms"], w.payoff_ms + T["payoff_guard_ms"]) \
+        if w.payoff_ms is not None else (None, None)
+    cands = []
+    for s in sources[1:]:
+        ev = cats[s.label]
+        if not s.analysed:
+            notes.append(f"{s.label}: HUD not read, so no switch can be justified")
+            continue
+        if not ev["personal"]:
+            notes.append(f"{s.label}: no evidence from its own HUD in the window"
+                         + (" (only lines also readable elsewhere)" if ev["unique"] else ""))
+            continue
+        if s.sync != "sure":
+            notes.append(f"{s.label}: not switched to, sync {s.sync} ({s.sync_note})")
+            continue
+        lo_s, hi_s = span_on_main(s)
+        m = T["cut_cover_margin_ms"]
+        for f in sorted(ev["personal"], key=lambda f: f.main_ms):
+            a = f.main_ms - T["cut_lead_ms"]
+            b = max(f.main_end_ms, f.main_ms) + T["cut_tail_ms"]
+            if k0 is not None and a < k1 and b > k0:  # keep the key moment on your POV
+                a, b = (a, k0) if f.main_ms < w.payoff_ms else (k1, b)
+            a, b = max(a, lo_w), min(b, hi_w)
+            if b - a < seg_min:  # widen to the minimum, away from the key moment
+                need = seg_min - (b - a)
+                if k0 is not None and b <= k0:
+                    a = max(lo_w, a - need)
+                else:
+                    b = min(hi_w, b + need)
+            if a - lo_w < seg_min:  # too little of your POV before: start on the teammate
+                a = lo_w
+            if hi_w - b < seg_min:
+                b = hi_w
+            why = None
+            if b - a < seg_min:
+                why = "too short a segment between the window edge and the key moment"
+            elif lo_s > max(lo_w, a - m) or hi_s < min(hi_w, b + m):
+                why = "the recording does not cover the whole segment"
+            elif k0 is not None and (k0 < a < k1 or k0 < b < k1):
+                why = "a cut would fall within 1 s of the payoff"
+            elif _in(f, k0 or 0, k1 or 0) and k0 is not None:
+                why = "the evidence is at the key moment, which stays on your POV"
+            if why:
+                notes.append(f"{s.label} at {f.main_ms / 1000:.1f} s ({_phrase(f)}): {why}")
+                continue
+            t_pts, used = _seg_points(ev, a, b)
+            m_pts, m_used = _seg_points(cats[main.label], a, b)
+            if m_used:
+                notes.append(f"{s.label} at {f.main_ms / 1000:.1f} s: your POV has evidence of "
+                             f"its own then ({_phrase(m_used[0])}), so it already tells it")
+                continue
+            gain = round(t_pts - m_pts)
+            if gain < T["cut_min_gain"]:
+                notes.append(f"{s.label} at {f.main_ms / 1000:.1f} s: {gain:+d} usefulness "
+                             f"points (needs +{T['cut_min_gain']})")
+                continue
+            cands.append((gain, a, b, s, used))
+    # one teammate's segments that overlap or nearly touch become one
+    merged: list[tuple[int, int, int, PovSource, list]] = []
+    for c in sorted(cands, key=lambda x: (x[3].source_id, x[1])):
+        p = merged[-1] if merged else None
+        across_key = k0 is not None and p is not None and p[2] <= k0 < k1 <= c[1]
+        if p and p[3] is c[3] and c[1] <= p[2] + T["cut_spacing_ms"] and not across_key:
+            merged[-1] = (max(p[0], c[0]), p[1], max(p[2], c[2]), p[3], p[4] + c[4])
+        else:
+            merged.append(c)
+    cands = merged
+    # best first; no overlap, cuts at least cut_spacing_ms apart
+    chosen: list[tuple[int, int, int, PovSource, list]] = []
+    for gain, a, b, s, used in sorted(cands, key=lambda x: (-x[0], x[1])):
+        times = [t for _, x, y, _, _ in chosen for t in (x, y) if lo_w < t < hi_w]
+        mine = [t for t in (a, b) if lo_w < t < hi_w]
+        if any(a < y and b > x for _, x, y, _, _ in chosen):
+            notes.append(f"{s.label} {a / 1000:.1f}–{b / 1000:.1f} s overlaps a better switch")
+            continue
+        if any(abs(t - u) < T["cut_spacing_ms"] for t in mine for u in times) or (
+                len(mine) == 2 and mine[1] - mine[0] < T["cut_spacing_ms"]):
+            notes.append(f"{s.label} {a / 1000:.1f}–{b / 1000:.1f} s: cuts would be less than "
+                         f"{T['cut_spacing_ms'] / 1000:g} s apart")
+            continue
+        chosen.append((gain, a, b, s, used))
+    cuts = []
+    for gain, a, b, s, used in sorted(chosen, key=lambda x: x[1]):
+        reason = (f"{s.label} {a / 1000:.1f}–{b / 1000:.1f} s: " + "; ".join(
+            dict.fromkeys(_phrase(f) for f in used[:3])) + f" (+{gain} usefulness over your "
+            "POV, which has "
+            "no evidence of its own then)")
+        ids = [i for f in used for i in f.evidence_ids]
+        cuts.append({"at_ms": a - lo_w, "main_ms": a, "source_id": s.source_id,
+                     "label": s.label, "gain": gain, "reason": reason, "evidence_ids": ids})
+        if b < hi_w:
+            cuts.append({"at_ms": b - lo_w, "main_ms": b, "source_id": main.source_id,
+                         "label": main.label, "gain": 0, "reason": "back to your POV",
+                         "evidence_ids": []})
+    if not cuts:
+        notes.insert(0, "no switch justified: your POV tells the whole window")
+    return cuts, notes

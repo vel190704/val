@@ -177,6 +177,34 @@ class Composition(Strict):
     intro: Intro = Intro()
     outro: Outro = Outro()
 
+    def _check_pov_cuts(self, src_ids: list[str], dur: int) -> None:
+        """Sorted, inside the clip, known sources, each piece ≥ 2.5 s, no cut to the POV
+        already showing (validated for every layout; only single-POV layouts use them)."""
+        from studio.schema.layout import POV_CUT_MIN_SEGMENT_MS as MIN
+
+        cuts = self.layout.pov_cuts
+        ids = [x.id for x in cuts]
+        if len(set(ids)) != len(ids):
+            raise ValueError("layout.pov_cuts: duplicate ids")
+        prev_t, showing = 0, self.clip.source_id
+        for i, x in enumerate(cuts):
+            if x.source_id not in src_ids:
+                raise ValueError(f"POV cut {x.id}: unknown source {x.source_id!r}")
+            if x.at_ms >= dur:
+                raise ValueError(f"POV cut {x.id} at {x.at_ms} ms is not inside the clip "
+                                 f"({dur} ms)")
+            if i and x.at_ms <= cuts[i - 1].at_ms:
+                raise ValueError("layout.pov_cuts must be in time order, one per moment")
+            if x.source_id == showing:
+                raise ValueError(f"POV cut {x.id}: that POV is already showing")
+            if (i or x.at_ms > 0) and x.at_ms - prev_t < MIN:
+                raise ValueError(f"POV cut {x.id}: pieces must be at least {MIN / 1000:g} s "
+                                 f"({x.at_ms - prev_t} ms after the previous switch)")
+            prev_t, showing = x.at_ms, x.source_id
+        if cuts and dur - prev_t < MIN:
+            raise ValueError(f"POV cut {cuts[-1].id}: the last piece must be at least "
+                             f"{MIN / 1000:g} s ({dur - prev_t} ms before the clip ends)")
+
     @model_validator(mode="after")
     def _cross_refs(self) -> Composition:
         src_ids = [s.id for s in self.sources]
@@ -208,6 +236,7 @@ class Composition(Strict):
                 raise ValueError("dual_pov: choose the second POV (layout.dual.second_source_id)")
             if sid == self.clip.source_id:
                 raise ValueError("dual_pov: the second POV must be a different source")
+        self._check_pov_cuts(src_ids, dur)
         lb = self.layout.dual.labels
         for pid in (lb.main_player_id, lb.second_player_id):
             if pid and pid not in players:

@@ -349,6 +349,10 @@ export interface Layout {
   crop: CropParams;
   dual: DualPov;
   hud: HudRemix;
+  /**
+   * mid-clip POV switches for single-POV layouts
+   */
+  pov_cuts: PovCut[];
   type: "center_crop" | "blurred_fill" | "hud_remix" | "dual_pov";
 }
 export interface BlurFillParams {
@@ -474,6 +478,21 @@ export interface HudPanel {
   src_w: number;
   src_x: number;
   src_y: number;
+}
+/**
+ * From `at_ms` (clip time) the single-POV layout shows `source_id`, until the next cut. Before
+ * the first cut it shows the clip's own source. Ignored by `dual_pov` (F4b, D-048).
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "PovCut".
+ */
+export interface PovCut {
+  /**
+   * integer milliseconds
+   */
+  at_ms: number;
+  id: string;
+  source_id: string;
 }
 /**
  * How new memes start (presets set it; the Memes step uses it).
@@ -1018,6 +1037,10 @@ export interface Layout1 {
   crop: CropParams;
   dual: DualPov;
   hud: HudRemix;
+  /**
+   * mid-clip POV switches for single-POV layouts
+   */
+  pov_cuts: PovCut[];
   type: "center_crop" | "blurred_fill" | "hud_remix" | "dual_pov";
 }
 /**

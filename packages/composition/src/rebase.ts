@@ -12,12 +12,13 @@
 // - output time: publish.cover_ms is mapped back through the old edit list's main pass and
 //   forward through the new one (cleared when that moment is no longer in the Short).
 // Integer arithmetic only, so moving the start back and forth never drifts.
+import { POV_CUT_MIN_SEGMENT_MS } from "./pov.ts";
 import { buildEditList } from "./timeline.ts";
 import type { Composition } from "./types.generated";
 
 export type RebaseAction = "dropped" | "trimmed" | "moved";
 export interface RebaseNote {
-  /** caption | overlay | cold_open | freeze | replay | speed_ramp | audio | music | cover */
+  /** caption | overlay | cold_open | freeze | replay | speed_ramp | audio | music | cover | pov_cut */
   what: string;
   id: string;
   action: RebaseAction;
@@ -137,6 +138,8 @@ export function rebaseClip(c: Composition, inMs: number, outMs: number): { compo
     n.audio.music = st >= 0 ? { ...m, start_ms: st } : { ...m, start_ms: 0, source_offset_ms: m.source_offset_ms - st };
   }
 
+  if (c.layout.pov_cuts?.length) n.layout = { ...c.layout, pov_cuts: rebasePovCuts(c.layout.pov_cuts, c.clip.source_id, d, len, notes) };
+
   if (c.publish.cover_ms != null) {
     const ct = mainClipTime(c, c.publish.cover_ms);
     const nt = ct == null ? null : ct + d;
@@ -147,14 +150,58 @@ export function rebaseClip(c: Composition, inMs: number, outMs: number): { compo
   return { composition: n, notes };
 }
 
+type Cut = Composition["layout"]["pov_cuts"][number];
+
+/** POV cuts move with the clip (they mark moments of the gameplay). A cut before the new start
+ * becomes a cut at 0 (its POV is what shows there); cuts at or after the new end go; a piece
+ * left shorter than 2.5 s is given to the piece before it (the first piece to the one after);
+ * neighbours on the same POV become one piece (the later cut goes). = rebase.py::_pov_cuts */
+function rebasePovCuts(cuts: Cut[], main: string, d: number, len: number, notes: RebaseNote[]): Cut[] {
+  type Seg = { a: number; b: number; sid: string; cid: string | null };
+  const raw: { a: number; b: number | null; sid: string; cid: string | null }[] = [];
+  let t = 0, sid = main, cid: string | null = null;
+  for (const x of cuts) {
+    raw.push({ a: t + d, b: x.at_ms + d, sid, cid });
+    t = x.at_ms; sid = x.source_id; cid = x.id;
+  }
+  raw.push({ a: t + d, b: null, sid, cid });
+  const kept: Seg[] = [];
+  for (const r of raw) {
+    const a = Math.max(0, r.a), b = r.b == null ? len : Math.min(len, r.b);
+    if (b > a) kept.push({ a, b, sid: r.sid, cid: r.cid });
+  }
+  const merge = (i: number, into: number) => {
+    kept[into]!.a = Math.min(kept[into]!.a, kept[i]!.a);
+    kept[into]!.b = Math.max(kept[into]!.b, kept[i]!.b);
+    kept.splice(i, 1);
+  };
+  for (;;) {
+    const same = kept.findIndex((k, i) => i > 0 && k.sid === kept[i - 1]!.sid);
+    if (same !== -1) { merge(same, same - 1); continue; }
+    const short = kept.findIndex((k) => k.b - k.a < POV_CUT_MIN_SEGMENT_MS);
+    if (short === -1 || kept.length === 1) break;
+    merge(short, short ? short - 1 : 1);
+  }
+  const out: Cut[] = kept.flatMap((k, i) => (k.cid != null && !(i === 0 && k.sid === main) ? [{ id: k.cid, at_ms: k.a, source_id: k.sid }] : []));
+  const at = new Map(out.map((x) => [x.id, x.at_ms]));
+  for (const x of cuts) {
+    if (!at.has(x.id)) notes.push({ what: "pov_cut", id: x.id, action: "dropped" });
+    else if (at.get(x.id) !== x.at_ms + d) notes.push({ what: "pov_cut", id: x.id, action: "moved" });
+  }
+  return out;
+}
+
 /** A note as a short sentence for the editor. */
 export function describeNote(x: RebaseNote): string {
   const where = x.variant ? ` (variant)` : "";
   const what: Record<string, string> = {
     caption: "caption line", overlay: "overlay", cold_open: "cold open", freeze: "freeze frame",
     replay: "replay", speed_ramp: "speed ramp", audio: "audio clip", music: "music", cover: "cover frame",
+    pov_cut: "POV cut",
   };
-  const verb = x.what === "audio" && x.action === "moved" ? "now starts at the clip start (it began before it)"
+  const verb = x.what === "pov_cut" && x.action === "moved" ? "moved to the clip start (it was before it)"
+    : x.what === "pov_cut" && x.action === "dropped" ? "removed (outside the new clip, or its piece became too short)"
+    : x.what === "audio" && x.action === "moved" ? "now starts at the clip start (it began before it)"
     : x.what === "audio" && x.action === "dropped" ? "is after the new clip end"
     : x.action === "dropped" ? "removed (outside the new clip)" : "shortened to fit the new clip";
   return `${what[x.what] ?? x.what} ${x.what === "cover" || x.what === "cold_open" ? "" : x.id + " "}${verb}${where}`;

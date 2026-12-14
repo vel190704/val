@@ -248,3 +248,129 @@ def test_a_sync_suggestion_that_was_not_applied():
     st, note = pov.sync_status("mate", 0, False, [{"offset_ms": -333, "sure": True,
                                                     "method": "replay_clock"}])
     assert st == "manual" and "differs from the last sync suggestion (-333 ms" in note
+
+
+# ---------- F4b: mid-clip switches ----------
+
+# the teammate covers main 6–20 s only (partial: dual and teammate-alone are blocked)
+PART = src("teammate POV", "mate", "m_mate", -6000, 14000, True, "sure", "teammate_pov")
+
+
+def cuts_for(me_obs=(), mate_obs=(), mate=PART, a=0, b=20000):
+    return rec(me_obs, mate_obs, (ME, mate), a, b)
+
+
+def test_a_switch_needs_the_teammates_own_evidence():
+    r = cuts_for([ob("b", 18000, "round_end", BANNER)], [hit("h", 4000)])  # main 10 s
+    assert r.layout == "main"
+    assert [(c["at_ms"], c["source_id"]) for c in r.cuts] == [(8500, "mate"), (13000, "me")]
+    first = r.cuts[0]
+    assert first["gain"] >= pov.T["cut_min_gain"] and first["evidence_ids"]
+    assert "health readout dropped" in first["reason"]
+    assert all(b["at_ms"] - a["at_ms"] >= pov.T["cut_spacing_ms"]
+               for a, b in zip(r.cuts, r.cuts[1:], strict=False))
+
+
+def test_unique_global_lines_never_switch():
+    kf = ob("k", 4000, "killfeed_entry", {"names_text": ["Alpha", "Bravo"]})
+    r = cuts_for([], [kf])
+    assert r.cuts == [] and "no switch justified" in r.cut_notes[0]
+    assert any("no evidence from its own HUD" in n for n in r.cut_notes)
+
+
+def test_no_switch_when_your_pov_already_tells_it():
+    r = cuts_for([hit("m", 10200)], [hit("h", 4000)])
+    assert r.cuts == []
+    assert any("already tells it" in n for n in r.cut_notes)
+
+
+def test_no_switch_into_uncovered_footage_or_without_sure_sync():
+    # evidence at main 6.5 s: the segment would start before the recording does
+    r = cuts_for([], [hit("h", 500)])
+    assert r.cuts == [] and any("does not cover" in n for n in r.cut_notes)
+    unsure = src("teammate POV", "mate", "m_mate", -6000, 14000, True, "manual", "teammate_pov")
+    r = cuts_for([], [hit("h", 4000)], unsure)
+    assert r.cuts == [] and any("sync manual" in n for n in r.cut_notes)
+
+
+def test_never_cut_inside_the_payoff_and_the_key_moment_stays_on_your_pov():
+    # banner at 12 s; teammate evidence at main 11 s (in the key moment)
+    r = cuts_for([ob("b", 12000, "round_end", BANNER)], [hit("h", 5000)])
+    k0, k1 = 11000, 13000
+    for c in r.cuts:
+        assert not (k0 < c["main_ms"] < k1)
+    assert r.cuts == [] and any("key moment" in n or "payoff" in n for n in r.cut_notes)
+
+
+def test_cuts_are_spaced_and_valid_for_the_schema():
+    from studio.schema import Composition
+
+    r = cuts_for([], [hit("h1", 2000), hit("h2", 4500), hit("h3", 11500)])
+    assert r.cuts
+    ts = [c["at_ms"] for c in r.cuts]
+    assert all(b - a >= pov.T["cut_spacing_ms"] for a, b in zip(ts, ts[1:], strict=False))
+    Composition.model_validate({  # the suggestion passes the schema's own checks
+        "project": {"id": "p"},
+        "sources": [{"id": "me", "path": "a.mp4"},
+                    {"id": "mate", "path": "b.mp4", "role": "teammate_pov"}],
+        "clip": {"source_id": "me", "in_ms": 0, "out_ms": 20000},
+        "layout": {"pov_cuts": [{"id": f"c{i}", "at_ms": c["at_ms"],
+                                 "source_id": c["source_id"]} for i, c in enumerate(r.cuts)]}})
+
+
+def test_cuts_are_on_the_window_clock():
+    r = cuts_for([], [hit("h", 4000)], a=2000, b=20000)
+    assert r.cuts[0]["main_ms"] == 8500 and r.cuts[0]["at_ms"] == 6500
+
+
+def test_segments_merge_but_never_across_the_key_moment():
+    r = cuts_for([], [hit("h1", 2000), hit("h2", 4500), hit("h3", 11500)])
+    assert [(c["at_ms"], c["source_id"]) for c in r.cuts] == [(6500, "mate")]  # one segment
+    assert r.cuts[0]["reason"].count("health readout") == 1
+    r = cuts_for([ob("b", 12000, "round_end", BANNER)], [hit("h1", 2000), hit("h2", 9500)])
+    assert r.layout == "main"
+    for c in r.cuts:
+        assert not (11000 < c["main_ms"] < 13000)  # on the edge is allowed
+    spans = list(zip(r.cuts[::2], r.cuts[1::2] + [None], strict=False))
+    assert all(not (a["main_ms"] < 11000 and (b is None or b["main_ms"] > 13000))
+               for a, b in spans)
+
+
+def test_cuts_through_the_api(storage):
+    """The recommendation carries cuts + notes; the preview lists every other recording with
+    its sync certainty; the server refuses invalid cuts and keeps valid ones."""
+    from fastapi.testclient import TestClient
+
+    from studio.api.main import create_app
+    from studio.db.models import JobType, MediaAsset
+    from studio.db.session import session_scope
+    from studio.worker import queue
+    from tests.test_incidents import _project_with_two_povs
+
+    pid, main_id, mate_id = _project_with_two_povs()
+    with session_scope() as s:
+        for mid in (main_id, mate_id):
+            m = s.get(MediaAsset, mid)
+            m.proxy_path = f"proxy/{mid}.mp4"
+            s.add(m)
+        s.commit()
+    with TestClient(create_app()) as c:
+        r = c.post(f"/api/projects/{pid}/pov/recommend", json={}).json()
+        assert r["cuts"] == [] and r["cut_notes"]
+        others = c.get(f"/api/projects/{pid}/preview").json()["preview"]["others"]
+        assert list(others) == ["pov2"] and others["pov2"]["sync"] == "manual"
+        assert others["pov2"]["offsetMs"] == -333 and others["pov2"]["durationMs"] == 30000
+        with session_scope() as s:
+            j = queue.enqueue(s, JobType.sync, {"project_id": pid, "source_id": "pov2"}, pid)
+            queue.finish(s, j.id, {"offset_ms": -333, "sure": True, "method": "replay_clock"})
+        assert c.get(f"/api/projects/{pid}/preview").json()["preview"]["others"]["pov2"][
+            "sync"] == "sure"
+        doc = c.get(f"/api/projects/{pid}/composition").json()
+        doc["layout"]["pov_cuts"] = [{"id": "c1", "at_ms": 1000, "source_id": "pov2"}]
+        assert c.put(f"/api/projects/{pid}/composition", json=doc).status_code == 422
+        main_src = doc["clip"]["source_id"]
+        doc["layout"]["pov_cuts"] = [{"id": "c1", "at_ms": 5000, "source_id": "pov2"},
+                                     {"id": "c2", "at_ms": 12000, "source_id": main_src}]
+        assert c.put(f"/api/projects/{pid}/composition", json=doc).status_code == 200
+        got = c.get(f"/api/projects/{pid}/composition").json()["layout"]["pov_cuts"]
+        assert [(x["at_ms"], x["source_id"]) for x in got] == [(5000, "pov2"), (12000, main_src)]

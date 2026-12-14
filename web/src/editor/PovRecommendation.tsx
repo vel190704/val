@@ -2,7 +2,7 @@ import { rebaseClip, type Composition } from "@studio/composition";
 import { useEffect, useState } from "react";
 import { api, fmtMs } from "../api";
 import type { Moment, MomentsResponse } from "./moments";
-import { applyPovChoice, CATEGORY_WORDS, describeChoice, dismissKey, isApplied, type PovRecommendation, type PovReport } from "./povChoice";
+import { applyPovChoice, applySuggestedCuts, CATEGORY_WORDS, cutsApplied, describeChoice, dismissKey, isApplied, type PovRecommendation, type PovReport } from "./povChoice";
 
 const SYNC_WORDS: Record<PovReport["sync"], string> = {
   main: "main recording", sure: "synced", unsure: "sync not sure", manual: "offset set by hand (unverified)", never: "never synced",
@@ -49,6 +49,17 @@ export function PovRecommendationCard({ projectId, comp, update, flush }: {
       setNotes([...r.notes, "Undo with ↶, or restore “before POV recommendation” in versions."]);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
+  const applyCuts = async () => {
+    if (!rec) return;
+    setBusy(true);
+    try {
+      await flush();
+      await api.post(`/projects/${projectId}/versions`, { label: "before POV recommendation" });
+      const r = applySuggestedCuts(comp, rec, rebaseClip);
+      update(() => r.composition);
+      setNotes([...r.notes, "Undo with ↶, or restore “before POV recommendation” in versions."]);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
   const dismissed = rec ? localStorage.getItem(dismissKey(projectId, rec)) === "1" : false;
   const sameWindow = rec && rec.window.in_ms === comp.clip.in_ms && rec.window.out_ms === comp.clip.out_ms;
 
@@ -79,6 +90,19 @@ export function PovRecommendationCard({ projectId, comp, update, flush }: {
               {dismissed ? "undismiss" : "dismiss"}</button>
             <button className="link small" onClick={() => setOpen(!open)}>{open ? "hide details" : "details"}</button>
           </div>
+          {(rec.cuts?.length ?? 0) > 0 && (
+            <div className="small" style={{ margin: "4px 0" }}>
+              <b>Suggested POV cuts</b> <span className="muted">(single-POV layout; times on the {sameWindow ? "clip" : "recommended window"})</span>
+              {rec.cuts!.map((x) => (
+                <div key={`${x.at_ms}-${x.source_id}`} title={x.evidence_ids.length ? `evidence: ${x.evidence_ids.join(", ")}` : undefined}>
+                  {(x.at_ms / 1000).toFixed(1)} s → {x.label}{x.gain ? ` · ${x.reason}` : ""}
+                </div>
+              ))}
+              <button className="small" disabled={busy || cutsApplied(comp, rec)} onClick={applyCuts}
+                title="saves a version first; one undo step">{cutsApplied(comp, rec) ? "cuts in place" : sameWindow ? "Apply cuts" : "Apply cuts (clip + cuts)"}</button>
+            </div>
+          )}
+          {(rec.cuts?.length ?? 0) === 0 && rec.cut_notes?.[0] && <p className="small muted">POV cuts: {rec.cut_notes[0]}</p>}
           {notes.map((n) => <p key={n} className="small muted">{n}</p>)}
           <p className="small muted">
             window {fmtMs(rec.window.in_ms)}–{fmtMs(rec.window.out_ms)}
@@ -109,6 +133,7 @@ export function PovRecommendationCard({ projectId, comp, update, flush }: {
           ))}
           {open && rec.blocked.map((b) => <p key={b} className="small muted">not recommended: {b}</p>)}
           {open && rec.notes.map((n) => <p key={n} className="small muted">{n}</p>)}
+          {open && (rec.cut_notes ?? []).slice((rec.cuts?.length ?? 0) === 0 ? 1 : 0).map((n) => <p key={n} className="small muted">POV cuts: {n}</p>)}
         </>
       )}
     </div>
