@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit -p .",
     "studio": "remotion studio src/entry.ts",
     "still": "remotion still src/entry.ts",
-    "test": "node --experimental-strip-types --no-warnings --test src/timeline.test.ts src/cleanup.test.ts src/qa.test.ts src/profanity.test.ts src/hud.test.ts src/beats.test.ts src/transitions.test.ts"
+    "test": "node --experimental-strip-types --no-warnings --test src/timeline.test.ts src/cleanup.test.ts src/qa.test.ts src/profanity.test.ts src/hud.test.ts src/beats.test.ts src/transitions.test.ts src/rebase.test.ts"
   },
   "dependencies": {
     "@fontsource/anton": "^5.3.1",

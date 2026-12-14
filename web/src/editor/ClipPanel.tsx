@@ -1,5 +1,5 @@
-import type { Composition } from "@studio/composition";
-import { useRef } from "react";
+import { describeNote, rebaseClip, type Composition } from "@studio/composition";
+import { useRef, useState } from "react";
 import { fmtMs, type Media } from "../api";
 import { TimeInput } from "./fields";
 import { MomentsFinder } from "./MomentsFinder";
@@ -18,28 +18,17 @@ export function ClipPanel({
   const len = comp.clip.out_ms - comp.clip.in_ms;
   const here = () => Math.round((video.current?.currentTime ?? 0) * 1000);
 
-  const setRange = (inMs: number, outMs: number) =>
-    update((c) => {
-      c.clip.in_ms = Math.max(0, Math.min(inMs, dur - 100));
-      c.clip.out_ms = Math.max(c.clip.in_ms + 100, Math.min(outMs, dur));
-      const newLen = c.clip.out_ms - c.clip.in_ms;
-      // captions live on the clip timeline: drop/trim those that would fall outside
-      c.captions.segments = c.captions.segments
-        .filter((s) => s.start_ms < newLen)
-        .map((s) => ({ ...s, end_ms: Math.min(s.end_ms, newLen) }))
-        .filter((s) => s.end_ms > s.start_ms);
-      // same for overlays and hooks, so a shorter clip still validates
-      c.overlays = c.overlays
-        .filter((o) => o.start_ms < newLen)
-        .map((o) => ({ ...o, end_ms: Math.min(o.end_ms, newLen) }))
-        .filter((o) => o.end_ms > o.start_ms);
-      const h = c.hooks;
-      h.freeze_frames = h.freeze_frames.filter((f) => f.at_ms < newLen);
-      h.replays = h.replays.filter((r) => r.to_ms <= newLen);
-      h.speed_ramps = h.speed_ramps.filter((r) => r.to_ms <= newLen);
-      if (h.cold_open && h.cold_open.to_ms > newLen) h.cold_open = null;
-      return c;
-    });
+  const [notes, setNotes] = useState<string[]>([]);
+  /** E2: a new clip moves captions, overlays, hooks, narration/sfx and music with its start
+   * (they stay on the same gameplay moment) and clips them to the new length. One undo step. */
+  const setRange = (inMs: number, outMs: number) => {
+    const i = Math.max(0, Math.min(inMs, dur - 100));
+    const o = Math.max(i + 100, Math.min(outMs, dur));
+    if (i === comp.clip.in_ms && o === comp.clip.out_ms) return;
+    const r = rebaseClip(comp, i, o);
+    setNotes(r.notes.map(describeNote));
+    update(() => r.composition);
+  };
 
   return (
     <div className="panel-body">
@@ -74,6 +63,16 @@ export function ClipPanel({
           length <b>{fmtMs(len)}</b> of {fmtMs(dur)}
         </span>
       </div>
+      <p className="muted small">
+        Captions, memes, hooks and sounds move with the clip's start, so they stay on the same moment.
+      </p>
+      {notes.length > 0 && (
+        <div className="warn small">
+          The last change ({notes.length}): {notes.slice(0, 6).join("; ")}
+          {notes.length > 6 ? ` … and ${notes.length - 6} more` : ""}. Undo (Ctrl+Z) brings them back.
+          <button className="link" onClick={() => setNotes([])}>ok</button>
+        </div>
+      )}
       <MomentsFinder mediaId={media.id}
         onSeek={(ms) => video.current && (video.current.currentTime = ms / 1000)}
         onUse={(a, b) => setRange(a, b)} />

@@ -1,0 +1,161 @@
+// Changing the clip (E2): everything on the clip timeline (0 = clip.in_ms) moves with the clip's
+// start so it stays on the same moment of the gameplay, then is clipped to the new length.
+// Mirrors backend/studio/rebase.py; pinned by rebase.cases.json (written by the Python tests).
+//
+// Which fields move (by meaning, not by name):
+// - clip time, shifted: caption segments + word times, every overlay, hooks (cold open, freezes,
+//   replays, speed ramps, also in each variant), narration/sfx audio tracks, music start
+//   (when it would start before the clip, the music file is skipped forward instead, so the
+//   beat stays on the same moment).
+// - source time, unchanged: source + speaker tracks (seek = clip.in_ms + sync offset), the
+//   sources' sync offsets, cleanup, music.source_offset_ms / beat_offset_ms (file times).
+// - output time: publish.cover_ms is mapped back through the old edit list's main pass and
+//   forward through the new one (cleared when that moment is no longer in the Short).
+// Integer arithmetic only, so moving the start back and forth never drifts.
+import { buildEditList } from "./timeline.ts";
+import type { Composition } from "./types.generated";
+
+export type RebaseAction = "dropped" | "trimmed" | "moved";
+export interface RebaseNote {
+  /** caption | overlay | cold_open | freeze | replay | speed_ramp | audio | music | cover */
+  what: string;
+  id: string;
+  action: RebaseAction;
+  /** variant id when the item belongs to a hook variant */
+  variant?: string;
+}
+
+const MIN = { cold_open: 300, replay: 200, speed_ramp: 100 } as const;
+
+/** [a, b] shifted by d and clipped to [0, len]; null when nothing (or less than `min`) is left. */
+function span(a: number, b: number, d: number, len: number, min = 1): { a: number; b: number; cut: boolean } | null {
+  const a2 = a + d, b2 = b + d;
+  const ca = Math.max(0, a2), cb = Math.min(len, b2);
+  if (cb - ca < min) return null;
+  return { a: ca, b: cb, cut: ca !== a2 || cb !== b2 };
+}
+
+type Hooks = Composition["hooks"];
+
+function rebaseHooks(h: Hooks, d: number, len: number, notes: RebaseNote[], variant?: string): Hooks {
+  const note = (what: string, id: string, action: RebaseAction) => notes.push(variant ? { what, id, action, variant } : { what, id, action });
+  const out: Hooks = { ...h };
+  if (h.cold_open) {
+    const s = span(h.cold_open.from_ms, h.cold_open.to_ms, d, len, MIN.cold_open);
+    if (!s) note("cold_open", "cold_open", "dropped");
+    else if (s.cut) note("cold_open", "cold_open", "trimmed");
+    out.cold_open = s ? { ...h.cold_open, from_ms: s.a, to_ms: s.b } : null;
+  }
+  out.freeze_frames = [];
+  for (const f of h.freeze_frames) {
+    const t = f.at_ms + d;
+    if (t < 0 || t >= len) note("freeze", f.id, "dropped");
+    else out.freeze_frames.push({ ...f, at_ms: t });
+  }
+  out.replays = [];
+  for (const r of h.replays) {
+    const s = span(r.from_ms, r.to_ms, d, len, MIN.replay);
+    if (!s) note("replay", r.id, "dropped");
+    else {
+      if (s.cut) note("replay", r.id, "trimmed");
+      out.replays.push({ ...r, from_ms: s.a, to_ms: s.b });
+    }
+  }
+  out.speed_ramps = [];
+  for (const r of h.speed_ramps) {
+    const s = span(r.from_ms, r.to_ms, d, len, MIN.speed_ramp);
+    if (!s) note("speed_ramp", r.id, "dropped");
+    else {
+      if (s.cut) note("speed_ramp", r.id, "trimmed");
+      out.speed_ramps.push({ ...r, from_ms: s.a, to_ms: s.b });
+    }
+  }
+  return out;
+}
+
+/** Clip time of an output moment if it is in the main pass (else null). */
+function mainClipTime(c: Composition, outMs: number): number | null {
+  const el = buildEditList(c.hooks, c.clip.out_ms - c.clip.in_ms);
+  const p = el.pieces.find((x) => x.kind === "main" && outMs >= x.out_start_ms && outMs < x.out_end_ms);
+  return p ? p.src_start_ms + Math.floor((outMs - p.out_start_ms) * p.speed) : null;
+}
+
+/** Output time of a clip moment in the main pass (else null). */
+function mainOutTime(c: Composition, clipMs: number): number | null {
+  const el = buildEditList(c.hooks, c.clip.out_ms - c.clip.in_ms);
+  const p = el.pieces.find((x) => x.kind === "main" && clipMs >= x.src_start_ms && clipMs < x.src_end_ms);
+  if (!p) return null;
+  return p.speed === 0 ? p.out_start_ms : p.out_start_ms + Math.floor((clipMs - p.src_start_ms) / p.speed);
+}
+
+/** `c` with the clip set to [inMs, outMs] and every clip-timeline item rebased. */
+export function rebaseClip(c: Composition, inMs: number, outMs: number): { composition: Composition; notes: RebaseNote[] } {
+  const d = c.clip.in_ms - inMs; // new clip time = old clip time + d
+  const len = outMs - inMs;
+  const notes: RebaseNote[] = [];
+  const n: Composition = structuredClone(c);
+  n.clip = { ...c.clip, in_ms: inMs, out_ms: outMs };
+
+  n.captions.segments = [];
+  for (const seg of c.captions.segments) {
+    const s = span(seg.start_ms, seg.end_ms, d, len);
+    if (!s) { notes.push({ what: "caption", id: seg.id, action: "dropped" }); continue; }
+    // a word stays when its middle is inside the new clip (2x to stay in integers)
+    const words = seg.words
+      .filter((w) => w.s + w.e + 2 * d >= 0 && w.s + w.e + 2 * d < 2 * len)
+      .map((w) => ({ ...w, s: Math.max(0, w.s + d), e: Math.min(len, w.e + d) }));
+    if (seg.words.length && !words.length) { notes.push({ what: "caption", id: seg.id, action: "dropped" }); continue; }
+    const lost = words.length < seg.words.length;
+    if (s.cut || lost) notes.push({ what: "caption", id: seg.id, action: "trimmed" });
+    n.captions.segments.push({ ...seg, start_ms: s.a, end_ms: s.b, words, text: lost ? words.map((w) => w.w).join(" ") : seg.text });
+  }
+
+  n.overlays = [];
+  for (const o of c.overlays) {
+    const s = span(o.start_ms, o.end_ms, d, len);
+    // a sound effect has no "start partway" (it would play from its start, shifted)
+    if (!s || (o.type === "sfx" && o.start_ms + d < 0)) { notes.push({ what: "overlay", id: o.id, action: "dropped" }); continue; }
+    if (s.cut) notes.push({ what: "overlay", id: o.id, action: "trimmed" });
+    n.overlays.push({ ...o, start_ms: s.a, end_ms: s.b });
+  }
+
+  n.hooks = rebaseHooks(c.hooks, d, len, notes);
+  n.variants = c.variants.map((v) => ({ ...v, hooks: rebaseHooks(v.hooks, d, len, notes, v.id) }));
+
+  n.audio.tracks = c.audio.tracks.map((t) => {
+    if (t.kind === "source" || t.kind === "speaker") return t; // source time
+    const st = t.start_ms + d;
+    if (st < 0) notes.push({ what: "audio", id: t.id, action: "moved" }); // starts at the clip start now
+    else if (st >= len) notes.push({ what: "audio", id: t.id, action: "dropped" }); // kept, but after the end: silent
+    return { ...t, start_ms: Math.max(0, st) };
+  });
+
+  const m = c.audio.music;
+  if (m) {
+    const st = m.start_ms + d;
+    // before the clip: skip that much of the file instead, so the music stays on the same moment
+    n.audio.music = st >= 0 ? { ...m, start_ms: st } : { ...m, start_ms: 0, source_offset_ms: m.source_offset_ms - st };
+  }
+
+  if (c.publish.cover_ms != null) {
+    const ct = mainClipTime(c, c.publish.cover_ms);
+    const nt = ct == null ? null : ct + d;
+    const out = nt == null || nt < 0 || nt >= len ? null : mainOutTime(n, nt);
+    if (out == null) notes.push({ what: "cover", id: "cover", action: "dropped" });
+    n.publish = { ...c.publish, cover_ms: out };
+  }
+  return { composition: n, notes };
+}
+
+/** A note as a short sentence for the editor. */
+export function describeNote(x: RebaseNote): string {
+  const where = x.variant ? ` (variant)` : "";
+  const what: Record<string, string> = {
+    caption: "caption line", overlay: "overlay", cold_open: "cold open", freeze: "freeze frame",
+    replay: "replay", speed_ramp: "speed ramp", audio: "audio clip", music: "music", cover: "cover frame",
+  };
+  const verb = x.what === "audio" && x.action === "moved" ? "now starts at the clip start (it began before it)"
+    : x.what === "audio" && x.action === "dropped" ? "is after the new clip end"
+    : x.action === "dropped" ? "removed (outside the new clip)" : "shortened to fit the new clip";
+  return `${what[x.what] ?? x.what} ${x.what === "cover" || x.what === "cold_open" ? "" : x.id + " "}${verb}${where}`;
+}

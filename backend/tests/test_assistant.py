@@ -95,6 +95,13 @@ def test_protected_fields_are_checked_on_the_result():
     assert asst.protected_changes(d, after) == ["tracks"]
     after = apply_patch(d, [{"op": "replace", "path": "/profanity/bleep", "value": "tone"}])
     assert asst.protected_changes(d, after) == ["profanity"]
+    # E2: the clip start is the Clip step's (it rebases every timed item); the end may change
+    clip = d["clip"]
+    after = apply_patch(d, [{"op": "replace", "path": "/clip/in_ms", "value": clip["in_ms"] + 300}])
+    assert asst.protected_changes(d, after) == ["clip_start"]
+    after = apply_patch(d, [{"op": "replace", "path": "/clip/out_ms",
+                             "value": clip["out_ms"] - 300}])
+    assert asst.protected_changes(d, after) == []
 
 
 def test_parse_reply_tolerates_fences_and_rejects_junk():

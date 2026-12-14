@@ -14,3 +14,4 @@ export { boxesDuring, compositionQa, fmtMs, type QaInput, type QaKind, type QaWa
 export { freeSpot, hudZones, type HudZone, type SrcInfo } from "./hud.ts";
 export { isProfane, maskText } from "./profanity.ts";
 export { beatGridOut, nearestBeat, snapMusicOffset, snapZoomPunches } from "./beats.ts";
+export { describeNote, rebaseClip, type RebaseNote } from "./rebase.ts";
