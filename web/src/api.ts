@@ -123,6 +123,13 @@ export class ApiError extends Error {
   }
 }
 
+export interface LibraryDependents {
+  projects: { id: string; title: string }[];
+  presets: { id: string; name: string }[];
+  versions: { id: string; project_id: string; project_title: string; label: string; auto: boolean; created_at: string }[];
+  brand_kit: { id: string; name: string }[];
+}
+
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
@@ -175,6 +182,8 @@ export const api = {
   libraryUpdate: (id: string, body: Partial<Omit<LibraryItem, "tags">> & { tags?: string }) =>
     req<LibraryItem>("PATCH", `/library/${id}`, body),
   libraryDelete: (id: string) => req<void>("DELETE", `/library/${id}`),
+  /** E4: what still uses a library item (deleting is refused until nothing does) */
+  libraryDependents: (id: string) => req<LibraryDependents>("GET", `/library/${id}/dependents`),
   players: () => req<Player[]>("GET", "/players"),
   createPlayer: (b: { username: string; is_friend?: boolean; main_agent_id?: string | null }) => req<Player>("POST", "/players", b),
   updatePlayer: (id: string, b: Partial<Player>) => req<Player>("PATCH", `/players/${id}`, b),

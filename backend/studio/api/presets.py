@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
 from studio import compose, presets, services
-from studio.db.models import Preset
+from studio.db.models import LibraryItem, Preset
 from studio.db.session import get_session
 
 router = APIRouter(tags=["presets"])
@@ -20,6 +20,7 @@ class PresetOut(BaseModel):
     name: str
     parts: list[str]
     created_at: datetime
+    notes: list[str] = []  # on save: what was left out (project-only files, E4)
 
     @classmethod
     def of(cls, p: Preset) -> PresetOut:
@@ -64,15 +65,17 @@ def create(body: PresetIn, s: Session = Depends(get_session)):
     proj = services.get_project(s, body.project_id)
     if not proj.composition:
         raise HTTPException(409, "this project has no edit yet")
+    notes: list[str] = []
+    lib = set(s.exec(select(LibraryItem.id)))
     try:
-        data = presets.capture(proj.composition, body.parts)
+        data = presets.capture(proj.composition, body.parts, library_ids=lib, notes=notes)
     except presets.PresetError as e:
         raise HTTPException(422, str(e)) from e
     p = Preset(name=body.name.strip(), data=data)
     s.add(p)
     s.commit()
     s.refresh(p)
-    return PresetOut.of(p)
+    return PresetOut.of(p).model_copy(update={"notes": notes})
 
 
 @router.patch("/presets/{preset_id}", response_model=PresetOut)
@@ -98,12 +101,13 @@ def apply(project_id: str, preset_id: str, body: ApplyIn, s: Session = Depends(g
     pr = _preset(s, preset_id)
     if not proj.composition:
         raise HTTPException(409, "set up the project's clip first")
+    notes: list[str] = []
     try:
-        doc = presets.apply(proj.composition, pr.data, body.parts)
+        doc = presets.apply(proj.composition, pr.data, body.parts, notes=notes)
         c = compose.validate_for_project(s, project_id, doc)
     except presets.PresetError as e:
         raise HTTPException(422, str(e)) from e
     except compose.CompositionInvalid as e:
         raise HTTPException(422, f"the preset doesn't fit this project: {e}") from e
     compose.save_composition(s, proj, c, snapshot=f"before preset “{pr.name}”")
-    return c.model_dump(mode="json")
+    return {"composition": c.model_dump(mode="json"), "notes": notes}

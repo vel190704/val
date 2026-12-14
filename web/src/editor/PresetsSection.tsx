@@ -38,9 +38,10 @@ export function PresetsSection({ projectId, flush, replace }: { projectId: strin
                   <label key={k}><input type="checkbox" checked={only.has(k)} onChange={() => setOnly(toggle(only, k))} /> {label(k)}</label>
                 ))}
                 <button className="small" disabled={!only.size} onClick={() => run(async () => {
-                  replace(await api.post<Composition>(`/projects/${projectId}/presets/${p.id}/apply`, { parts: [...only] }));
+                  const r = await api.post<{ composition: Composition; notes: string[] }>(`/projects/${projectId}/presets/${p.id}/apply`, { parts: [...only] });
+                  replace(r.composition);
                   setOpen(null);
-                  setMsg(`Applied “${p.name}” (the edit before is in Versions; ↶ undo works too).`);
+                  setMsg(`Applied “${p.name}” (the edit before is in Versions; ↶ undo works too).${r.notes.length ? " " + r.notes.join(". ") + "." : ""}`);
                 })}>apply {only.size === p.parts.length ? "all" : `${only.size} part${only.size > 1 ? "s" : ""}`}</button>
               </div>
             )}
@@ -55,12 +56,12 @@ export function PresetsSection({ projectId, flush, replace }: { projectId: strin
           {Object.entries(parts.data).map(([k, l]) => (
             <label key={k}><input type="checkbox" checked={pick.has(k)} onChange={() => setPick(toggle(pick, k))} /> {l}</label>
           ))}
-          <p className="muted small">Left out automatically: the recordings, which players the POV tags name, caption text, the clip and hooks.</p>
+          <p className="muted small">Left out automatically: the recordings, which players the POV tags name, caption text, the clip and hooks, and files that belong only to this project (a preset uses library files only).</p>
           <button className="small" disabled={!name.trim() || !pick.size} onClick={() => run(async () => {
-            await api.post("/presets", { name: name.trim(), project_id: projectId, parts: [...pick] });
+            const r = await api.post<Preset & { notes: string[] }>("/presets", { name: name.trim(), project_id: projectId, parts: [...pick] });
             setSaving(false);
             setName("");
-            setMsg("Preset saved.");
+            setMsg(`Preset saved.${r.notes.length ? " " + r.notes.join(". ") + "." : ""}`);
           })}>save preset</button>
         </div>
       )}

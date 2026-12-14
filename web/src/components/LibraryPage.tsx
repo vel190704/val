@@ -141,7 +141,7 @@ function ItemRow({ it, onChange, onDelete }: { it: LibraryItem; onChange: (it: L
         ) : (
           <>
             <button className="secondary" onClick={() => setEdit(true)}>Edit</button>
-            <button className="link small danger" onClick={() => confirm(`Delete ${it.name} from the library?`) && onDelete()}>delete</button>
+            <button className="link small danger" onClick={onDelete}>delete</button>
           </>
         )}
       </div>
@@ -154,8 +154,10 @@ export function LibraryPage() {
   const [q, setQ] = useState("");
   const { data, error, reload } = useLoad(() => api.library(kind || undefined, q || undefined), [kind, q]);
   const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState<LibraryItem | null>(null);
   return (
     <div>
+      {deleting && <DeleteItem it={deleting} onDone={() => { setDeleting(null); reload(); }} />}
       <div className="row between">
         <h1>Asset library</h1>
         <button onClick={() => setAdding((a) => !a)}>{adding ? "Close" : "Add to library"}</button>
@@ -179,9 +181,65 @@ export function LibraryPage() {
       {data && data.length === 0 && <p className="muted">Nothing here yet.</p>}
       <ul className="lib-list">
         {data?.map((it) => (
-          <ItemRow key={it.id} it={it} onChange={reload} onDelete={async () => { await api.libraryDelete(it.id); reload(); }} />
+          <ItemRow key={it.id} it={it} onChange={reload} onDelete={() => setDeleting(it)} />
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** E4: a library file is deleted only when nothing uses it any more. Shows what does, with the
+ * fixes that can be done here (delete old saved versions / a preset); projects and the brand
+ * kit are changed where they are edited. */
+function DeleteItem({ it, onDone }: { it: LibraryItem; onDone: () => void }) {
+  const { data: deps, error, reload } = useLoad(() => api.libraryDependents(it.id), [it.id]);
+  const [msg, setMsg] = useState<string | null>(null);
+  const run = async (fn: () => Promise<unknown>) => {
+    setMsg(null);
+    try { await fn(); reload(); } catch (e) { setMsg((e as Error).message); }
+  };
+  if (error) return <div className="panel error">{error}</div>;
+  if (!deps) return <div className="panel muted">Checking where {it.name} is used…</div>;
+  const used = deps.projects.length + deps.presets.length + deps.versions.length + deps.brand_kit.length;
+  return (
+    <div className="panel">
+      <h3>Delete “{it.name}”?</h3>
+      {used === 0 ? (
+        <p>Nothing uses it. The file is removed from the library for good.</p>
+      ) : (
+        <>
+          <p className="warn">It is still used, so it can't be deleted yet: these would break (a project that no longer validates, a preset or version that can't be applied).</p>
+          {deps.projects.length > 0 && (
+            <div>
+              <b>Projects</b> (remove it in the editor):
+              <ul>{deps.projects.map((p) => <li key={p.id}><a href={`#/p/${p.id}`}>{p.title}</a></li>)}</ul>
+            </div>
+          )}
+          {deps.presets.length > 0 && (
+            <div>
+              <b>Presets</b>:
+              <ul>{deps.presets.map((p) => (
+                <li key={p.id}>{p.name} <button className="link small danger" onClick={() => confirm(`Delete the preset “${p.name}”?`) && run(() => api.del(`/presets/${p.id}`))}>delete preset</button></li>
+              ))}</ul>
+            </div>
+          )}
+          {deps.versions.length > 0 && (
+            <div>
+              <b>Saved versions</b> ({deps.versions.length}, in {[...new Set(deps.versions.map((v) => v.project_title))].join(", ")})
+              <button className="link small danger" onClick={() => confirm(`Delete ${deps.versions.length} saved version(s) that use it? You can't restore them afterwards.`) && run(async () => { for (const v of deps.versions) await api.del(`/versions/${v.id}`); })}>
+                delete these versions
+              </button>
+            </div>
+          )}
+          {deps.brand_kit.length > 0 && <p><b>Brand kit</b>: change it on the <a href="#/brand">Brand kit</a> page.</p>}
+        </>
+      )}
+      {msg && <p className="error">{msg}</p>}
+      <div className="row">
+        <button className="danger" disabled={used > 0} onClick={() => run(async () => { await api.libraryDelete(it.id); onDone(); })}>Delete from the library</button>
+        <button className="secondary" onClick={onDone}>Cancel</button>
+        {used > 0 && <button className="link small" onClick={reload}>check again</button>}
+      </div>
     </div>
   );
 }

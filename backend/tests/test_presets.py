@@ -85,7 +85,7 @@ def test_preset_api_round_trip(client, project):  # noqa: F811
     c["transition"] = {"style": "cut"}
     c["intro"] = {"style": "none"}
     client.put(f"/api/projects/{pid}/composition", json=c)
-    out = client.post(f"/api/projects/{pid}/presets/{p['id']}/apply", json={}).json()
+    out = client.post(f"/api/projects/{pid}/presets/{p['id']}/apply", json={}).json()["composition"]
     assert out["transition"]["style"] == "dip" and out["intro"]["text"] == "no way"
     vs = client.get(f"/api/projects/{pid}/versions").json()
     assert vs[0]["label"] == "before preset “Dip”"

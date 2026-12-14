@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from studio import compose, library, services
+from studio import compose, library, references, services
 from studio.api.fs import ensure_under_roots
 from studio.db.models import LibraryItem
 from studio.db.session import get_session
@@ -157,9 +157,22 @@ def analyse(item_id: str, s: Session = Depends(get_session)):
         raise HTTPException(422, str(e)) from e
 
 
+@router.get("/library/{item_id}/dependents")
+def dependents(item_id: str, s: Session = Depends(get_session)) -> dict:
+    """Projects, presets, saved versions and the brand kit that still use the item (E4)."""
+    library.get_item(s, item_id)
+    return references.dependents(s, item_id)
+
+
 @router.delete("/library/{item_id}", status_code=204)
 def delete(item_id: str, s: Session = Depends(get_session)):
-    library.delete_item(s, library.get_item(s, item_id))
+    """Refused (409, with the list) while anything still uses the item (E4)."""
+    it = library.get_item(s, item_id)
+    deps = references.dependents(s, item_id)
+    if references.in_use(deps):
+        raise HTTPException(409, {"message": f"{it.name} is {references.describe(deps)}",
+                                  "dependents": deps})
+    library.delete_item(s, it)
 
 
 @router.get("/library/{item_id}/file")
