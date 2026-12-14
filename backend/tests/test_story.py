@@ -11,7 +11,7 @@ def build(facts=(), refs=(), clip=(0, 20000), edges=None, dur=60000, comms=False
     c["clip"] = {"in_ms": clip[0], "out_ms": clip[1], "edges": edges or [
         {"edge": "in", "basis": "evidence", "reason": "the setup"},
         {"edge": "out", "basis": "heuristic", "reason": "2 s after the last event"}]}
-    c["event_confidence"], c["entertainment"]["score"] = 0.8, 0.6
+    c["event_confidence"], c["entertainment"]["score"] = 0.8, 60
     return story.plan(c, cx.describe(c, incs), main_duration_ms=dur, comms_scanned=comms,
                       transcript=False)
 

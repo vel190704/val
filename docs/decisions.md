@@ -764,7 +764,7 @@ Roadmap order: G1 (story) before F7 (proposals), so F7 can bundle a story plan w
 - **Fast-forward 2×** over stretches of ≥ 5 s between the context and the payoff with no evidence of any kind. When comms weren't scanned the reason says to check nobody talks there.
 - **Loop ending** on unless the Short ends on a reaction (looping would cut it mid-line).
 
-**API:** `POST /projects/{id}/story/suggest` (read-only) returns the best 3 plans (0.5 × event confidence + 0.5 × entertainment). `moment_candidates()` is now shared by the meme, audio and story suggestions.
+**API:** `POST /projects/{id}/story/suggest` (read-only) returns the best 3 plans (0.5 × event confidence + 0.5 × entertainment ÷ 100, F3 scores 0–100). `moment_candidates()` is now shared by the meme, audio and story suggestions.
 
 **UI (Hooks step, *Story* card):** per plan:
 - the sections as a line (heuristic ones greyed, reasons / evidence on hover);
@@ -784,3 +784,35 @@ Roadmap order: G1 (story) before F7 (proposals), so F7 can bundle a story plan w
 - The replay uses the same POV (an alternate-angle replay is G2).
 - Buildup/context are spans, not chosen shots.
 - Targets are rules of thumb, not learned (I1).
+
+## D-052 — F7: proposals (2026-12-14)
+
+**`studio/proposal.py`:** one editable proposal per strong moment (best 3, ranked like G1), assembled only from what the earlier phases produce. Nothing new is guessed.
+- **Header:** the incident summaries with evidence ids, the candidate's strongest evidence, event confidence (F2), entertainment (F3, shown 0–1), mood.
+- **Clip + hooks + ending:** the G1 story plan.
+- **POV arrangement:** F4's recommendation for the proposal's window, only with more than one recording.
+- **Meme:** F5's top match. **Music / beat alignment / drop / SFX / level:** F6. Only the best music is included; alternatives stay in the Audio step.
+- **Transition style** for the switches the hooks create, only when the transition is still a plain cut: hype → zoom, comedic → flash, tense → dip.
+- **Title** (intro `title_slam`) **only from a banner that was on screen** (CLUTCH, ACE, TEAM ACE, FLAWLESS, THRIFTY). An inferred moment gets no title, and the reason says why.
+- **Captions** are never written: the proposal says whether the clip's lines are a transcript (they stay as heard), typed, or missing ("transcribe the comms").
+- **Uncertainty**, gathered in one list: the candidate's uncertain notes, the context notes, the story's missing sections, and the meme / audio / POV notes.
+
+Every item is computed on the proposal's clip (the composition rebased to it in memory), so clip times are right once the clip is taken. Items timed on that clip carry `needs_clip`.
+
+**API:** `POST /projects/{id}/proposals` (read-only).
+
+**UI (AI edit step, *Proposals* above the chat):** per proposal, the header, the evidence (collapsed), the items with a checkbox, first reason and warnings (licence, conflicts, reasons on hover), the captions line, and the uncertainty (collapsed). Everything starts ticked except a music change when the Short already has music; replacing it asks first. *Apply* saves a version and applies the ticked items in a safe order (clip → hooks → layout → meme → audio → transition → title) as one `update()`:
+- clip-timed items without the clip are refused;
+- a drop / alignment without music is refused.
+
+Memes are placed with the same free-spot search as in the Memes step (`memePlacer`, now shared). `proposalChoice.ts` is pure and tested.
+
+**Real footage** (scratch copy): one proposal over 0–14.5 s, mood comedic, event 98 %, entertainment 22 %. Items:
+- hooks: teaser 12.8–14.5 s + loop;
+- layout: your POV (75 usefulness, wins ties);
+- a music drop on the payoff (needs music);
+- a flash transition.
+
+No title: the close call is inferred. No meme or music: the library has none that fit, and the uncertainty says so. Captions: "typed, not transcribed".
+
+**Fixed on the way:** F3's entertainment score is 0–100; G1's ranking now divides it by 100 (it was mixing scales).

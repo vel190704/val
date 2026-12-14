@@ -456,3 +456,57 @@ def suggest_story(project_id: str, s: Session = Depends(get_session)) -> dict:
     return {"plans": [x.to_dict() for x in plans[:3]], "notes": notes,
             "has_hooks": bool(c.hooks.cold_open or c.hooks.freeze_frames or c.hooks.replays
                               or c.hooks.speed_ramps)}
+
+
+@router.post("/projects/{project_id}/proposals")
+def proposals(project_id: str, s: Session = Depends(get_session)) -> dict:
+    """F7: one editable proposal per strong moment (story, POV, memes, audio, transition, title,
+    captions, confidence and uncertainty). Read-only; items are accepted one by one."""
+    from sqlmodel import col
+
+    from studio import audio_suggest as au
+    from studio import compose, memes, proposal, story
+    from studio.analysis import context as cx
+    from studio.analysis import pov
+    from studio.db.models import Project
+
+    p = services.get_project(s, project_id)
+    c = compose.get_composition(p)
+    if c is None:
+        raise HTTPException(409, "pick a clip first")
+    m = moment_candidates(s, project_id, c)
+    g = m["g"]
+    main = next((x for x in g["sources"] if x.source_id == c.clip.source_id), None)
+    dur = getattr(main, "duration_ms", None) or c.clip.out_ms
+    srcs = store.pov_sources(s, project_id, c, g)
+
+    def pov_for(a: int, b: int) -> dict | None:
+        return pov.recommend(srcs, g["obs"], a, b, []).to_dict() if len(srcs) > 1 else None
+
+    others = s.exec(select(Project).where(Project.id != project_id)
+                    .order_by(col(Project.updated_at).desc()).limit(RECENT_SHORTS)).all()
+    docs = [o.composition for o in others if o.composition]
+    recent = memes.usage_counts(docs)
+    music_recent: dict[str, int] = {}
+    for d in docs:
+        a = (d.get("audio") or {}).get("music") or {}
+        if a.get("asset_id"):
+            music_recent[a["asset_id"]] = music_recent.get(a["asset_id"], 0) + 1
+    meme_lib = memes.library_infos(s)
+    music_lib, sfx_lib = au.music_infos(s), memes.library_infos(s, ("sfx",))
+    fam = m["families"]
+    scored = []
+    for x in m["cands"]:
+        ctx = cx.describe(x, m["incs"], fam)
+        sp = story.plan(x, ctx, main_duration_ms=dur, comms_scanned=fam["comms"] == "scanned",
+                        transcript=bool(fam["transcript"]))
+        scored.append((sp.score, x, ctx))
+    scored.sort(key=lambda t: -t[0])
+    out = [proposal.build(x, ctx, m["incs"], c, main_duration_ms=dur, families=fam,
+                          pov_for=pov_for, meme_lib=meme_lib, music_lib=music_lib,
+                          sfx_lib=sfx_lib, used_recently=recent, music_recent=music_recent)
+           for _, x, ctx in scored[:3]]
+    notes = m["notes"]
+    if not out:
+        notes.append("no moment candidates yet: scan the HUD (Clip step) to find what happened")
+    return {"proposals": [x.to_dict() for x in out], "notes": notes}

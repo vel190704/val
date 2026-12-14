@@ -281,7 +281,7 @@ def plan(cand: dict, ctx: MomentContext, *, main_duration_ms: int, comms_scanned
     decisions.append(Decision("duration", f"{out_len / 1000:.1f} s ({fit})",
                               f"a {mood or 'general'} Short works best at {lo_s}–{hi_s} s",
                               "heuristic"))
-    ent = (cand.get("entertainment") or {}).get("score") or 0
+    ent = ((cand.get("entertainment") or {}).get("score") or 0) / 100  # F3 scores 0–100
     score = round(0.5 * (cand.get("event_confidence") or 0) + 0.5 * ent, 3)
     order = ["hook", "context", "buildup", "payoff", "punchline", "reaction", "ending"]
     sections.sort(key=lambda s: order.index(s.section))

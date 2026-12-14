@@ -7,6 +7,26 @@ import { LibraryPicker } from "./LibraryPicker";
 import { MemeSuggestions } from "./MemeSuggestions";
 
 type Update = (fn: (c: Composition) => Composition) => void;
+type Hud = { mainSrc: SrcInfo | null; secondSrc: SrcInfo | null };
+
+/** Where a new meme goes: the nearest spot off the HUD, YouTube's buttons and whatever else is
+ * on screen then (shared by the Memes step and the proposals). */
+export function memePlacer(comp: Composition, hud: Hud, lib: LibraryItem[]) {
+  const zones = hudZones(comp.layout, hud.mainSrc, hud.secondSrc);
+  /** the meme's box on the canvas (height from the file's aspect; video 16:9, unknown square) */
+  const box = (m: Meme) => {
+    const it = lib.find((i) => i.id === m.asset_id);
+    const asp = it?.width && it?.height ? it.width / it.height : it?.kind === "meme_video" ? 16 / 9 : 1;
+    const w = 1080 * m.scale, h = w / asp;
+    return { x: m.x * 1080 - w / 2, y: m.y * 1920 - h / 2, w, h };
+  };
+  const spotFor = (c: Composition, m: Meme) => {
+    const b = box(m);
+    const p = freeSpot(b, zones, boxesDuring(c, m.id, hud));
+    return p ? { x: +(p.cx / 1080).toFixed(3), y: +(p.cy / 1920).toFixed(3) } : null;
+  };
+  return { zones, box, spotFor, place: (c: Composition, m: Meme) => (zones.length ? spotFor(c, m) : null) };
+}
 const uid = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;
 
 /** Memes (images / short videos) and sound effects from the library, placed at clip times. */
@@ -23,20 +43,7 @@ export function MemesPanel({ comp, update, playheadMs, seek, hud, projectId, flu
   const sfx = comp.overlays.filter((o): o is Sfx => o.type === "sfx");
   const setOv = (id: string, patch: Record<string, unknown>) =>
     update((c) => ((c.overlays = c.overlays.map((o) => (o.id === id ? ({ ...o, ...patch } as typeof o) : o))), c));
-  const zones = hudZones(comp.layout, hud.mainSrc, hud.secondSrc);
-  /** the meme's box on the canvas (height from the file's aspect; video 16:9, unknown square) */
-  const box = (m: Meme) => {
-    const it = (lib.data ?? []).find((i) => i.id === m.asset_id);
-    const asp = it?.width && it?.height ? it.width / it.height : it?.kind === "meme_video" ? 16 / 9 : 1;
-    const w = 1080 * m.scale, h = w / asp;
-    return { x: m.x * 1080 - w / 2, y: m.y * 1920 - h / 2, w, h };
-  };
-  /** nearest spot off the HUD, YouTube's buttons and whatever else is on screen then */
-  const spotFor = (c: Composition, m: Meme) => {
-    const b = box(m);
-    const p = freeSpot(b, zones, boxesDuring(c, m.id, hud));
-    return p ? { x: +(p.cx / 1080).toFixed(3), y: +(p.cy / 1920).toFixed(3) } : null;
-  };
+  const { zones, spotFor } = memePlacer(comp, hud, lib.data ?? []);
   const remove = (id: string) => update((c) => ((c.overlays = c.overlays.filter((o) => o.id !== id)), c));
   const add = (it: LibraryItem) => {
     const a = Math.max(0, Math.min(clip - 200, playheadMs()));

@@ -10,6 +10,7 @@ import { ClipPanel } from "./ClipPanel";
 import { HooksPanel } from "./HooksPanel";
 import { LayoutPanel } from "./LayoutPanel";
 import { MemesPanel } from "./MemesPanel";
+import { ProposalsPanel } from "./ProposalsPanel";
 import { NarrationPanel } from "./NarrationPanel";
 import { Preview } from "./Preview";
 import { RenderPanel } from "./RenderPanel";
@@ -178,7 +179,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
         {step === "narration" && <NarrationPanel comp={comp} projectId={projectId} update={update} />}
         {step === "audio" && <AudioPanel comp={comp} media={media} projectId={projectId} update={update} playheadOutMs={playheadOutMs} flush={flush} seek={seek} seekOut={seekOut} />}
         {step === "style" && <StylePanel comp={comp} update={update} projectId={projectId} replace={replace} flush={flush} />}
-        {step === "assist" && <AssistantPanel comp={comp} projectId={projectId} flush={flush} replace={replace} />}
+        {step === "assist" && <><ProposalsPanel comp={comp} update={update} projectId={projectId} flush={flush} seek={seek} hud={hud} /><AssistantPanel comp={comp} projectId={projectId} flush={flush} replace={replace} /></>}
         {step === "render" && <RenderPanel projectId={projectId} flush={flush} comp={comp} qa={qa} qaInput={qaInput ?? {}} onSeek={seekOut} update={update} />}
       </div>
     </div>
