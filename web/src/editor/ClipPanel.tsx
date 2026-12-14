@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { fmtMs, type Media } from "../api";
 import { TimeInput } from "./fields";
 import { EvidencePanel } from "./EvidencePanel";
+import { IncidentsPanel } from "./IncidentsPanel";
 import { MomentsFinder } from "./MomentsFinder";
 
 export function ClipPanel({
@@ -75,6 +76,10 @@ export function ClipPanel({
         </div>
       )}
       <MomentsFinder mediaId={media.id}
+        onSeek={(ms) => video.current && (video.current.currentTime = ms / 1000)}
+        onUse={(a, b) => setRange(a, b)} />
+      <IncidentsPanel projectId={comp.project.id}
+        mediaIds={comp.sources.flatMap((x) => (x.media_id ? [x.media_id] : []))}
         onSeek={(ms) => video.current && (video.current.currentTime = ms / 1000)}
         onUse={(a, b) => setRange(a, b)} />
       <EvidencePanel mediaId={media.id}

@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from studio import services
 from studio.analysis import store
 from studio.api.schemas import JobOut
-from studio.db.models import AnalysisRun, JobType, Observation
+from studio.db.models import AnalysisRun, IncidentRow, JobType, Observation
 from studio.db.session import get_session
 from studio.worker import queue
 
@@ -86,3 +86,88 @@ def set_verdict(obs_id: str, body: VerdictIn, s: Session = Depends(get_session))
     s.commit()
     s.refresh(o)
     return ObservationOut.model_validate(o, from_attributes=True)
+
+
+# ---------- incidents (F2) ----------
+
+
+class IncidentOut(BaseModel):
+    id: str
+    key: str
+    start_ms: int
+    end_ms: int
+    kind: str
+    title: str
+    confidence: float
+    basis: str
+    facts: list
+    evidence: list
+    contradictions: list
+    summary: list
+    clip: dict
+    status: str
+    override: dict | None
+    built_at: datetime
+
+
+class IncidentsOut(BaseModel):
+    incidents: list[IncidentOut]
+    notes: list[str]
+    stale: bool  # the evidence changed since they were built
+    sources: list[dict]  # media_id, label, offset_ms, analysed
+
+
+class ReviewIn(BaseModel):
+    status: str | None = None
+    override: dict | None = None  # title / summary (list of {text}) / clip {in_ms, out_ms}
+
+
+def _incidents_out(s: Session, project_id: str, build: bool) -> IncidentsOut:
+    from studio import compose
+    from studio.analysis import incidents as inc
+
+    c = compose.get_composition(services.get_project(s, project_id))
+    if c is None:
+        raise HTTPException(409, "pick a clip first")
+    g = store.gather(s, project_id, c)
+    if build:
+        built = inc.build(g["sources"], g["obs"], g["highlights"], g["transcript"],
+                          g["clip_in_ms"], g["roster"])
+        store.save_incidents(s, project_id, built, g["signature"])
+        s.commit()
+    rows = store.list_incidents(s, project_id)
+    notes = list(g["notes"])
+    if not any(x.analysed for x in g["sources"]):
+        notes.insert(0, "no recording has been read yet: use Read the HUD first")
+    return IncidentsOut(
+        incidents=[IncidentOut.model_validate(r, from_attributes=True) for r in rows],
+        notes=notes, stale=bool(rows) and any(r.signature != g["signature"] for r in rows),
+        sources=[{"media_id": x.media_id, "label": x.label, "offset_ms": x.offset_ms,
+                  "analysed": x.analysed} for x in g["sources"]])
+
+
+@router.post("/projects/{project_id}/incidents/build")
+def build_incidents(project_id: str, s: Session = Depends(get_session)) -> IncidentsOut:
+    """Group the observations of every POV into incidents (local, a few ms). Verdicts carry over."""
+    return _incidents_out(s, project_id, build=True)
+
+
+@router.get("/projects/{project_id}/incidents")
+def list_incidents(project_id: str, s: Session = Depends(get_session)) -> IncidentsOut:
+    return _incidents_out(s, project_id, build=False)
+
+
+@router.patch("/incidents/{incident_id}")
+def review_incident(incident_id: str, body: ReviewIn,
+                    s: Session = Depends(get_session)) -> IncidentOut:
+    row = s.get(IncidentRow, incident_id)
+    if row is None:
+        raise HTTPException(404, "incident not found")
+    try:
+        store.review_incident(row, body.status, body.override)
+    except (ValueError, TypeError) as e:
+        raise HTTPException(422, str(e)) from e
+    s.add(row)
+    s.commit()
+    s.refresh(row)
+    return IncidentOut.model_validate(row, from_attributes=True)

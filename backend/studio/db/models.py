@@ -284,3 +284,30 @@ class Observation(SQLModel, table=True):
     verdict: str = "none"
     corrected: dict | None = Field(default=None, sa_column=Column(JSON))
     updated_at: datetime = _ts()
+
+
+class IncidentRow(SQLModel, table=True):
+    """A candidate "what happened here" built from the observations of every POV (F2). Times are
+    on the main recording. The evidence (raw OCR text included) is copied in, so an incident still
+    shows what it was built from after a re-scan. `status` and `override` are the creator's:
+    candidate | confirmed | rejected, and their corrected title / summary / clip."""
+
+    __tablename__ = "incidents"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="projects.id", index=True)
+    key: str
+    start_ms: int
+    end_ms: int
+    kind: str
+    title: str
+    confidence: float
+    basis: str  # observed | inferred | uncertain
+    facts: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    evidence: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    contradictions: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    summary: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    clip: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    status: str = "candidate"
+    override: dict | None = Field(default=None, sa_column=Column(JSON))
+    signature: str = ""
+    built_at: datetime = _ts()

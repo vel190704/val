@@ -357,3 +357,80 @@ So F1a reads those, no vision model needed.
   - POV 2: round over 7–12 s, two killfeed rows, "you have the spike" at 14 s.
   - Took 6.7 s (1280×720) and 13 s (848×478, upscaled crops) for 14.5 s of footage, CPU only, about 1 GB RAM.
 - **Not yet:** the round timer and score, agent recognition, plant/defuse *progress* bars and non-default HUD layouts. Live (non-replay) recordings are untested; they may place the banner differently.
+
+## D-045 F2: incidents from every POV; no VisionProvider yet (2026-12-14)
+**VisionProvider: not built, and F1b is deferred.**
+- No Claude vision adapter, no local vision model, and no recording or frame leaves the machine.
+- An interface with one implementation (local OCR) would add nothing.
+- The seam already exists: observations carry their analyzer, version, `basis` and evidence, and incidents read observations without caring which analyzer made them. A second provider adds observation rows, not a new path.
+- F1b in D-044's order moves to "when a second provider is approved".
+
+**Model** (`studio/analysis/incidents.py`, pure). Evidence → facts → incidents.
+- **Evidence** = one original piece, with:
+  - `source` (`hud_ocr`, `highlight` = comms spike or laughter, `transcript` = a caption line);
+  - its recording and **recording time**, plus `main_ms` on the main recording;
+  - kind, value, and the **raw OCR text**;
+  - confidence, `basis` (observed / inferred / uncertain) and the creator's verdict.
+- **Fact** = evidence of the same event merged across POVs.
+- **Incident:**
+  - time span (main recording), kind, title, confidence, basis;
+  - facts, evidence, contradictions;
+  - summary sentences, each with the ids of its evidence;
+  - suggested clip with a reason.
+- Table `incidents` adds `status` (candidate / confirmed / rejected), `override` (title / summary / clip) and a `signature` of the inputs. The evidence is copied in, so it survives a re-scan.
+
+**Correlation.**
+- Main time = recording time − that source's `sync_offset_ms`, the same convention as everywhere else. Recordings not in the composition have no offset: they're left out, with a note.
+- *Global* HUD (round banners, spike planted / defused, `<name> DEFUSING`, killfeed rows, callout banners) read in two POVs within 1.5 s is **one** fact. Killfeed rows need equal name counts, each name alike (≥0.6) and alike on average (≥0.7), so "A · B" and "A · C" stay two rows.
+- Personal HUD (health, "you have the spike") is never merged across POVs.
+- Grouping:
+  - salient facts chain while gaps are ≤5 s, and a `BUY PHASE` between them starts a new incident;
+  - locations, scene cuts, phases and health readings attach as context and never make an incident;
+  - comms spikes, laughter and caption lines attach within 3 s;
+  - pixel-change killfeed signals from highlights are ignored, because OCR reads the same pixels.
+
+**Confidence.**
+- **Per fact:** c₁ + 0.3·(1 − c₁)·c₂, using the best reading per POV. Two POVs at 0.9 give 0.927, where independent witnesses would give 0.99. Two OCR passes over the same on-screen text are correlated: they share font, timing and sometimes the same misread. Repeated frames already count inside an observation (F1a), so they add nothing here.
+- **Verdicts:** confirmed → 1.0; rejected → left out; corrected → the creator's value at 1.0, raw text kept.
+- **Per incident:** the strongest anchor fact, never a sum.
+  - Inferred facts (health drops) are already discounted at the observation, so they aren't discounted again.
+  - Each contradiction ×0.6.
+  - "Read in one POV but not in another that was analysed and covered that moment" is a minor note: ×0.9 once. It only applies to round banners and spike states, which every teammate's screen shows, and not when the creator confirmed the fact.
+- **Basis:**
+  - uncertain: confidence < 0.5 or any contradiction;
+  - observed: an observed fact ≥ 0.6;
+  - inferred: everything else.
+
+**Contradictions:**
+- different round winners;
+- round win vs loss (teammates are on one team);
+- spike defused and detonated in one incident;
+- the minor note above.
+
+**Words.**
+- Template sentences only, from facts, each listing its evidence ids.
+- Names appear exactly as read, with "possibly `<roster name>` (name match 0.86)" from `ocr.match_player`.
+- A killfeed row "showed A · B": no "killed", and no fact is said to cause another.
+
+**Clip suggestion:** 5 s before the first salient fact to 2 s after the last, extended over a reaction up to 4 s later. Then 6–60 s long, clamped to the main recording.
+
+**API:**
+- `POST /projects/{id}/incidents/build`: synchronous, milliseconds.
+- `GET /projects/{id}/incidents`: returns incidents, notes, sources, and `stale` when a run, a verdict, a sync offset, the captions or the clip start changed.
+- `PATCH /incidents/{id} {status, override}`.
+- A rebuild carries status and override to the new incident of the same kind covering ≥50% of the old one.
+
+**UI:** Clip step → *Incidents*, above *Gameplay evidence*.
+- "Read the HUD of N POVs" runs the `analyse` jobs, then builds.
+- Each row: title, POV chips, confidence (and the basis when not observed), serious contradictions as warnings, ✓ / ✗ / ✎ (title + summary), and *use* (sets the clip through `rebaseClip`).
+- Expanding a row shows the summary, minor notes, the clip reason, and every piece of evidence: POV, source, its own recording time and the main time, confidence, raw text, verdict.
+
+**Real footage** (scratch, in memory, both POVs at −333 ms): one incident.
+- "`<name>` defusing · spike defused · round banner: defenders won", 0–14.3 s, 88%, observed.
+- The round banner merged across both POVs at 98%.
+- "Spike defused" was read only in your POV, so a minor note says it wasn't read in the teammate's.
+- Health drops are marked inferred, and the caption line is attached.
+- One killfeed row read as "`<a>` · `<b>`" in one POV and with both names badly mangled in the other (second-name similarity 0.53) stays two lines rather than risking merging two real rows.
+- The suggested clip is the whole 0–14.5 s recording.
+
+**Not yet:** several rounds per recording are only split by `BUY PHASE` (no round timer or score reading). No agent or team detection, so "you vs teammate on opposite teams" is a contradiction message rather than resolved.
