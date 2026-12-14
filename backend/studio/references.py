@@ -12,7 +12,7 @@ from typing import Any
 
 from sqlmodel import Session, select
 
-from studio.db.models import AppSetting, CompositionVersion, Preset, Project
+from studio.db.models import CompositionVersion, Preset, Project
 
 # every field that holds a library / media asset id in project.json, presets and the brand kit
 ASSET_KEYS = frozenset({"asset_id", "logo_asset_id", "sfx_asset_id", "music_asset_id"})
@@ -46,9 +46,11 @@ def dependents(s: Session, item_id: str) -> dict[str, list[dict]]:
                  "project_title": titles.get(v.project_id, ""), "label": v.label, "auto": v.auto,
                  "created_at": v.created_at.isoformat()}
                 for v in s.exec(select(CompositionVersion)) if item_id in asset_ids(v.composition)]
-    kit = s.get(AppSetting, "brand_kit")
-    brand = [{"id": "brand_kit", "name": "Brand kit"}] if kit and kit.value and \
-        item_id in asset_ids(kit.value) else []
+    from studio.library import brand_profiles
+
+    _active, kits = brand_profiles(s)
+    brand = [{"id": k, "name": f"Brand profile “{kit.name}”"} for k, kit in kits.items()
+             if item_id in asset_ids(kit.model_dump(mode="json"))]
     return {"projects": projects, "presets": presets, "versions": versions, "brand_kit": brand}
 
 
@@ -67,5 +69,5 @@ def describe(deps: dict[str, list[dict]]) -> str:
     if deps["versions"]:
         parts.append(f"{len(deps['versions'])} saved version(s)")
     if deps["brand_kit"]:
-        parts.append("the brand kit")
+        parts.append(", ".join(b["name"] for b in deps["brand_kit"]))
     return "still used by " + "; ".join(parts)

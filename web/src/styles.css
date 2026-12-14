@@ -94,6 +94,9 @@ textarea { width: 100%; resize: vertical; }
 .save { margin-left: auto; color: var(--muted); }
 .save.error { color: #ff7a85; }
 .muted-row { opacity: .55; }
+.render-video.half { width: 180px; }
+table.exports { border-collapse: collapse; width: 100%; margin: 6px 0; }
+table.exports td, table.exports th { text-align: left; vertical-align: top; padding: 3px 6px; border-bottom: 1px solid var(--border, #333); }
 .render-video { width: 220px; aspect-ratio: 9/16; background: black; border-radius: 6px; display: block; margin: 8px 0; }
 .checks { list-style: none; padding: 0; columns: 2; }
 

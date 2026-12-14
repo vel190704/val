@@ -137,3 +137,56 @@ def test_library_assets_in_a_project(client, fixture_path):
     with session_scope() as s:
         cr = credits(s, referenced_asset_ids(Composition.model_validate(applied)))
     assert [(x["name"], x["licence"]) for x in cr] == [("sticker", "CC BY 4.0"), ("boom", "CC0")]
+
+
+# ---------- H4: brand profiles ----------
+
+
+def test_brand_profiles_per_channel(client):
+    from studio.db.models import AppSetting
+    from studio.db.session import session_scope
+
+    # a kit saved before H4 is read as the one "default" profile
+    with session_scope() as s:
+        s.add(AppSetting(key="brand_kit", value={"branding": {"handle": "@old"},
+                                                 "loop_ending": True}))
+        s.commit()
+    r = client.get("/api/brand-profiles").json()
+    assert r["active"] == "default" and r["profiles"][0]["branding"]["handle"] == "@old"
+    assert client.get("/api/brand-kit").json()["loop_ending"] is True
+
+    made = client.post("/api/brand-profiles", json={"name": "Second channel",
+                                                    "copy_from": "default"}).json()
+    sid = made["created"]
+    assert client.post("/api/brand-profiles", json={"name": "second CHANNEL"}).status_code == 400
+    kit = next(p for p in made["profiles"] if p["id"] == sid)
+    assert kit["branding"]["handle"] == "@old"  # copied
+    kit.pop("id")
+    kit["branding"]["handle"] = "@two"
+    kit["palette"] = ["#FF4655", "#0F1923"]
+    kit["intro"] = {"style": "player_cards", "duration_ms": 1800}
+    kit["outro"] = {"style": "follow_card", "duration_ms": 2000, "text": "Sub for more"}
+    kit["transition"] = {"style": "zoom", "duration_ms": 220}
+    assert client.put(f"/api/brand-profiles/{sid}", json=kit).status_code == 200
+    kit["palette"] = ["red"]
+    assert client.put(f"/api/brand-profiles/{sid}", json=kit).status_code == 422
+
+    # new projects start from the active profile; apply a named one to a project
+    assert client.post(f"/api/brand-profiles/{sid}/activate").json()["active"] == sid
+    assert client.get("/api/brand-kit").json()["branding"]["handle"] == "@two"
+    assert client.delete("/api/brand-profiles/nope").status_code == 400
+    after = client.delete(f"/api/brand-profiles/{sid}").json()
+    assert after["active"] == "default" and len(after["profiles"]) == 1
+    assert client.delete("/api/brand-profiles/default").status_code == 400  # the last one
+
+
+def test_applying_a_profile_sets_intro_outro_transition():
+    from studio.library import apply_brand_kit
+    from studio.schema.brand import BrandKit
+
+    kit = BrandKit.model_validate({"name": "X", "intro": {"style": "title_slam"},
+                                   "transition": {"style": "flash", "duration_ms": 160}})
+    doc = apply_brand_kit({"hooks": {}, "audio": {}, "captions": {}, "title_bar": {},
+                           "outro": {"style": "follow_card"}}, kit)
+    assert doc["intro"]["style"] == "title_slam" and doc["transition"]["style"] == "flash"
+    assert doc["outro"] == {"style": "follow_card"}  # the profile leaves it: None = keep

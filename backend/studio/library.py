@@ -236,21 +236,97 @@ def credits(s: Session, asset_ids: list[str]) -> list[dict]:
 
 # --- brand kit -----------------------------------------------------------------------------
 
-def get_brand_kit(s: Session) -> BrandKit:
+# H4: brand profiles. The "brand_kit" row holds {"active": id, "profiles": {id: kit}}; a row
+# written before H4 (a bare kit) is read as one profile "default".
+
+
+def _profiles_raw(s: Session) -> dict:
     row = s.get(AppSetting, BRAND_KEY)
-    return BrandKit.model_validate(row.value) if row and row.value else BrandKit()
+    v = row.value if row and row.value else None
+    if not v:
+        return {"active": "default", "profiles": {"default": BrandKit().model_dump(mode="json")}}
+    if "profiles" not in v:  # pre-H4: a single kit
+        return {"active": "default", "profiles": {"default": v}}
+    return v
 
 
-def save_brand_kit(s: Session, kit: BrandKit) -> BrandKit:
-    for ref in (kit.branding.logo_asset_id, kit.music_asset_id):
-        if ref and s.get(LibraryItem, ref) is None:
-            raise LibraryError(f"brand kit: library item {ref} not found")
+def _save_profiles(s: Session, raw: dict) -> None:
     row = s.get(AppSetting, BRAND_KEY) or AppSetting(key=BRAND_KEY)
-    row.value = kit.model_dump(mode="json")
+    row.value = raw
     row.updated_at = utcnow()
     s.add(row)
     s.commit()
+
+
+def brand_profiles(s: Session) -> tuple[str, dict[str, BrandKit]]:
+    raw = _profiles_raw(s)
+    return raw["active"], {k: BrandKit.model_validate(v) for k, v in raw["profiles"].items()}
+
+
+def get_brand_kit(s: Session, profile_id: str | None = None) -> BrandKit:
+    active, kits = brand_profiles(s)
+    pid = profile_id or active
+    if pid not in kits:
+        raise LibraryError(f"no brand profile {pid!r}")
+    return kits[pid]
+
+
+def save_brand_kit(s: Session, kit: BrandKit, profile_id: str | None = None) -> BrandKit:
+    refs = [kit.branding.logo_asset_id, kit.music_asset_id,
+            kit.transition.sfx_asset_id if kit.transition else None]
+    for ref in refs:
+        if ref and s.get(LibraryItem, ref) is None:
+            raise LibraryError(f"brand kit: library item {ref} not found")
+    raw = _profiles_raw(s)
+    pid = profile_id or raw["active"]
+    if pid not in raw["profiles"]:
+        raise LibraryError(f"no brand profile {pid!r}")
+    others = [BrandKit.model_validate(v).name.lower() for k, v in raw["profiles"].items()
+              if k != pid]
+    if kit.name.lower() in others:
+        raise LibraryError(f"there is already a brand profile called “{kit.name}”")
+    raw["profiles"][pid] = kit.model_dump(mode="json")
+    _save_profiles(s, raw)
     return kit
+
+
+def create_brand_profile(s: Session, name: str, copy_from: str | None = None) -> str:
+    raw = _profiles_raw(s)
+    if name.strip().lower() in [BrandKit.model_validate(v).name.lower()
+                                for v in raw["profiles"].values()]:
+        raise LibraryError(f"there is already a brand profile called “{name}”")
+    if len(raw["profiles"]) >= 20:
+        raise LibraryError("at most 20 brand profiles")
+    base = raw["profiles"].get(copy_from) if copy_from else None
+    if copy_from and base is None:
+        raise LibraryError(f"no brand profile {copy_from!r}")
+    kit = BrandKit.model_validate({**(base or {}), "name": name.strip()})
+    from studio.db.models import new_id
+
+    pid = new_id()[:8]
+    raw["profiles"][pid] = kit.model_dump(mode="json")
+    _save_profiles(s, raw)
+    return pid
+
+
+def delete_brand_profile(s: Session, profile_id: str) -> None:
+    raw = _profiles_raw(s)
+    if profile_id not in raw["profiles"]:
+        raise LibraryError(f"no brand profile {profile_id!r}")
+    if len(raw["profiles"]) == 1:
+        raise LibraryError("the last brand profile can't be deleted")
+    del raw["profiles"][profile_id]
+    if raw["active"] == profile_id:
+        raw["active"] = next(iter(raw["profiles"]))
+    _save_profiles(s, raw)
+
+
+def activate_brand_profile(s: Session, profile_id: str) -> None:
+    raw = _profiles_raw(s)
+    if profile_id not in raw["profiles"]:
+        raise LibraryError(f"no brand profile {profile_id!r}")
+    raw["active"] = profile_id
+    _save_profiles(s, raw)
 
 
 def apply_brand_kit(doc: dict, kit: BrandKit) -> dict:
@@ -272,6 +348,13 @@ def apply_brand_kit(doc: dict, kit: BrandKit) -> dict:
     if kit.music_asset_id and not audio.get("music"):
         audio["music"] = {"asset_id": kit.music_asset_id}
     d["audio"] = audio
+    # H4: the channel's intro / outro / transition when the profile sets them
+    if kit.intro is not None:
+        d["intro"] = kit.intro.model_dump(mode="json")
+    if kit.outro is not None:
+        d["outro"] = kit.outro.model_dump(mode="json")
+    if kit.transition is not None:
+        d["transition"] = kit.transition.model_dump(mode="json")
     return d
 
 

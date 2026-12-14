@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 import { api, type Job } from "../api";
 import { JobBar } from "../components/JobBar";
 import { useJob, useLoad } from "../hooks";
+import { ExportsSection } from "./ExportsSection";
+import { PackagingSuggestions } from "./PackagingSuggestions";
+import { YouTubeSection } from "./YouTubeSection";
 
 interface Check { name: string; ok: boolean; expected: string | null; actual: string | null; warning?: boolean }
 
@@ -41,7 +44,7 @@ function Copy({ text, label }: { text: string; label: string }) {
   );
 }
 
-/** Manual-upload package: nothing is uploaded from the app (rule 4). */
+/** Upload package (title, description, tags): copy it into YouTube Studio, or upload below (H2). */
 function UploadPackage({ renderId }: { renderId: string }) {
   // loaded when opened, so edits to the upload details (saved a moment later) are included
   const [opened, setOpened] = useState(0);
@@ -119,7 +122,8 @@ function PublishDetails({ projectId, comp, update }: { projectId: string; comp: 
         )}
         <span className="muted">Cover: {p.cover_ms != null ? <>frame at {fmtMs(p.cover_ms)} <button className="link small" onClick={() => set({ cover_ms: null })}>clear</button></> : "pick one under a finished render"}</span>
       </div>
-      <p className="muted small">Saved with the project and used by every render's upload package. Nothing is uploaded by the app.</p>
+      <PackagingSuggestions projectId={projectId} comp={comp} update={update} />
+      <p className="muted small">Saved with the project; used by every render's upload package and to pre-fill the YouTube upload. Nothing is uploaded unless you confirm an upload below.</p>
     </details>
   );
 }
@@ -321,6 +325,12 @@ export function RenderPanel({ projectId, flush, comp, qa = [], qaInput = {}, onS
       )}
       <PublishDetails projectId={projectId} comp={comp} update={update} />
       {shown && <RenderDetails r={shown} comp={comp} update={update} />}
+      {renders.data && renders.data.length > 0 && (
+        <ExportsSection projectId={projectId} render={shown} renders={renders.data} coverMs={comp.publish.cover_ms ?? null} />
+      )}
+      {renders.data && renders.data.length > 0 && (
+        <YouTubeSection projectId={projectId} render={shown} coverMs={comp.publish.cover_ms ?? null} />
+      )}
     </div>
   );
 }

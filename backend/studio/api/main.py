@@ -13,6 +13,7 @@ from studio import services
 from studio.api import (
     analysis,
     compose,
+    exports,
     fs,
     jobs,
     library,
@@ -22,6 +23,7 @@ from studio.api import (
     projects,
     renders,
     versions,
+    youtube,
 )
 from studio.db.session import get_engine
 from studio.media.source_ref import SourceUnavailable
@@ -58,7 +60,7 @@ def create_app() -> FastAPI:
 
     for r in (projects.router, media.router, jobs.router, renders.router, fs.router,
               compose.router, library.router, players.router, versions.router,
-              presets.router, analysis.router):
+              presets.router, analysis.router, exports.router, youtube.router):
         app.include_router(r, prefix="/api")
     return app
 

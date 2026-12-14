@@ -952,3 +952,188 @@ Each approach changes how the story is told: what opens, what is seen twice, wha
 - A side-by-side preview: *edit* loads a variant into the one preview, and batch render (M6) renders the selected ones.
 - Variants of captions, music, layout (a dual-POV comparison) or the clip itself. `HookVariant` swaps hooks and the title only, and widening it would change the render and batch paths for little gain before user testing.
 - Performance feedback per variant (which one did better on the channel) is I-phase work.
+
+## D-057 — H1: export management (2026-12-14)
+
+A render is the **master**:
+- 1080×1920 at the project's fps (30 or 60, the source's);
+- loudness-normalised AAC, with the true peak checked after encoding (E1);
+- validated.
+
+An **export** is made from a finished master and never changes it (`studio/export.py`, job `export`, `api/exports.py`).
+
+**Presets** (`GET /export/presets`):
+
+| Preset | Size | fps | Quality | Audio |
+|---|---|---|---|---|
+| YouTube Shorts | 1080×1920 | master | stream copy (bit-exact) | copied |
+| YouTube Shorts · 30 fps | 1080×1920 | 30 | high (CRF/CQ 17, ≤ 20 Mbit/s) | copied |
+| Share · 720p | 720×1280 | 30 | standard (20, ≤ 12 Mbit/s) | copied |
+| Preview · 540p | 540×960 | 30 | small (24, ≤ 5 Mbit/s) | AAC 160k, re-measured |
+
+**Custom exports:** width 1080 / 720 / 540, fps 30 / 60 and quality are accepted as overrides; the preset is then recorded as "custom".
+- An export never adds frames: 60 fps from a 30 fps master is refused.
+- An export never upscales or upsamples the audio.
+- "Master" quality with a scale or fps change becomes "high", since a stream copy can't scale.
+- Scaling uses lanczos. The encoder is NVENC or x264 as for renders. Re-encoding a master costs one generation of quality, which is why the default YouTube preset copies.
+
+**Loudness:**
+- The audio is copied whenever the quality's bitrate allows, so the loudness is the master's to the bit.
+- When it must be re-encoded, the true peak is measured again. If AAC pushed it over the ceiling, the audio is turned down by the excess and re-encoded once.
+
+**Validation** (`validate_output` + `loudness_checks`):
+- size, fps, codec, pix_fmt, duration (±1 frame of the master), A/V sync, full decode;
+- the integrated loudness must equal the master's: ±0.1 LU when copied, ±0.5 LU when re-encoded;
+- the true peak must be under the ceiling.
+- A failed check marks the export failed. The file is kept and the failing checks are listed.
+
+**Cover:** the frame at `publish.cover_ms` (picked from the render's cover ideas) is written full size as `<name>.cover.jpg`, when the creator ticks it.
+
+**Organised folders:**
+- `export_dir` (setting `STUDIO_EXPORT_DIR`, default `<storage>/exports`): `<project-slug>/<YYYY-MM-DD>_<title-slug>[_<variant-slug>]_<preset>[_n].mp4`, where the title is the title bar text if set, else the project's. A number is added rather than overwriting.
+- A sidecar `<name>.json` holds the project, variant, render id, preset, settings, checks, loudness and credits.
+- The file is written as `.part.mp4` and renamed when complete. Free disk space is checked first, for the master's size.
+
+**History:** `exports` table; `GET /projects/{id}/exports`.
+- *Forget* removes the row only.
+- *Delete file* also removes the MP4, cover and sidecar, but only inside the export folder; anything else is refused ("delete it by hand").
+
+**Render comparison:** `GET /projects/{id}/renders/compare?a=&b=` (`export.compare`, facts only). It shows:
+- variant, time, length (with the difference), file size, average bitrate;
+- loudness (flagged when ≥ 0.5 LU apart), true peak;
+- warnings, failed checks, encoder, render time;
+- same edit or not (composition hash).
+
+The Render step plays both renders next to each other above the table.
+
+**Editor:** an *Export* card in the Render step (preset, cover tick, export the shown render), the export history (status, audio copied / re-encoded, failing checks, file, folder, cover, forget / delete with confirm), and *Compare two renders*.
+
+**Not done:** a 1440p "upscale" preset (it adds nothing), HEVC/AV1, and a per-export loudness target other than the master's (consistency was the requirement).
+
+## D-058 — H2: YouTube uploads, private by default (2026-12-14)
+
+This supersedes D-035 ("YouTube upload is deliberately not built"). The master roadmap asks for it with safeguards. The app now uploads, but only when the creator confirms each upload.
+
+**Connection** (`studio/youtube.py`, `api/youtube.py`):
+- The creator brings their own OAuth client: a Google Cloud "Desktop app" client JSON, picked in the Render step.
+- Sign-in is the installed-app flow with PKCE (S256) and a `state` check. The loopback redirect goes to this API, `youtube_redirect_base` (default `http://127.0.0.1:8000`) + `/api/youtube/oauth/callback`, and the pending sign-in expires after 15 min.
+- Scopes: `youtube.upload` (uploads, thumbnails) and `youtube.readonly` (the channel's name). Analytics scopes will be asked for in I2, when they are needed.
+- The client, the refresh token and the access token live in `<storage>/secrets/` (directory 0700, files 0600, written atomically).
+  - They are never returned by the API: `/youtube/status` gives only *client present / connected / channel name / quota*.
+  - They are never logged or sent to the browser.
+  - The callback page shows the channel name only.
+- *Disconnect* revokes the token at Google (best effort) and deletes it locally.
+- No Google client library: stdlib `urllib` behind a `Transport` that the tests replace with a fake Google.
+
+**Safeguards on an upload** (`POST /renders/{id}/youtube`):
+- `confirm: true` is required. The web asks with a final dialog listing the channel, title, visibility, file, tags, cover and the quota it uses.
+- The visibility is **private** by default. *Unlisted* / *public* must also be typed (`confirm_visibility` must equal it), or the request is refused.
+- Nothing else ever enqueues an upload: no automation, batch or AI path. Only this endpoint creates `youtube_uploads` rows.
+- YouTube's limits are checked before sending (title ≤ 100, no `<` `>`, description ≤ 5000 bytes, tags ≤ 500 characters).
+- **Quota** is estimated locally per Pacific day (YouTube's reset): 1600 units per upload, 50 per thumbnail. `youtube_daily_quota` defaults to 10000, and an upload that would exceed it gets a 429 before anything is sent. A 403 `quotaExceeded` from YouTube is explained the same way. Units are given back when nothing reached YouTube.
+- The same file a second time (already uploading or uploaded) needs `again: true`. The web asks "upload a second copy anyway?".
+- Category Gaming (20); `selfDeclaredMadeForKids: false`.
+- If YouTube reports a different visibility than requested, that is a warning on the upload.
+
+**Upload** (job `youtube_upload`):
+- A resumable upload in 8 MiB chunks of the master render or a finished export of it. The session URI is stored as soon as it opens.
+- 5xx and network errors are retried with backoff, asking YouTube how much it has each time.
+- Any other failure leaves the upload *failed* with the session kept. *Resume* continues where YouTube stopped, without a new session or new quota. An expired session starts over.
+- Progress is stored per chunk.
+- The cover (if ticked) is the frame at `publish.cover_ms`, sent through `thumbnails.set`. An unverified channel can't set one: that's a warning, not a failure.
+- *Cancel* works while the upload is still queued.
+
+**Editor:**
+- The Render step has a *YouTube* card: add the client JSON (with the steps to get one), *Connect*, the channel and quota left, and *Upload…* (prefilled from the upload package), with a choice of file, cover tick and visibility.
+- The uploads list shows status / %, warnings, *open in YouTube Studio*, and *resume* / *retry* / *cancel*.
+
+**Tested** against a fake Google: PKCE + state, token files' modes, nothing secret in responses, private by default, typed confirmation, metadata limits, a 503 retried mid-upload, a 403 failure resumed on the same session, the duplicate guard, quota refusal, disconnect + revoke, cover warning (ffmpeg). Not tested against the real API: that needs the creator's own client and channel.
+
+## D-059 — H3: content packaging (2026-12-14)
+
+M6's upload package was a template: the title-bar text + #Shorts, credits, fixed hashtags and agent tags. H3 (`studio/packaging.py`, `GET /projects/{id}/publish/suggestions`, read-only) adds suggestions that say what they rest on. The creator's saved details still win, and the manual title / description / tags fields are unchanged.
+
+**Title ideas.** Each idea names its basis, and an idea never claims more than its basis. Bases:
+- *seen on screen*: a banner that was observed (CLUTCH / ACE / TEAM ACE / FLAWLESS / THRIFTY) → "Jett Clutch #Shorts", with the evidence ids;
+- *said*: a captioned line of 2–8 words, emphasised lines first, verbatim in quotes, masked when profanity masking is on;
+- *your title*: the title bar;
+- *roster*: "Jett moment | VALORANT";
+- *neutral*: "<project> | VALORANT".
+
+An inferred category (e.g. a lost round with laughter) produces no claim at all. Titles are cut to 100 characters, and `<` `>` are removed.
+
+**Hashtags and tags:**
+- *Hashtags:* #Shorts, #VALORANT, up to three agents, the observed banners (#clutch …), and a few tags for observed categories only (#funny for observed funny comms, …). At most 8.
+- *Tags:* VALORANT, VALORANT Shorts, gaming, the agents and "<Agent> VALORANT", the banner words, within YouTube's 500 characters.
+
+**Description:**
+- the title text;
+- "On screen: the CLUTCH banner." (only observed banners);
+- the handle;
+- credits with licence and source;
+- the hashtags.
+
+*Use the suggested description / tags* copies them into the saved details.
+
+**Licence checks** on every credited library asset:
+- unknown licence → error (replace it or set its licence);
+- a CC BY family licence without an attribution → warning;
+- NC → "not for a monetised channel";
+- ND → "editing it into a Short may not be allowed";
+- the saved description not crediting someone → warning. This is now a whole-word match: a name like "a" no longer counts as credited because "Thanks" contains it.
+
+**Duplicate titles:** the saved title (or the first idea) is compared with:
+- other projects' saved / title-bar titles;
+- every successful YouTube upload, including earlier uploads from this project.
+
+The comparison lowercases, drops hashtags and punctuation, and uses a difflib ratio ≥ 0.85.
+
+**Claude title ideas** (`POST /projects/{id}/publish/ai-titles`, on click only):
+- What is sent is text only, and is returned in `sent` so the creator can see it: project and title-bar text, agents, *observed* facts, captioned lines (masked). Never video or frames; inferred categories stay out.
+- The system prompt forbids claiming kills, aces, clutches, wins or outcomes not in the observed facts, and asks for verbatim quotes.
+- The replies are cut to fit, masked and checked for duplicates. "#Shorts" is added when missing.
+- No credentials → 503 with the sign-in hint.
+
+**Editor:** under *Upload details*:
+- idea chips (basis, a ⚠ when similar to another title, reasons on hover);
+- *ask Claude for more*;
+- hashtags, *use the suggested description / tags*;
+- the checks.
+
+The agent-specific tags and cover suggestions already existed (M6, Phase C); they now feed these suggestions.
+
+## D-060 — H4: brand profiles per channel (2026-12-14)
+
+Most of H4 already existed:
+- logo with watermark placement, opacity and size (`branding`);
+- caption presets, which fix the font and its styling; overrides;
+- intro templates: player introduction cards, title slam;
+- the outro follow card (logo + handle, animated in);
+- transitions; the brand kit (D-034) applied to new projects and on demand;
+- presets (D-042).
+
+What was missing was more than one identity and a palette.
+
+**Brand profiles:**
+- The `brand_kit` setting now holds `{active, profiles: {id: BrandKit}}`. A kit saved before H4 is read as the one profile "default", with no migration step.
+- `BrandKit` gains:
+  - `name` (unique, case-insensitive);
+  - `palette` (≤ 6 `#RRGGBB[AA]` colours);
+  - `intro` / `outro` / `transition`, where `None` = keep the project's own.
+- `GET/PUT /brand-kit` keep working on the active profile, so older clients still work.
+- `GET/POST /brand-profiles`: create, optionally copying one; `PUT /brand-profiles/{id}`; `POST …/activate`; `DELETE` (never the last one; deleting the active one activates another). At most 20.
+- `apply-brand-kit?profile_id=` applies any profile (default: the active one) as one saved step ("before brand kit" version). It now also applies the profile's intro / outro / transition when set.
+- New projects start from the active profile.
+- Library references (E4) list every profile that uses an item ("Brand profile “X”"), including a transition whoosh. The kit validation checks that sfx exists.
+
+**Editor:**
+- The *Brand* page has:
+  - profile tabs (★ = active), *new (copy of this)*, rename, *make active*, delete;
+  - the palette, with one-click caption fill / emphasis from it;
+  - intro (none / player cards / title slam / keep), outro (follow card + its line / none / keep), transition (keep / cut / flash / dip / zoom / whip).
+- The Style step offers the profile to apply, and the palette next to the caption colour fields.
+
+**Not done:**
+- New fonts: captions use the bundled preset fonts, and adding font files changes the renderer's assets for both preview and render.
+- An animated logo sting beyond the existing follow card.
+- Tracking which profile a project uses: applying is a one-off copy, like the brand kit always was.

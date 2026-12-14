@@ -61,6 +61,8 @@ class JobType(StrEnum):
     assist = "assist"
     cleanup_scan = "cleanup_scan"
     analyse = "analyse"
+    export = "export"
+    youtube_upload = "youtube_upload"
 
 
 # game | my_mic | voice_chat | music | ignore | player:<id>
@@ -227,6 +229,56 @@ class Render(SQLModel, table=True):
     status: JobStatus = JobStatus.queued
     output_path: str | None = None  # storage-relative
     report: dict | None = Field(default=None, sa_column=Column(JSON))
+    created_at: datetime = _ts()
+    finished_at: datetime | None = _ts_opt()
+
+
+class Export(SQLModel, table=True):
+    """H1: a file made from a finished render (studio/export.py). `path` is absolute (the export
+    folder may be outside storage); the file is the creator's and is never deleted silently."""
+
+    __tablename__ = "exports"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="projects.id", index=True)
+    render_id: str = Field(foreign_key="renders.id", index=True)
+    job_id: str | None = None
+    preset: str = "custom"
+    settings: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    cover_ms: int | None = None
+    status: JobStatus = JobStatus.queued
+    path: str | None = None
+    size_bytes: int | None = None
+    report: dict | None = Field(default=None, sa_column=Column(JSON))
+    created_at: datetime = _ts()
+    finished_at: datetime | None = _ts_opt()
+
+
+class YoutubeUpload(SQLModel, table=True):
+    """H2: one upload the creator confirmed (studio/youtube.py). `session_uri` lets a failed or
+    interrupted upload resume where YouTube says it stopped. Never created automatically."""
+
+    __tablename__ = "youtube_uploads"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="projects.id", index=True)
+    render_id: str = Field(foreign_key="renders.id", index=True)
+    export_id: str | None = None
+    job_id: str | None = None
+    path: str  # absolute: the master or the export uploaded
+    title: str
+    description: str = ""
+    tags: list = Field(default_factory=list, sa_column=Column(JSON))
+    privacy: str = "private"
+    cover_ms: int | None = None
+    status: str = "queued"  # queued | uploading | succeeded | failed | cancelled
+    session_uri: str | None = None
+    bytes_sent: int = 0
+    size_bytes: int = 0
+    video_id: str | None = None
+    channel_title: str | None = None
+    warnings: list = Field(default_factory=list, sa_column=Column(JSON))
+    error: str = ""
+    quota_day: str = ""
+    quota_units: int = 0
     created_at: datetime = _ts()
     finished_at: datetime | None = _ts_opt()
 

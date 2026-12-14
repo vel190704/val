@@ -1,6 +1,7 @@
 import { PRESETS, type Composition, type StyleOverrides } from "@studio/composition";
 import { useState } from "react";
 import { api } from "../api";
+import { useLoad } from "../hooks";
 import { BrandingFields } from "./BrandingFields";
 import { PresetsSection } from "./PresetsSection";
 import { Slider } from "./fields";
@@ -19,6 +20,9 @@ export function StylePanel({
   flush: () => Promise<void>;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
+  const profiles = useLoad(() => api.get<{ active: string; profiles: { id: string; name: string; palette: string[] }[] }>("/brand-profiles"), []);
+  const [profile, setProfile] = useState<string | null>(null);
+  const palette = profiles.data?.profiles.find((x) => x.id === (profile ?? profiles.data?.active))?.palette ?? [];
   const o = comp.captions.style_overrides;
   const p = PRESETS[comp.captions.style_preset];
   const set = (patch: Partial<StyleOverrides>) =>
@@ -61,6 +65,16 @@ export function StylePanel({
         <label>Text <input type="color" value={o.fill ?? p.fill} onChange={(e) => set({ fill: e.target.value.toUpperCase() })} /></label>
         <label>Outline <input type="color" value={o.outline ?? p.outline} onChange={(e) => set({ outline: e.target.value.toUpperCase() })} /></label>
         <label>Emphasis <input type="color" value={o.highlight_color ?? p.highlight} onChange={(e) => set({ highlight_color: e.target.value.toUpperCase() })} /></label>
+        {palette.length > 0 && (
+          <span className="row small" title="your channel's colours (brand profile): text / emphasis">
+            {palette.map((c) => (
+              <span key={c} className="row">
+                <button className="swatch" style={{ background: c, width: 16, height: 16 }} title={`text ${c}`} onClick={() => set({ fill: c })} />
+                <button className="swatch" style={{ background: c, width: 16, height: 8 }} title={`emphasis ${c}`} onClick={() => set({ highlight_color: c })} />
+              </span>
+            ))}
+          </span>
+        )}
         <label><input type="checkbox" checked={o.shadow ?? p.shadow} onChange={(e) => set({ shadow: e.target.checked })} /> shadow</label>
         <label><input type="checkbox" checked={o.uppercase ?? p.uppercase} onChange={(e) => set({ uppercase: e.target.checked })} /> UPPERCASE</label>
       </div>
@@ -75,15 +89,22 @@ export function StylePanel({
       <h4>Logo &amp; handle</h4>
       <BrandingFields b={comp.branding} set={(patch) => update((c) => ((c.branding = { ...c.branding, ...patch }), c))} />
       <div className="row">
+        {(profiles.data?.profiles.length ?? 0) > 1 && (
+          <select value={profile ?? profiles.data!.active} onChange={(e) => setProfile(e.target.value)}>
+            {profiles.data!.profiles.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === profiles.data!.active ? " ★" : ""}</option>)}
+          </select>
+        )}
         <button className="secondary" onClick={async () => {
           try {
-            replace(await api.post<Composition>(`/projects/${projectId}/composition/apply-brand-kit`));
-            setMsg("Brand kit applied.");
+            await flush();
+            const q = profile ? `?profile_id=${encodeURIComponent(profile)}` : "";
+            replace(await api.post<Composition>(`/projects/${projectId}/composition/apply-brand-kit${q}`));
+            setMsg("Brand kit applied (the state before is in Versions).");
           } catch (e) {
             setMsg(String((e as Error).message));
           }
         }}>Apply brand kit</button>
-        <a className="small" href="#/brand">edit brand kit</a>
+        <a className="small" href="#/brand">edit brand profiles</a>
         {msg && <span className="small muted">{msg}</span>}
       </div>
       <PresetsSection projectId={projectId} flush={flush} replace={replace} />

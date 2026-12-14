@@ -205,6 +205,7 @@ def file(item_id: str, s: Session = Depends(get_session)):
 
 @router.get("/brand-kit", response_model=BrandKit)
 def get_brand_kit(s: Session = Depends(get_session)):
+    """The active brand profile (H4)."""
     return library.get_brand_kit(s)
 
 
@@ -216,12 +217,73 @@ def put_brand_kit(kit: BrandKit, s: Session = Depends(get_session)):
         raise _err(e) from e
 
 
+# ---------- H4: brand profiles (one per channel) ----------
+
+
+class ProfileIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    copy_from: str | None = None
+
+
+def _profiles_out(s: Session) -> dict:
+    active, kits = library.brand_profiles(s)
+    return {"active": active, "profiles": [{"id": k, **v.model_dump(mode="json")}
+                                           for k, v in kits.items()]}
+
+
+@router.get("/brand-profiles")
+def list_profiles(s: Session = Depends(get_session)) -> dict:
+    return _profiles_out(s)
+
+
+@router.post("/brand-profiles", status_code=201)
+def create_profile(body: ProfileIn, s: Session = Depends(get_session)) -> dict:
+    try:
+        pid = library.create_brand_profile(s, body.name, body.copy_from)
+    except library.LibraryError as e:
+        raise _err(e) from e
+    return {**_profiles_out(s), "created": pid}
+
+
+@router.put("/brand-profiles/{profile_id}", response_model=BrandKit)
+def put_profile(profile_id: str, kit: BrandKit, s: Session = Depends(get_session)):
+    try:
+        return library.save_brand_kit(s, kit, profile_id)
+    except library.LibraryError as e:
+        raise _err(e) from e
+
+
+@router.post("/brand-profiles/{profile_id}/activate")
+def activate_profile(profile_id: str, s: Session = Depends(get_session)) -> dict:
+    """The profile new projects start from."""
+    try:
+        library.activate_brand_profile(s, profile_id)
+    except library.LibraryError as e:
+        raise _err(e) from e
+    return _profiles_out(s)
+
+
+@router.delete("/brand-profiles/{profile_id}")
+def delete_profile(profile_id: str, s: Session = Depends(get_session)) -> dict:
+    try:
+        library.delete_brand_profile(s, profile_id)
+    except library.LibraryError as e:
+        raise _err(e) from e
+    return _profiles_out(s)
+
+
 @router.post("/projects/{project_id}/composition/apply-brand-kit")
-def apply_brand_kit(project_id: str, s: Session = Depends(get_session)) -> dict:
+def apply_brand_kit(project_id: str, profile_id: str | None = None,
+                    s: Session = Depends(get_session)) -> dict:
+    """Apply a brand profile (default: the active one) to the project, as one saved step."""
     p = services.get_project(s, project_id)
     if not p.composition:
         raise HTTPException(409, "set up the project's clip first")
-    doc = library.apply_brand_kit(p.composition, library.get_brand_kit(s))
+    try:
+        kit = library.get_brand_kit(s, profile_id)
+    except library.LibraryError as e:
+        raise _err(e) from e
+    doc = library.apply_brand_kit(p.composition, kit)
     try:
         c = compose.validate_for_project(s, project_id, doc)
     except compose.CompositionInvalid as e:

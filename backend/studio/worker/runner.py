@@ -674,6 +674,170 @@ def _render(ctx: JobContext) -> dict:
             "timings_s": rep.timings_s}
 
 
+@handler(JobType.export)
+def _export(ctx: JobContext) -> dict:  # noqa: C901
+    """H1: make an export of a finished render (copy or re-encode), check it against the master,
+    write the chosen cover and a sidecar next to it."""
+    import json
+
+    from studio import compose, services
+    from studio import export as ex
+    from studio.db.models import Export, Project
+    from studio.media.audio_mix import measure_loudness
+    from studio.media.encoder import detect_h264_encoder
+    from studio.media.ffmpeg import run_ffmpeg
+    from studio.render.validate import extract_frame, validate_output
+
+    eid = ctx.payload["export_id"]
+    with session_scope() as s:
+        e = s.get(Export, eid)
+        if e is None:
+            raise ValueError(f"export {eid} not found")
+        r = s.get(Render, e.render_id)
+        p = s.get(Project, e.project_id)
+        master = services.storage_abs(r.output_path) if r else None
+        if r is None or r.status != "succeeded" or master is None or not master.is_file():
+            raise ValueError("the render to export is missing (re-render first)")
+        rep = r.report or {}
+        val = rep.get("validation") or {}
+        st = ex.Settings(**e.settings)
+        c = compose.get_composition(p)
+        cv = c.with_variant(r.variant_id) if c and r.variant_id and any(
+            v.id == r.variant_id for v in c.variants) else c
+        ln = cv.audio.loudness if cv else None
+        ceiling = ln.true_peak_db if ln and ln.enabled else None
+        abr = cv.output.audio_bitrate_kbps if cv else 256
+        out = ex.target_path(get_settings().export_path, p.title,
+                             cv.title_bar.text if cv and cv.title_bar.text else None,
+                             r.variant_name, e.preset, utcnow())
+        e.status = "running"
+        s.add(e)
+        s.commit()
+        credits = rep.get("credits") or []
+    out.parent.mkdir(parents=True, exist_ok=True)
+    ensure_free_space(out.parent, master.stat().st_size)
+    part = out.with_suffix(".part.mp4")
+    try:
+        ctx.progress(0.1, "encoding" if not ex.is_copy(st) else "copying")
+        run_ffmpeg(["-y", *ex.ffmpeg_args(master, part, st, detect_h264_encoder(), abr)])
+        copied = ex.audio_copied(st, abr)
+        fix = None
+        if not copied and ceiling is not None:  # AAC again: keep the true peak under the ceiling
+            tp = measure_loudness(part)["true_peak_dbtp"]
+            if tp is not None and tp > ceiling + 0.05:
+                fix = round(tp - ceiling + 0.1, 2)
+                fixed = out.with_suffix(".fix.mp4")
+                run_ffmpeg(["-y", "-i", part, "-map", "0", "-c:v", "copy", "-af",
+                            f"volume=-{fix}dB", "-c:a", "aac", "-b:a",
+                            f"{ex.QUALITY[st.quality][2]}k", "-movflags", "+faststart", fixed])
+                fixed.replace(part)
+        part.replace(out)
+        ctx.progress(0.7, "checking")
+        fps = st.fps or round(val.get("fps") or (cv.output.fps if cv else 30))
+        v = validate_output(out, width=st.width, height=st.height, fps=fps,
+                            duration_ms=rep.get("duration_ms") or val.get("duration_ms") or 0,
+                            target_lufs=None, true_peak_db=None)
+        checks = [ch.model_dump() for ch in v.checks]
+        checks += ex.loudness_checks(val.get("loudness"), v.loudness,
+                                     ceiling if not copied else None, copied)
+        ok = all(ch["ok"] or ch.get("warning") for ch in checks)
+        cover = None
+        if e.cover_ms is not None:
+            t = max(0, min(e.cover_ms, (v.duration_ms or 1) - 1))
+            cover = extract_frame(out, t, out.with_suffix(".cover.jpg"), size=None).name
+        report = {"ok": ok, "checks": checks, "loudness": v.loudness, "fps": v.fps,
+                  "duration_ms": v.duration_ms, "audio": "copied" if copied else "re-encoded",
+                  "peak_fix_db": fix, "cover": cover, "file": out.name}
+        out.with_suffix(".json").write_text(json.dumps({
+            "project": p.title, "variant": r.variant_name, "render_id": r.id,
+            "preset": e.preset, "settings": e.settings, "cover_ms": e.cover_ms,
+            "credits": credits, **report}, indent=2, ensure_ascii=False))
+    except Exception:
+        part.unlink(missing_ok=True)
+        with session_scope() as s:
+            e = s.get(Export, eid)
+            e.status, e.finished_at = "failed", utcnow()
+            s.add(e)
+            s.commit()
+        raise
+    with session_scope() as s:
+        e = s.get(Export, eid)
+        e.status = "succeeded" if ok else "failed"
+        e.path, e.size_bytes, e.report = str(out), out.stat().st_size, report
+        e.finished_at = utcnow()
+        s.add(e)
+        s.commit()
+    if not ok:
+        bad = ", ".join(f"{ch['name']}={ch['actual']}" for ch in checks
+                        if not ch["ok"] and not ch.get("warning"))
+        raise RuntimeError(f"export written but failed its checks: {bad}")
+    return {"export_id": eid, "path": str(out), "ok": ok}
+
+
+@handler(JobType.youtube_upload)
+def _youtube_upload(ctx: JobContext) -> dict:
+    """H2: upload one confirmed Short (resuming the session if there is one), then the cover."""
+    import tempfile
+
+    from studio import youtube as yt
+    from studio.db.models import YoutubeUpload
+    from studio.render.validate import extract_frame
+
+    uid = ctx.payload["upload_id"]
+
+    def save(**kw) -> None:  # noqa: ANN003
+        with session_scope() as s:
+            u = s.get(YoutubeUpload, uid)
+            for k, v in kw.items():
+                setattr(u, k, v)
+            s.add(u)
+            s.commit()
+
+    with session_scope() as s:
+        u = s.get(YoutubeUpload, uid)
+        if u is None or u.status == "cancelled":
+            return {"upload_id": uid, "skipped": True}
+        path, session, privacy = Path(u.path), u.session_uri, u.privacy
+        meta = yt.body(u.title, u.description, list(u.tags), privacy)
+        cover_ms = u.cover_ms
+    try:
+        if not path.is_file():
+            raise yt.YouTubeError("the file to upload is gone (export or render again)")
+        size = path.stat().st_size
+        save(status="uploading", size_bytes=size, error="")
+        start = 0
+        if session:
+            start, done = yt.resume_offset(session, size)
+        else:
+            session = yt.open_session(meta, size)
+            save(session_uri=session)
+            done = None
+
+        def progress(sent: int, total: int) -> None:
+            save(bytes_sent=sent)
+            ctx.progress(0.05 + 0.9 * sent / max(1, total), "uploading")
+
+        video = done or yt.send(session, path, start, progress)
+        vid = video.get("id")
+        warnings: list[str] = []
+        got = (video.get("status") or {}).get("privacyStatus")
+        if got and got != privacy:
+            warnings.append(f"YouTube set the video to {got} (you chose {privacy})")
+        if cover_ms is not None and vid:
+            with tempfile.TemporaryDirectory() as d:
+                jpg = extract_frame(path, cover_ms, Path(d) / "cover.jpg", size=None)
+                why = yt.set_thumbnail(vid, jpg)
+                if why:
+                    warnings.append(why)
+        save(status="succeeded", video_id=vid, bytes_sent=size, warnings=warnings,
+             session_uri=None, finished_at=utcnow())
+    except Exception as e:
+        extra = {} if session else {"quota_units": 0}  # nothing reached YouTube: no quota used
+        save(status="failed", error=str(e).split("\n")[0][:500], finished_at=utcnow(), **extra)
+        raise
+    return {"upload_id": uid, "video_id": vid}
+
+
 # ---------------------------------------------------------------- loop
 
 

@@ -62,6 +62,63 @@ def publish_draft(project_id: str, s: Session = Depends(get_session)) -> dict:
     return draft(p.title, c, credits(s, compose.referenced_asset_ids(c)))
 
 
+def _packaging_inputs(s: Session, project_id: str):  # noqa: ANN202
+    from sqlmodel import select
+
+    from studio.api.analysis import moment_contexts
+    from studio.db.models import Project, YoutubeUpload
+    from studio.library import credits
+
+    p = services.get_project(s, project_id)
+    c = compose.get_composition(p)
+    if c is None:
+        raise HTTPException(404, "no composition yet")
+    ctxs, _notes = moment_contexts(s, project_id, c)
+    others: list[tuple[str, str]] = []
+    for o in s.exec(select(Project).where(Project.id != project_id)).all():
+        oc = o.composition or {}
+        t = (oc.get("publish") or {}).get("title") or (oc.get("title_bar") or {}).get("text")
+        if t:
+            others.append((f"project “{o.title}”", t))
+    for u in s.exec(select(YoutubeUpload).where(YoutubeUpload.status == "succeeded")).all():
+        others.append(("uploaded to YouTube" if u.project_id != project_id
+                       else "already uploaded from this project", u.title))
+    return p, c, ctxs, credits(s, compose.referenced_asset_ids(c)), others
+
+
+@router.get("/projects/{project_id}/publish/suggestions")
+def publish_suggestions(project_id: str, s: Session = Depends(get_session)) -> dict:
+    """H3: title ideas, description, hashtags, agent tags from the evidence; licence and
+    duplicate-title checks. Read-only."""
+    from studio import packaging
+
+    p, c, ctxs, creds, others = _packaging_inputs(s, project_id)
+    return packaging.suggestions(p.title, c, ctxs, creds, others)
+
+
+@router.post("/projects/{project_id}/publish/ai-titles")
+def publish_ai_titles(project_id: str, s: Session = Depends(get_session)) -> dict:
+    """H3: title ideas from Claude, on request. Sends the facts as text (never video or
+    frames): observed HUD facts, captioned lines, agents, title texts."""
+    from studio import assistant, packaging
+
+    p, c, ctxs, _creds, others = _packaging_inputs(s, project_id)
+    facts = packaging.ai_facts(p.title, c, ctxs)
+    try:
+        ideas = packaging.ai_titles(facts, assistant.get_provider())
+    except assistant.AssistantUnavailable as e:
+        raise HTTPException(503, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(502, str(e)) from e
+    mask = packaging._masker(c)
+    out = []
+    for t in ideas:
+        t.text = mask(t.text)
+        d = packaging.duplicates(t.text, others)
+        out.append({**packaging.asdict(t), "duplicates": d})
+    return {"titles": out, "sent": facts}
+
+
 @router.post("/projects/{project_id}/music/analyse")
 def analyse_music(project_id: str, s: Session = Depends(get_session)) -> dict:
     """Tempo, first beat and energy of the project's music (library item or project file).

@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     llm_effort: str = "high"
     whisper_device: str = "auto"
     models_dir: Path | None = None  # default: <storage_dir>/models
+    export_dir: Path | None = None  # H1 exports; default: <storage_dir>/exports
+    # H2: where Google sends the browser back after sign-in (this API's own address; loopback)
+    youtube_redirect_base: str = "http://127.0.0.1:8000"
+    youtube_daily_quota: int = 10000  # the API project's daily units (YouTube's default)
     tts_provider: str = "edge"  # edge (online, en-IN/ta-IN voices) | espeak (offline)
     tts_voice: str = "en-IN-PrabhatNeural"
     # path to the Remotion package (renderer); default: <repo>/packages/composition
@@ -57,6 +61,10 @@ class Settings(BaseSettings):
     @property
     def models_path(self) -> Path:
         return self.models_dir or (self.storage_dir / "models")
+
+    @property
+    def export_path(self) -> Path:
+        return (self.export_dir or (self.storage_dir / "exports")).expanduser()
 
     def project_dir(self, project_id: str) -> Path:
         return self.storage_dir / "projects" / project_id
