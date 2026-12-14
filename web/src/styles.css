@@ -129,3 +129,7 @@ label.button.disabled { opacity: 0.5; cursor: not-allowed; }
 .mono { font-family: ui-monospace, monospace; font-size: 12px; }
 .panel table td { padding: 2px 14px 2px 0; }
 .cleanup-card { border-top: 1px solid var(--line, #2a2f3a); padding: 6px 0; }
+.versions { margin-top: 8px; }
+.version-list { list-style: none; padding: 0; max-height: 320px; overflow-y: auto; }
+.version-list li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.version-list .grow, .row .grow { flex: 1; }

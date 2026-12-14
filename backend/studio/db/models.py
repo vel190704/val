@@ -86,6 +86,30 @@ class Project(SQLModel, table=True):
     updated_at: datetime = _ts()
 
 
+class CompositionVersion(SQLModel, table=True):
+    """A saved state of a project's project.json (phase D, studio/versions.py): automatic every
+    few minutes while editing and before big changes (AI edit, preset, restore), or named."""
+
+    __tablename__ = "composition_versions"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="projects.id", index=True)
+    label: str = ""
+    auto: bool = False
+    composition: dict = Field(sa_column=Column(JSON))
+    created_at: datetime = _ts()
+
+
+class Preset(SQLModel, table=True):
+    """A named editing style (phase D, studio/presets.py): parts of a project.json (layout,
+    caption style, meme style, audio mix, …) to apply to other Shorts."""
+
+    __tablename__ = "presets"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    name: str
+    data: dict = Field(sa_column=Column(JSON))  # part name -> captured value
+    created_at: datetime = _ts()
+
+
 class MediaAsset(SQLModel, table=True):
     __tablename__ = "media_assets"
     id: str = Field(default_factory=new_id, primary_key=True)

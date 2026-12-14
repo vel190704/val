@@ -1,6 +1,6 @@
 # Enhancement roadmap: status and plan
 
-Status of the enhancement roadmap against the code as of 2026-12-13 (after M1–M6, D-036, A1 / D-037, A2 / D-038 and A3 / D-039).
+Status of the enhancement roadmap against the code as of 2026-12-14 (after M1–M6, D-036 and phases A1–D, D-037..D-042).
 **Done** = works today · **Partial** = the base exists, the item needs more · **New** = not started.
 Items marked ⚠ have a concern noted under *Concerns*.
 
@@ -15,7 +15,7 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 | **A3** ✅ | QA warnings (done, D-039): black frames, frozen gameplay, A/V alignment (render); overlaps, YouTube UI areas, long captions, POV gaps (before rendering) | Cheap ffmpeg checks; same pattern as the new `audible` check |
 | **B** ✅ | Layout polish (done, D-040): separator, rounded PiP corners, POV name + agent tags · accept/reject individual AI changes · undo/redo (layout presets moved to D) | Editing comfort |
 | **C** ✅ | Done (D-041): music tempo/beat + energy mood, beat-aligned music start and zoom punches · meme bounce / bob / shake / pulse + HUD-cover warning and free-spot placement · profanity mask + mute/bleep · cover-frame ideas · saved upload details | Content quality |
-| **D** | Editing presets/profiles · transitions · intro/outro templates · version history | Scale |
+| **D** ✅ | Done (D-042): presets of any project parts (layout, captions, memes, audio mix, music, branding, transitions, intro/outro…) · transitions at hook switches (flash, dip, zoom, whip + whoosh) · intro (player cards, title slam) and outro (follow card) over the gameplay · version history (autosaves, named versions, restore; a snapshot before every bulk change) | Scale |
 
 ## Status by section
 
@@ -57,7 +57,7 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 | Player-name labels | Done (B) | Optional tag per POV: roster player (name + agent portrait, privacy applies) or your own text |
 | Agent icons | Done (B) | In the POV tags |
 | Animated POV switching | New | |
-| Layout presets | New → D | Moved to D's presets (one preset system for layout, captions, memes) |
+| Layout presets | Done (D) | Part of presets (Style → Presets); the teammate's recording isn't stored |
 
 ### P1
 **4. Context-aware captions**: from voice chat **Done** · individual speakers **Partial ⚠** (per-friend voice files; no diarisation of one mixed track) · speakers ↔ players **Done** · custom fonts **Partial** (Montserrat, Anton; no upload) · white text + purple outline **Done** (`purple_outline_bold`) · word highlight **Done** · word timing **Done** · position **Done** · profanity filter **Done** (C: mask on screen, mute/bleep by word times) · animation presets **Done** (pop, bounce, fade) · manual correction **Done**.
@@ -71,14 +71,14 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 **8. Music**: library **Done** · mood / energy **Done** (estimated energy + your tags) · recommendation **Partial** (mood filter; no automatic pick) · beat detection **Done** (one steady tempo) · effects on beats **Partial** (zoom punches snap, memes pulse) · ducking under speech **Done** · licence metadata **Done** (licence required, credits) · user-owned / royalty-free **Done**.
 
 ### P2
-**9. Brand kit**: logo / watermark **Done** · typography presets **Partial** · purple/white identity **Partial** · transition presets **New** · subtitle presets **Done** · meme style presets **New** · intro/outro templates **New → D** · per-project overrides **Done** · branding preview **Done** (live preview).
+**9. Brand kit**: logo / watermark **Done** · typography presets **Partial** · purple/white identity **Partial** · transition presets **Done** (D, in presets) · subtitle presets **Done** · meme style presets **Done** (D: meme defaults in presets) · intro/outro templates **Done** (D: player cards, title slam, follow card) · per-project overrides **Done** · branding preview **Done** (live preview).
 
-**10. Motion graphics**: animated player intro **New** · agent portrait pop-ups **Partial** (speaker tags) · kill / clutch callouts **New ⚠** · animated text emphasis **Done** · punch-in **Done** (zoom punch) · dynamic zoom around moments **Partial** (manual) · motion blur **New ⚠** · scene transitions **New → D**.
+**10. Motion graphics**: animated player intro **Done** (D: player cards) · agent portrait pop-ups **Partial** (speaker tags) · kill / clutch callouts **New ⚠** · animated text emphasis **Done** · punch-in **Done** (zoom punch) · dynamic zoom around moments **Partial** (manual) · motion blur **New ⚠** · scene transitions **Done** (D: at hook switches).
 
 ### P3
 **11. AI edit**: analyse the whole recording **Partial** (moment finder scans everything; the assistant sees the moments inside the clip) · strongest moments **Done** · proposed timeline **Partial** · hook text **Partial** · meme placement **Done** · subtitle emphasis **Done** · music + SFX **Partial** (SFX yes; music is protected from AI changes) · crop / layout **Done** · a reason per change **Partial** (one summary + "unsure" list) · accept / reject single changes **Done** (B) · keep manual edits on regenerate **Done** (patches apply to the current project, stale ones are refused) · undo / redo **Done** (B).
 
-**12. Presets + profiles**: all **New → D** (the brand kit covers part of "saved configuration").
+**12. Presets + profiles**: **Done** (D): named presets of any parts, applied all or in part; the brand kit stays the new-project default.
 
 ### P4
 **13. Render quality**: 1080×1920 **Done** · 30/60 fps **Done** (follows the source) · H.264 **Done** · bitrate / quality **Partial** (in project.json, no UI) · A/V sync check **Done** (container-level start/end, A3) · GPU (NVENC) **Done** · CPU fallback **Done** · progress **Done**, time remaining **New** · cancel **Done**, resume **Partial** (interrupted jobs are re-queued) · temp cleanup **Done** · logs + error reports **Done** (report.json, job errors).
@@ -90,7 +90,7 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 ### P5
 **16. Publishing prep**: title / description / hashtags **Done** (upload package) · cover frame **Done** (3 ideas per render) · vertical mobile preview **Partial** (preview + safe-zone guide) · manual approval **Done** (nothing is ever uploaded automatically) · saved publishing metadata **Done** (`composition.publish`).
 
-**17. Project + assets**: saved state **Done** · source recordings preserved **Done** (read in place) · asset dependencies **Partial** (credits list) · player profiles **Done** · meme/SFX libraries **Done** · version history **New → D** · reopen + edit **Done**.
+**17. Project + assets**: saved state **Done** · source recordings preserved **Done** (read in place) · asset dependencies **Partial** (credits list) · player profiles **Done** · meme/SFX libraries **Done** · version history **Done** (D: autosaves, named versions, restore) · reopen + edit **Done**.
 
 ## Concerns
 - **Side-by-side in 9:16.** Two POVs side by side are 540 px wide each: the HUD and crosshair become unreadable. Stacked or PiP fit vertical video; drop this item unless there's a specific use for it.

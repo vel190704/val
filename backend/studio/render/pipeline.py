@@ -45,7 +45,7 @@ from studio.render.validate import ValidationReport, validate_output
 from studio.schema import Composition
 from studio.schema.overlays import Meme, Sfx
 from studio.schema.project import Source
-from studio.timeline import EditList, build_edit_list
+from studio.timeline import EditList, build_edit_list, switch_times
 
 VIDEO_EXTS = {".mp4", ".webm", ".mov", ".mkv"}
 
@@ -241,6 +241,13 @@ def _mix_tracks(c: Composition, synced: dict[str, SyncedSource], resolver: Resol
             tracks.append(MixTrack(id=o.id, path=path, stream="a:0", start_ms=a,
                                    length_ms=max(1, b - a), gain_db=getattr(o, "gain_db", 0.0),
                                    kind="sfx"))
+    tr = c.transition
+    if tr.sfx_asset_id:  # a whoosh centred on every switch (a cut can have one too)
+        path = resolver.asset(tr.sfx_asset_id, None)
+        for i, t in enumerate(switch_times(el)):
+            tracks.append(MixTrack(id=f"transition{i}", path=path, stream="a:0",
+                                   start_ms=max(0, t - tr.duration_ms // 2), length_ms=1500,
+                                   gain_db=tr.sfx_gain_db, kind="sfx"))
     music = None
     if c.audio.music:
         m = c.audio.music

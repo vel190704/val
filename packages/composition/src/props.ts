@@ -14,6 +14,8 @@ export interface PreviewAudio {
   /** a stream of the clip's source: follows the edit list (teaser, replays, speed ramps) */
   source: boolean;
   loop?: boolean;
+  /** startMs is already output time (transition whooshes) */
+  outputTime?: boolean;
 }
 
 /** A file an overlay references (meme image/GIF/video), keyed by asset_id or path. */
@@ -50,6 +52,8 @@ export interface ShortProps {
   showSafeZone?: boolean;
   /** the music's beats on the output timeline (beat = phaseMs + k * periodMs); memes can pulse on them */
   beatGrid?: BeatGrid | null;
+  /** preview: the transition sound (library sfx) played at every switch */
+  transitionSfxSrc?: string | null;
   /** resolved logo URL, if any */
   logoSrc?: string | null;
   /** overlay assets (memes) by asset_id or path */

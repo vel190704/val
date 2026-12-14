@@ -123,6 +123,7 @@ def referenced_asset_ids(c: Composition) -> list[str]:
         ids.append(c.audio.music.asset_id)
     ids += [getattr(o, "asset_id", None) for o in c.overlays]
     ids.append(c.branding.logo_asset_id)
+    ids.append(c.transition.sfx_asset_id)
     return [i for i in ids if i]
 
 
@@ -156,7 +157,13 @@ def validate_for_project(s: Session, project_id: str, doc: dict) -> Composition:
     return c
 
 
-def save_composition(s: Session, project: Project, c: Composition) -> Project:
+def save_composition(s: Session, project: Project, c: Composition,
+                     snapshot: str | None = None) -> Project:
+    """Save project.json. The state before is kept in the version history: always when
+    `snapshot` (a label like "before AI edit") is given, else every few minutes."""
+    from studio import versions
+
+    versions.before_save(s, project, snapshot)
     project.composition = c.model_dump(mode="json")
     project.updated_at = utcnow()
     s.add(project)
@@ -231,4 +238,6 @@ def preview_payload(s: Session, c: Composition) -> dict:  # noqa: C901
     return {"preview": {"proxySrc": f"/api/media/{a.id}/proxy", "sourceWidth": a.width,
                         "sourceHeight": a.height, "audio": audio, "second": second},
             "assets": assets, "logoSrc": asset_url(s, logo) if logo else None,
-            "portraits": {ag: f"/api/library/{it.id}/file" for ag, it in found.items()}}
+            "portraits": {ag: f"/api/library/{it.id}/file" for ag, it in found.items()},
+            "transitionSfxSrc": asset_url(s, c.transition.sfx_asset_id)
+            if c.transition.sfx_asset_id else None}

@@ -15,8 +15,11 @@ import { SafeZoneGuide } from "./overlays/SafeZoneGuide";
 import { TitleBar } from "./overlays/TitleBar";
 import { ZoomPunchWrap } from "./overlays/ZoomPunch";
 import type { ShortProps } from "./props";
-import { buildEditList, mapComposition, mapTime } from "./timeline";
+import { buildEditList, mapComposition, mapTime, switchTimes } from "./timeline";
+import { IntroOutro } from "./overlays/IntroOutro";
+import { TransitionOverlay, TransitionWrap } from "./overlays/TransitionLayer";
 import { cleanupGeom } from "./layout";
+import { crosshairs } from "./qa";
 import { bleepRanges, maskComposition, voiceTrackIds } from "./profanity";
 import type { BlurBox, ChatCard, Meme, PlayerDialogue, ZoomPunch } from "./types.generated";
 
@@ -27,13 +30,17 @@ export function ShortComposition(props: ShortProps) {
   const raw = props.composition;
   const el = useMemo(() => buildEditList(raw.hooks, raw.clip.out_ms - raw.clip.in_ms), [raw.hooks, raw.clip]);
   const c = useMemo(() => maskComposition(mapComposition(raw, el)), [raw, el]);
-  const media = useMemo(
-    () =>
-      props.preview
-        ? { ...props.preview, audio: props.preview.audio.map((a) => (a.source ? a : { ...a, startMs: mapTime(el, a.startMs) })) }
-        : null,
-    [props.preview, el],
-  );
+  const switches = useMemo(() => switchTimes(el), [el]);
+  const tr = raw.transition ?? { style: "cut" as const, duration_ms: 260, sfx_asset_id: null, sfx_gain_db: -6 };
+  const media = useMemo(() => {
+    if (!props.preview) return null;
+    const audio = props.preview.audio.map((a) => (a.source || a.outputTime ? a : { ...a, startMs: mapTime(el, a.startMs) }));
+    if (props.transitionSfxSrc) {
+      switches.forEach((t, i) => audio.push({ id: `transition${i}`, src: props.transitionSfxSrc!, volume: 10 ** (tr.sfx_gain_db / 20),
+        seekMs: 0, startMs: Math.max(0, t - Math.round(tr.duration_ms / 2)), source: false, outputTime: true }));
+    }
+    return { ...props.preview, audio };
+  }, [props.preview, props.transitionSfxSrc, el, switches, tr.sfx_gain_db, tr.duration_ms]);
   const mute = useMemo(
     () => (props.preview && raw.profanity?.bleep && raw.profanity.bleep !== "off" ? { ids: voiceTrackIds(raw), ranges: bleepRanges(raw, el) } : null),
     [props.preview, raw, el],
@@ -56,8 +63,21 @@ export function ShortComposition(props: ShortProps) {
     return { w: g.w, h: g.h };
   }, [props.povDims, props.preview, raw]);
 
+  // crosshairs on the canvas (the intro title keeps off them): cleaned sizes from the renderer, or the preview media
+  const aim = useMemo(() => {
+    if (props.povDims?.main) {
+      const [w, h] = props.povDims.main;
+      return crosshairs(raw, { mainSrc: { w, h }, secondSrc: secondDims });
+    }
+    const m = props.preview;
+    if (!m) return [];
+    const cl = raw.sources.find((s) => s.id === raw.clip.source_id)?.cleanup;
+    return crosshairs(raw, { mainSrc: { w: m.sourceWidth, h: m.sourceHeight, cleanup: cl }, secondSrc: secondDims });
+  }, [props.povDims, props.preview, raw, secondDims]);
+
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
+      <TransitionWrap tr={tr} switches={switches}>
       <ZoomPunchWrap zooms={zooms}>
         {render && props.baseVideoSrc ? (
           <RenderBase src={props.baseVideoSrc} el={el} loopTailMs={loopTail} />
@@ -67,10 +87,13 @@ export function ShortComposition(props: ShortProps) {
         <DualSeparator c={raw} />
         <BlurLayer boxes={blurs} />
       </ZoomPunchWrap>
+      </TransitionWrap>
       <MemeLayer memes={memes} assets={props.assets ?? {}} render={render} beats={props.beatGrid ?? null} />
       <HookOverlay el={el} flashMs={raw.hooks.flash_ms} />
+      <TransitionOverlay tr={tr} switches={switches} />
       <DualLabels c={raw} second={secondDims} speaker={speaker} />
       <TitleBar bar={c.title_bar} />
+      <IntroOutro c={c} durationMs={el.duration_ms} speaker={speaker} logoSrc={props.logoSrc} avoid={aim} />
       <DialogueLayer items={dialogue} speaker={speaker} />
       <ChatLayer cards={chats} sender={sender} />
       <CaptionLayer captions={c.captions} speaker={speaker} />

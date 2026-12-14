@@ -10,6 +10,8 @@ re-show the picture/source audio only.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field, model_validator
 
 from studio.schema.base import Id, Ms, Strict
@@ -75,6 +77,17 @@ class LoopEnding(Strict):
 
     enabled: bool = False
     crossfade_ms: int = Field(400, ge=100, le=1500)
+
+
+class Transition(Strict):
+    """At every switch between teaser, main, freeze and replay pieces (phase D). Drawn by the
+    Remotion overlay, so preview = render. `cut` = none (the cold-open flash_ms still applies).
+    Lives on the Composition (not in Hooks) so hook variants keep it."""
+
+    style: Literal["cut", "flash", "dip", "zoom", "whip"] = "cut"
+    duration_ms: int = Field(260, ge=80, le=800)
+    sfx_asset_id: Id | None = Field(None, description="a library sfx (whoosh) at each switch")
+    sfx_gain_db: float = Field(-6.0, ge=-30, le=12)
 
 
 class Hooks(Strict):

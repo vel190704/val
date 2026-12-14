@@ -67,4 +67,8 @@ export const SAMPLE: Composition = {
   branding: { logo_asset_id: null, logo_path: null, position: "top_right", opacity: 0.8, size_px: 140, handle: null },
   profanity: { mask_text: false, bleep: "off", extra_words: [] },
   publish: { title: null, description: null, tags: null, cover_ms: null },
+  transition: { style: "cut", duration_ms: 260, sfx_asset_id: null, sfx_gain_db: -6 },
+  meme_defaults: { enter: "pop", motion: "none", scale: 0.6 },
+  intro: { style: "none", duration_ms: 1800, text: null },
+  outro: { style: "none", duration_ms: 2000, text: "Follow for more" },
 };

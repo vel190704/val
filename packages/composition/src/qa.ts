@@ -5,6 +5,7 @@ import { resolveCaptionStyle } from "./captions/presets.ts";
 import { CANVAS, CAPTION_SAFE, CAPTION_SAFE_WIDTH, UI_ZONES } from "./safeZones.ts";
 import { buildEditList, mapComposition } from "./timeline.ts";
 import { LABEL_H, povLabelSlots } from "./povLabels.ts";
+import { introOutroBoxes } from "./introOutro.ts";
 import { covers, hudZones, type SrcInfo } from "./hud.ts";
 import type { Composition } from "./types.generated";
 
@@ -72,8 +73,26 @@ export const fmtMs = (ms: number) => {
 
 const short = (s: string, n = 24) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-function items(c: Composition, inp: QaInput): Item[] {
-  const out: Item[] = [];
+/** HookOverlay's labels ("wait for it…" on teasers/freezes, "▶ REPLAY"), in output time. */
+function hookLabels(el: ReturnType<typeof buildEditList>): Item[] {
+  return el.pieces.filter((p) => p.label && p.kind !== "main").map((p, i) => {
+    const replay = p.kind === "replay";
+    const font = replay ? 64 : 84;
+    const w = Math.min(1000, textWidth(p.label!.toUpperCase(), font, "Anton") + (replay ? 56 + 50 : 68 + 8));
+    const h = font * 1.2 + (replay ? 20 : 36);
+    return { id: `hook:${i}`, label: `"${short(p.label!, 16)}" label`, text: true, start: p.out_start_ms, end: p.out_end_ms,
+      // centred flex + marginTop −380 moves the label up by 190 (half the margin)
+      box: { x: 540 - w / 2, y: replay ? 300 : 960 - 190 - h / 2, w, h } };
+  });
+}
+
+/** Crosshair boxes on the canvas (the title slam keeps off them). */
+export const crosshairs = (c: Composition, inp: { mainSrc?: SrcInfo | null; secondSrc?: SrcInfo | null }) =>
+  hudZones(c.layout, inp.mainSrc, inp.secondSrc).filter((z) => z.name.endsWith("crosshair")).map((z) => z.box);
+
+function items(c: Composition, inp: QaInput, durationMs: number, el?: ReturnType<typeof buildEditList>): Item[] {
+  const out: Item[] = el ? hookLabels(el) : [];
+  for (const b of introOutroBoxes(c, durationMs, crosshairs(c, inp))) out.push({ id: b.id, label: b.label, text: true, start: b.start, end: b.end, box: b.box });
   // chat cards stack per position like a chat log: one item per (position, group of overlapping cards)
   const chats = c.overlays.filter((o) => o.type === "chat_card");
   for (const pos of ["top", "middle", "bottom"] as const) {
@@ -155,8 +174,8 @@ function items(c: Composition, inp: QaInput): Item[] {
 /** Boxes of everything else on screen while overlay `id` is (canvas px): "move to a free spot"
  * avoids them. */
 export function boxesDuring(comp: Composition, id: string, inp: QaInput = {}): Box[] {
-  const c = mapComposition(comp, buildEditList(comp.hooks, comp.clip.out_ms - comp.clip.in_ms));
-  const its = items(c, inp);
+  const el = buildEditList(comp.hooks, comp.clip.out_ms - comp.clip.in_ms);
+  const its = items(mapComposition(comp, el), inp, el.duration_ms, el);
   const me = its.find((i) => i.id === id);
   if (!me) return [];
   return its.filter((i) => i.id !== id && i.start < me.end && i.end > me.start).map((i) => i.box);
@@ -167,7 +186,7 @@ export function compositionQa(comp: Composition, inp: QaInput = {}): QaWarning[]
   const el = buildEditList(comp.hooks, comp.clip.out_ms - comp.clip.in_ms);
   const c = mapComposition(comp, el);
   const out: QaWarning[] = [];
-  const its = items(c, inp);
+  const its = items(c, inp, el.duration_ms, el);
   const at = (i: Item) => (i.start === 0 && i.end === Number.MAX_SAFE_INTEGER ? 0 : i.start);
 
   for (const i of its) {

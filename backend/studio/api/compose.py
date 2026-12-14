@@ -236,5 +236,5 @@ def patch_composition(project_id: str, body: PatchIn, s: Session = Depends(get_s
         new = compose.validate_for_project(s, project_id, after)
     except compose.CompositionInvalid as e:
         raise _invalid(e) from e
-    compose.save_composition(s, p, new)
+    compose.save_composition(s, p, new, snapshot="before AI edit")
     return new.model_dump(mode="json")

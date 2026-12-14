@@ -1172,6 +1172,46 @@
       "title": "Insets",
       "type": "object"
     },
+    "Intro": {
+      "additionalProperties": false,
+      "description": "Drawn over the first moments of the gameplay (no extra time before the action: Shorts\nlose viewers in the first second). player_cards: the roster slides in; title_slam: the\ntitle (or `text`) slams in.",
+      "properties": {
+        "duration_ms": {
+          "default": 1800,
+          "maximum": 4000,
+          "minimum": 800,
+          "type": "integer"
+        },
+        "style": {
+          "default": "none",
+          "enum": [
+            "none",
+            "player_cards",
+            "title_slam"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "style",
+        "duration_ms",
+        "text"
+      ],
+      "title": "Intro",
+      "type": "object"
+    },
     "Layout": {
       "additionalProperties": false,
       "properties": {
@@ -1440,6 +1480,46 @@
       "title": "Meme",
       "type": "object"
     },
+    "MemeStyle": {
+      "additionalProperties": false,
+      "description": "How new memes start (presets set it; the Memes step uses it).",
+      "properties": {
+        "enter": {
+          "default": "pop",
+          "enum": [
+            "none",
+            "pop",
+            "fade",
+            "slide_up",
+            "bounce"
+          ],
+          "type": "string"
+        },
+        "motion": {
+          "default": "none",
+          "enum": [
+            "none",
+            "bob",
+            "shake",
+            "pulse"
+          ],
+          "type": "string"
+        },
+        "scale": {
+          "default": 0.6,
+          "exclusiveMinimum": 0,
+          "maximum": 2,
+          "type": "number"
+        }
+      },
+      "required": [
+        "enter",
+        "motion",
+        "scale"
+      ],
+      "title": "MemeStyle",
+      "type": "object"
+    },
     "Music": {
       "additionalProperties": false,
       "properties": {
@@ -1655,6 +1735,38 @@
         "audio_bitrate_kbps"
       ],
       "title": "Output",
+      "type": "object"
+    },
+    "Outro": {
+      "additionalProperties": false,
+      "description": "Drawn over the last moments: logo + @handle + a line (e.g. \"follow for more\").",
+      "properties": {
+        "duration_ms": {
+          "default": 2000,
+          "maximum": 4000,
+          "minimum": 800,
+          "type": "integer"
+        },
+        "style": {
+          "default": "none",
+          "enum": [
+            "none",
+            "follow_card"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "default": "Follow for more",
+          "maxLength": 40,
+          "type": "string"
+        }
+      },
+      "required": [
+        "style",
+        "duration_ms",
+        "text"
+      ],
+      "title": "Outro",
       "type": "object"
     },
     "PipBox": {
@@ -2537,6 +2649,57 @@
       "title": "TitleBar",
       "type": "object"
     },
+    "Transition": {
+      "additionalProperties": false,
+      "description": "At every switch between teaser, main, freeze and replay pieces (phase D). Drawn by the\nRemotion overlay, so preview = render. `cut` = none (the cold-open flash_ms still applies).\nLives on the Composition (not in Hooks) so hook variants keep it.",
+      "properties": {
+        "duration_ms": {
+          "default": 260,
+          "maximum": 800,
+          "minimum": 80,
+          "type": "integer"
+        },
+        "sfx_asset_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "a library sfx (whoosh) at each switch"
+        },
+        "sfx_gain_db": {
+          "default": -6.0,
+          "maximum": 12,
+          "minimum": -30,
+          "type": "number"
+        },
+        "style": {
+          "default": "cut",
+          "enum": [
+            "cut",
+            "flash",
+            "dip",
+            "zoom",
+            "whip"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "style",
+        "duration_ms",
+        "sfx_asset_id",
+        "sfx_gain_db"
+      ],
+      "title": "Transition",
+      "type": "object"
+    },
     "Word": {
       "additionalProperties": false,
       "properties": {
@@ -2725,6 +2888,14 @@
         "speed_ramps": []
       }
     },
+    "intro": {
+      "$ref": "#/$defs/Intro",
+      "default": {
+        "duration_ms": 1800,
+        "style": "none",
+        "text": null
+      }
+    },
     "layout": {
       "$ref": "#/$defs/Layout",
       "default": {
@@ -2794,6 +2965,14 @@
         "type": "center_crop"
       }
     },
+    "meme_defaults": {
+      "$ref": "#/$defs/MemeStyle",
+      "default": {
+        "enter": "pop",
+        "motion": "none",
+        "scale": 0.6
+      }
+    },
     "narration": {
       "anyOf": [
         {
@@ -2814,6 +2993,14 @@
         "fps": 30,
         "height": 1920,
         "width": 1080
+      }
+    },
+    "outro": {
+      "$ref": "#/$defs/Outro",
+      "default": {
+        "duration_ms": 2000,
+        "style": "none",
+        "text": "Follow for more"
       }
     },
     "overlays": {
@@ -2905,6 +3092,15 @@
         "text": null
       }
     },
+    "transition": {
+      "$ref": "#/$defs/Transition",
+      "default": {
+        "duration_ms": 260,
+        "sfx_asset_id": null,
+        "sfx_gain_db": -6.0,
+        "style": "cut"
+      }
+    },
     "variants": {
       "description": "at most 6",
       "items": {
@@ -2931,7 +3127,11 @@
     "title_bar",
     "branding",
     "profanity",
-    "publish"
+    "publish",
+    "transition",
+    "meme_defaults",
+    "intro",
+    "outro"
   ],
   "title": "Composition",
   "type": "object"

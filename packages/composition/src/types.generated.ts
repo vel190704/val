@@ -6,9 +6,12 @@ export interface Composition {
   captions: Captions;
   clip: Clip;
   hooks: Hooks;
+  intro: Intro;
   layout: Layout;
+  meme_defaults: MemeStyle;
   narration: Narration | null;
   output: Output;
+  outro: Outro;
   overlays: (PlayerDialogue | ChatCard | Meme | Sfx | ZoomPunch | BlurBox)[];
   privacy: Privacy;
   profanity: ProfanityFilter;
@@ -21,6 +24,7 @@ export interface Composition {
    */
   sources: [Source, ...Source[]];
   title_bar: TitleBar;
+  transition: Transition;
   /**
    * at most 6
    */
@@ -330,6 +334,16 @@ export interface SpeedRamp {
    */
   to_ms: number;
 }
+/**
+ * Drawn over the first moments of the gameplay (no extra time before the action: Shorts
+ * lose viewers in the first second). player_cards: the roster slides in; title_slam: the
+ * title (or `text`) slams in.
+ */
+export interface Intro {
+  duration_ms: number;
+  style: "none" | "player_cards" | "title_slam";
+  text: string | null;
+}
 export interface Layout {
   blur_fill: BlurFillParams;
   crop: CropParams;
@@ -462,6 +476,14 @@ export interface HudPanel {
   src_y: number;
 }
 /**
+ * How new memes start (presets set it; the Memes step uses it).
+ */
+export interface MemeStyle {
+  enter: "none" | "pop" | "fade" | "slide_up" | "bounce";
+  motion: "none" | "bob" | "shake" | "pulse";
+  scale: number;
+}
+/**
  * The TTS narration that produced audio track `track_id` (rule: store voice/rate/text).
  *
  * This interface was referenced by `Composition`'s JSON-Schema
@@ -485,6 +507,14 @@ export interface Output {
   fps: number;
   height: 1920;
   width: 1080;
+}
+/**
+ * Drawn over the last moments: logo + @handle + a line (e.g. "follow for more").
+ */
+export interface Outro {
+  duration_ms: number;
+  style: "none" | "follow_card";
+  text: string;
 }
 /**
  * Agent portrait + in-game username + the line (never a real photo, rule 2).
@@ -768,6 +798,20 @@ export interface TitleBar {
   text: string | null;
 }
 /**
+ * At every switch between teaser, main, freeze and replay pieces (phase D). Drawn by the
+ * Remotion overlay, so preview = render. `cut` = none (the cold-open flash_ms still applies).
+ * Lives on the Composition (not in Hooks) so hook variants keep it.
+ */
+export interface Transition {
+  duration_ms: number;
+  /**
+   * a library sfx (whoosh) at each switch
+   */
+  sfx_asset_id: string | null;
+  sfx_gain_db: number;
+  style: "cut" | "flash" | "dip" | "zoom" | "whip";
+}
+/**
  * An alternative opening/hook treatment of the same Short (M6): rendering it swaps in these
  * hooks (and title text). Same clip, captions and overlays.
  *
@@ -953,6 +997,19 @@ export interface Insets1 {
   top: number;
 }
 /**
+ * Drawn over the first moments of the gameplay (no extra time before the action: Shorts
+ * lose viewers in the first second). player_cards: the roster slides in; title_slam: the
+ * title (or `text`) slams in.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "Intro".
+ */
+export interface Intro1 {
+  duration_ms: number;
+  style: "none" | "player_cards" | "title_slam";
+  text: string | null;
+}
+/**
  * This interface was referenced by `Composition`'s JSON-Schema
  * via the `definition` "Layout".
  */
@@ -983,6 +1040,17 @@ export interface Loudness1 {
   true_peak_db: number;
 }
 /**
+ * How new memes start (presets set it; the Memes step uses it).
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "MemeStyle".
+ */
+export interface MemeStyle1 {
+  enter: "none" | "pop" | "fade" | "slide_up" | "bounce";
+  motion: "none" | "bob" | "shake" | "pulse";
+  scale: number;
+}
+/**
  * This interface was referenced by `Composition`'s JSON-Schema
  * via the `definition` "Output".
  */
@@ -996,6 +1064,17 @@ export interface Output1 {
   fps: number;
   height: 1920;
   width: 1080;
+}
+/**
+ * Drawn over the last moments: logo + @handle + a line (e.g. "follow for more").
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "Outro".
+ */
+export interface Outro1 {
+  duration_ms: number;
+  style: "none" | "follow_card";
+  text: string;
 }
 /**
  * The inset POV in picture-in-picture: centre (fractions of the canvas) + width.
@@ -1121,4 +1200,21 @@ export interface StyleOverrides1 {
 export interface TitleBar1 {
   style: "default";
   text: string | null;
+}
+/**
+ * At every switch between teaser, main, freeze and replay pieces (phase D). Drawn by the
+ * Remotion overlay, so preview = render. `cut` = none (the cold-open flash_ms still applies).
+ * Lives on the Composition (not in Hooks) so hook variants keep it.
+ *
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "Transition".
+ */
+export interface Transition1 {
+  duration_ms: number;
+  /**
+   * a library sfx (whoosh) at each switch
+   */
+  sfx_asset_id: string | null;
+  sfx_gain_db: number;
+  style: "cut" | "flash" | "dip" | "zoom" | "whip";
 }

@@ -69,6 +69,13 @@ class EditList:
                 "flash_at_ms": self.flash_at_ms}
 
 
+def switch_times(el: EditList) -> list[int]:
+    """Output times where the edit switches between teaser / main / freeze / replay (where
+    transitions go). Mirrors timeline.ts::switchTimes. Speed ramps are not switches."""
+    return [b.out_start_ms for a, b in zip(el.pieces, el.pieces[1:], strict=False)
+            if a.kind != b.kind]
+
+
 def build_edit_list(c: Composition) -> EditList:
     h = c.hooks
     dur = c.clip.duration_ms

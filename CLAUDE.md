@@ -2,7 +2,7 @@
 
 A local web app that turns recorded VALORANT gameplay into edited, captioned 1080×1920 Shorts.
 The master spec is the "MASTER PROMPT"; decisions made since are logged in `docs/decisions.md`
-(that log wins over the prompt where they differ). M1–M6 are implemented; D-027..D-029 cover M3, D-030..D-031 M4, D-032..D-033 M5, D-034..D-035 M6, D-036 first-Short fixes, D-037 recording cleanup (roadmap A1), D-038 replay-clock sync (A2), D-039 QA warnings (A3), D-040 undo/redo + picking AI changes + layout polish (B), D-041 content quality (C); see `docs/ROADMAP.md`. YouTube upload is deliberately not built (D-035).
+(that log wins over the prompt where they differ). M1–M6 are implemented; D-027..D-029 cover M3, D-030..D-031 M4, D-032..D-033 M5, D-034..D-035 M6, D-036 first-Short fixes, D-037 recording cleanup (roadmap A1), D-038 replay-clock sync (A2), D-039 QA warnings (A3), D-040 undo/redo + picking AI changes + layout polish (B), D-041 content quality (C), D-042 scale (D: versions, presets, transitions, intro/outro); see `docs/ROADMAP.md`. YouTube upload is deliberately not built (D-035).
 
 ## Commands
 | Command | What it does |
@@ -50,6 +50,7 @@ polled by one `studio worker` process (no Redis/Celery).
 - Undo/redo: `web/src/editor/history.ts` (pure, tested) used by `useComposition` (`undo`/`redo`/`canUndo`); browser-only, not saved.
 - Dual-POV polish: separator + POV tags are a Remotion overlay (`overlays/DualDecor.tsx`, slots in `povLabels.ts`), same in preview and render; rounded PiP = `layout_ffmpeg.round_mask` in the render, CSS in the preview. Render props carry `povDims` (cleaned sizes).
 - Phase C: `hud.ts` (VALORANT HUD zones mapped through cleanup + layout → `hud` QA warning, `freeSpot`); `profanity.ts` ↔ `studio/profanity.py` (`profanity.cases.json`; mask on screen in `maskComposition`, mute/tone in the mix via `MixTrack.mute_ranges`); `studio/beats.py` (tempo + first beat + energy; stored on library items and in `audio.music.bpm/beat_offset_ms`) ↔ `beats.ts` (grid on the output timeline, `beatGrid` prop for meme pulse); `render/cover.py` (cover ideas in the report); `composition.publish` (saved upload details, `publish.package` prefers them).
+- Phase D: `studio/versions.py` (snapshots in `compose.save_composition`: autosave ≥5 min, labelled before bulk changes; `api/versions.py`); `studio/presets.py` (`PARTS`, `capture` strips project-specific ids, `apply`; `api/presets.py`); `composition.transition` (not in hooks, so variants keep it) → `transitions.ts` + `overlays/TransitionLayer.tsx`, whoosh in `pipeline._mix_tracks` at `timeline.switch_times` ↔ `switchTimes`; `intro`/`outro` → `introOutro.ts` (boxes, `slamY` keeps off crosshairs) + `overlays/IntroOutro.tsx`, QA'd as text.
 - M6: `Composition.variants` + `with_variant()`; `studio/variants.py` (suggestions), `services.queue_render` (variant + batch), `/renders/batch`, `/batches/{id}`, `studio/publish.py` (upload package).
 - Identity (D-028): `players` table (person) ≠ `roster.players[].agent_id` (per Short) ≠ `Source` (recording). Portraits come only from the library (`agent_portrait`), never bundled.
 - `docker/`, `compose.yaml`, `compose.gpu.yaml`: untested build (no disk locally); see D-023.

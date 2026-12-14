@@ -14,7 +14,7 @@ from pydantic import Field, model_validator
 from studio.schema.audio import AudioMix
 from studio.schema.base import AudioLabel, Id, Ms, Strict
 from studio.schema.captions import Captions
-from studio.schema.hooks import Hooks
+from studio.schema.hooks import Hooks, Transition
 from studio.schema.layout import Layout, SourceCleanup
 from studio.schema.overlays import Overlay
 from studio.schema.roster import Privacy, Roster
@@ -118,6 +118,32 @@ class ProfanityFilter(Strict):
     extra_words: list[str] = Field(default_factory=list, max_length=200)
 
 
+class MemeStyle(Strict):
+    """How new memes start (presets set it; the Memes step uses it)."""
+
+    enter: Literal["none", "pop", "fade", "slide_up", "bounce"] = "pop"
+    motion: Literal["none", "bob", "shake", "pulse"] = "none"
+    scale: float = Field(0.6, gt=0, le=2)
+
+
+class Intro(Strict):
+    """Drawn over the first moments of the gameplay (no extra time before the action: Shorts
+    lose viewers in the first second). player_cards: the roster slides in; title_slam: the
+    title (or `text`) slams in."""
+
+    style: Literal["none", "player_cards", "title_slam"] = "none"
+    duration_ms: int = Field(1800, ge=800, le=4000)
+    text: str | None = Field(None, max_length=40)
+
+
+class Outro(Strict):
+    """Drawn over the last moments: logo + @handle + a line (e.g. "follow for more")."""
+
+    style: Literal["none", "follow_card"] = "none"
+    duration_ms: int = Field(2000, ge=800, le=4000)
+    text: str = Field("Follow for more", max_length=40)
+
+
 class PublishInfo(Strict):
     """Saved upload details (the app never uploads). None = use the generated draft."""
 
@@ -146,6 +172,10 @@ class Composition(Strict):
     branding: Branding = Branding()
     profanity: ProfanityFilter = ProfanityFilter()
     publish: PublishInfo = PublishInfo()
+    transition: Transition = Transition()
+    meme_defaults: MemeStyle = MemeStyle()
+    intro: Intro = Intro()
+    outro: Outro = Outro()
 
     @model_validator(mode="after")
     def _cross_refs(self) -> Composition:

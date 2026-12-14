@@ -194,5 +194,5 @@ def apply_brand_kit(project_id: str, s: Session = Depends(get_session)) -> dict:
         c = compose.validate_for_project(s, project_id, doc)
     except compose.CompositionInvalid as e:
         raise HTTPException(422, e.errors) from e
-    compose.save_composition(s, p, c)
+    compose.save_composition(s, p, c, snapshot="before brand kit")
     return c.model_dump(mode="json")

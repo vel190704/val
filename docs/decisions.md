@@ -252,3 +252,29 @@ Two kinds of check, both **warnings** (shown with a hint; never fail a render, n
 - **Swear filter** (`profanity.ts` ↔ `profanity.py`, pinned by `profanity.cases.json`; the Python test also checks the word lists are equal): strong words only (stems like *fuck* anywhere in a word, short words like *ass* whole, common endings), plus the creator's `extra_words` (names, slurs). *Mask* stars the letters after the first in captions, cards and the title (and the generated upload title). *Mute* / *tone* silence the transcribed voice tracks (`captions.transcript_track_ids` + speaker/narration tracks) over each word's time ±40 ms, every time that moment plays (teaser, replays); game sound and music keep playing. Lines without word times can't be bleeped and are counted, not guessed. The preview mutes; only the render adds the tone (the `sine` source is 1/8 amplitude by default, so the tone is an explicit `aevalsrc`). Off by default; the AI may not change it.
 - **Cover ideas** (`render/cover.py`): after validation, the Short is scored at 3 fps on small frames: sharpness (Laplacian), colourfulness, little motion, not dark/blown, not the first/last 0.6 s; hooks (freeze, replay, zoom punch) get a bonus. Three picks ≥ 1.5 s apart as JPEGs next to the MP4. YouTube chooses a Short's cover from its own frames, so the time is what matters; *use* saves it in `publish.cover_ms` and the upload checklist names it. A failure here never fails a render.
 - **Upload details** (`composition.publish`): title / description / tags / cover time saved with the project; empty = the generated draft (`GET /projects/{id}/publish-draft`). The package warns if a saved description lacks a credit. Protected from AI edits.
+
+## D-042 Scale: version history, presets, transitions, intro/outro (2026-12-14)
+- **Version history** (`studio/versions.py`, table `composition_versions`): whole-composition snapshots in the DB.
+  - *Autosaves*: on a save, the composition as it was is kept if the newest version is ≥ 5 min old. Identical documents are skipped, and only the newest 30 autosaves are kept.
+  - *Named versions*: *save version* in the editor's **versions** panel. Kept until you delete them.
+  - Before every bulk change (accepting AI changes, applying the brand kit or a preset, restoring), the current state is saved with a label ("before AI edit", …), so these are undoable across reloads. Browser undo/redo (D-040) stays for small steps.
+  - Restore validates the old document against today's schema (409 if it no longer fits), saves it, and the editor replaces its state.
+  - Snapshots are taken server-side in `compose.save_composition`, so every save path gets them.
+- **Presets** (`studio/presets.py`, table `presets`): named bundles of composition *parts*: layout, caption style, meme style, audio mix, music, branding, transitions, intro/outro, loop ending, swear filter. Save from the current project with the parts ticked; apply all or some parts to another project (Style → Presets).
+  - Project-specific fields never travel: the teammate's source id, the POV tag players/texts, captions' text and timing, clip times, roster.
+  - A two-POV layout preset on a project without a teammate recording is refused with a message instead of half-applying.
+  - The audio mix is stored by track *label* (game / my_mic / voice_chat …), not track id, so it fits any recording.
+  - Meme style = defaults for new memes (`meme_defaults`) and the entrance/motion of the memes already there.
+  - The brand kit stays as the "new project" defaults. Presets are a separate, named and partial way to reuse more.
+- **Transitions** (`composition.transition`, `transitions.ts`): at every point where the edit switches piece kind (teaser → main, main → replay, freeze …; `switch_times` in `timeline.py` ↔ `timeline.ts`), so they mark the hooks.
+  - Styles: cut (none), flash, dip to black, zoom, whip. Each is a transform/blur on the base plus a white/black layer, drawn in Remotion, so preview = render.
+  - The whip shifts at most 240 px and scales up just enough to cover the gap (no black edges).
+  - The optional whoosh is a library SFX placed by the mix at each switch.
+  - Transitions live on the Composition, not inside `hooks`, so hook variants (which replace `hooks`) keep the same transition.
+- **Intro / outro** (`composition.intro` / `outro`, `introOutro.ts`, `overlays/IntroOutro.tsx`): drawn **over** the first/last seconds of the gameplay, never added before them. A Short that opens on a card loses viewers in the first second.
+  - Intro: *player cards* (roster with agent colours and portraits; `resolveSpeaker`, so hide-non-friends applies) or a *title slam* (the intro text, else the title bar).
+  - Outro: a *follow card* (logo, text, @handle) over the last seconds; it doesn't fight the loop ending.
+  - The title slam stays inside the caption-safe width. Its height is chosen off every crosshair (`hud.ts`; a stacked dual POV has one at y≈530) and the "wait for it…" label band.
+  - Intro/outro texts go through the swear-filter mask.
+- **QA** (D-039) also checks the intro/outro boxes and the hook labels ("wait for it…", "REPLAY") as text items. The QA box for the label was wrong: a centred flex item with `marginTop: −380` moves up 190 px, not 380, so its centre is y≈770; now fixed.
+- Checked on a copy of the first real project (cold open + replay + whip + title slam + follow card): render valid, no QA warning from the new parts. The frames confirmed the whip has no black edges and the slam clears the label and crosshair.

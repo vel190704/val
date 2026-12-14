@@ -16,6 +16,7 @@ import { RenderPanel } from "./RenderPanel";
 import { RosterPanel } from "./RosterPanel";
 import { StylePanel } from "./StylePanel";
 import { useComposition } from "./useComposition";
+import { VersionsPanel } from "./VersionsPanel";
 
 const STEPS = [
   ["clip", "1 · Clip"],
@@ -43,17 +44,20 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
   const [assets, setAssets] = useState<Record<string, AssetSrc>>({});
   const [logoSrc, setLogoSrc] = useState<string | null>(null);
   const [portraits, setPortraits] = useState<Record<string, string>>({});
+  const [transitionSfxSrc, setTransitionSfxSrc] = useState<string | null>(null);
+  const [showVersions, setShowVersions] = useState(false);
   const player = useRef<PlayerRef>(null);
 
   // the preview payload depends on tracks/gains/music: refresh after each save
   useEffect(() => {
     if (state === "saved" || (loaded && comp && !preview)) {
-      api.get<{ preview: PreviewMedia | null; assets?: Record<string, AssetSrc>; logoSrc?: string | null; portraits?: Record<string, string> }>(`/projects/${projectId}/preview`)
+      api.get<{ preview: PreviewMedia | null; assets?: Record<string, AssetSrc>; logoSrc?: string | null; portraits?: Record<string, string>; transitionSfxSrc?: string | null }>(`/projects/${projectId}/preview`)
         .then((r) => {
           setPreview(r.preview);
           setAssets(r.assets ?? {});
           setLogoSrc(r.logoSrc ?? null);
           setPortraits(r.portraits ?? {});
+          setTransitionSfxSrc(r.transitionSfxSrc ?? null);
         }).catch(() => undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -133,7 +137,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
   return (
     <div className="editor">
       <div className="editor-preview">
-        <Preview ref={player} comp={comp} media={preview && showOriginal ? { ...preview, showOriginal } : preview} safeZone={safeZone} assets={assets} logoSrc={logoSrc} portraits={portraits} beatGrid={beatGrid} />
+        <Preview ref={player} comp={comp} media={preview && showOriginal ? { ...preview, showOriginal } : preview} safeZone={safeZone} assets={assets} logoSrc={logoSrc} portraits={portraits} beatGrid={beatGrid} transitionSfxSrc={transitionSfxSrc} />
         <div className="row small">
           <label><input type="checkbox" checked={safeZone} onChange={(e) => setSafeZone(e.target.checked)} /> safe-zone guide</label>
           {showOriginal && (
@@ -141,9 +145,11 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
           )}
           <button className="secondary small" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)">↶ undo</button>
           <button className="secondary small" disabled={!canRedo} onClick={redo} title="Redo (Ctrl+Shift+Z)">↷ redo</button>
+          <button className="secondary small" onClick={() => setShowVersions((v) => !v)} title="saved versions of this edit">versions</button>
           <span className={`save ${state}`}>{{ idle: "", dirty: "editing…", saving: "saving…", saved: "saved", error: "not saved" }[state]}</span>
         </div>
         {errors.length > 0 && <ul className="error small">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
+        {showVersions && <VersionsPanel projectId={projectId} flush={flush} replace={replace} onClose={() => setShowVersions(false)} />}
       </div>
       <div className="editor-side panel">
         <nav className="steps">
@@ -165,7 +171,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
         {step === "memes" && <MemesPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} hud={hud} />}
         {step === "narration" && <NarrationPanel comp={comp} projectId={projectId} update={update} />}
         {step === "audio" && <AudioPanel comp={comp} media={media} projectId={projectId} update={update} playheadOutMs={playheadOutMs} flush={flush} />}
-        {step === "style" && <StylePanel comp={comp} update={update} projectId={projectId} replace={replace} />}
+        {step === "style" && <StylePanel comp={comp} update={update} projectId={projectId} replace={replace} flush={flush} />}
         {step === "assist" && <AssistantPanel comp={comp} projectId={projectId} flush={flush} replace={replace} />}
         {step === "render" && <RenderPanel projectId={projectId} flush={flush} comp={comp} qa={qa} onSeek={seekOut} update={update} />}
       </div>

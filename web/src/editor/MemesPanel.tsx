@@ -46,7 +46,7 @@ export function MemesPanel({ comp, update, playheadMs, seek, hud }: {
       else {
         const m: Meme = {
           id: uid("m"), type: "meme", asset_id: it.id, path: null, start_ms: a, end_ms: Math.min(clip, a + len),
-          x: 0.5, y: 0.35, scale: 0.6, rotation_deg: 0, enter: "pop", motion: "none", muted: !it.has_audio,
+          x: 0.5, y: 0.35, rotation_deg: 0, muted: !it.has_audio, ...(c.meme_defaults ?? { enter: "pop", motion: "none", scale: 0.6 }),
         };
         c.overlays.push(m);
         // start where it hides nothing that matters (the creator can still drag it anywhere)

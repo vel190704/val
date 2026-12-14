@@ -47,6 +47,8 @@ export function maskComposition(c: Composition): Composition {
   return {
     ...c,
     title_bar: { ...c.title_bar, text: c.title_bar.text ? m(c.title_bar.text) : c.title_bar.text },
+    ...(c.intro ? { intro: { ...c.intro, text: c.intro.text ? m(c.intro.text) : c.intro.text } } : {}),
+    ...(c.outro ? { outro: { ...c.outro, text: m(c.outro.text) } } : {}),
     captions: {
       ...c.captions,
       segments: c.captions.segments.map((s) => ({ ...s, text: m(s.text), words: s.words.map((w) => ({ ...w, w: m(w.w) })) })),

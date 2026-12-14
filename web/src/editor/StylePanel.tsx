@@ -2,6 +2,7 @@ import { PRESETS, type Composition, type StyleOverrides } from "@studio/composit
 import { useState } from "react";
 import { api } from "../api";
 import { BrandingFields } from "./BrandingFields";
+import { PresetsSection } from "./PresetsSection";
 import { Slider } from "./fields";
 
 export function StylePanel({
@@ -9,11 +10,13 @@ export function StylePanel({
   update,
   projectId,
   replace,
+  flush,
 }: {
   comp: Composition;
   update: (fn: (c: Composition) => Composition) => void;
   projectId: string;
   replace: (c: Composition) => void;
+  flush: () => Promise<void>;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
   const o = comp.captions.style_overrides;
@@ -83,6 +86,7 @@ export function StylePanel({
         <a className="small" href="#/brand">edit brand kit</a>
         {msg && <span className="small muted">{msg}</span>}
       </div>
+      <PresetsSection projectId={projectId} flush={flush} replace={replace} />
     </div>
   );
 }

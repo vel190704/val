@@ -147,6 +147,7 @@ export const api = {
   post: <T>(p: string, b?: unknown) => req<T>("POST", p, b ?? {}),
   put: <T>(p: string, b: unknown) => req<T>("PUT", p, b),
   patch: <T>(p: string, b: unknown) => req<T>("PATCH", p, b),
+  del: (p: string) => req<void>("DELETE", p),
 
   projects: () => req<Project[]>("GET", "/projects"),
   project: (id: string) => req<Project>("GET", `/projects/${id}`),

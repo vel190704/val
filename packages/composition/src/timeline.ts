@@ -112,3 +112,13 @@ export function unmapTime(el: EditList, outMs: number): number {
   if (p.speed === 0) return p.src_start_ms;
   return Math.min(p.src_end_ms, p.src_start_ms + Math.round((outMs - p.out_start_ms) * p.speed));
 }
+
+/** Output times where the edit switches between teaser / main / freeze / replay (mirrors
+ * timeline.py::switch_times). Speed ramps are not switches. */
+export function switchTimes(el: EditList): number[] {
+  const out: number[] = [];
+  for (let i = 1; i < el.pieces.length; i++) {
+    if (el.pieces[i]!.kind !== el.pieces[i - 1]!.kind) out.push(el.pieces[i]!.out_start_ms);
+  }
+  return out;
+}

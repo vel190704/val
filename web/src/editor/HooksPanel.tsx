@@ -1,3 +1,4 @@
+import { TransitionsSection } from "./TransitionsSection";
 import { VariantsSection } from "./VariantsSection";
 import type { Composition, ZoomPunch } from "@studio/composition";
 import { durationInFrames } from "@studio/composition";
@@ -134,6 +135,7 @@ export function HooksPanel({ comp, update, playheadMs, seek, projectId }: { comp
         <Slider label="Cross-fade" value={h.loop_ending.crossfade_ms} min={100} max={1500} step={50}
           onChange={(v) => update((c) => ((c.hooks.loop_ending.crossfade_ms = v), c))} fmt={(v) => `${v} ms`} />
       )}
+      <TransitionsSection comp={comp} update={update} />
       <VariantsSection comp={comp} update={update} projectId={projectId} />
     </div>
   );
