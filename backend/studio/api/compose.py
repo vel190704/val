@@ -277,8 +277,11 @@ def _evidence_variants(s: Session, project_id: str, c) -> dict | None:  # noqa: 
     if len(srcs) > 1:  # G2: replay from the other angle only when it adds evidence + is synced
         rec = pov.recommend(srcs, m["g"]["obs"], c.clip.in_ms, c.clip.out_ms, []).to_dict()
         alt, alt_why = alt_angle(rec, ctx.payoff_ms)
+    from studio import preferences
+
     vs, why, notes = from_evidence(c, cand, ctx, comms_scanned=fam["comms"] == "scanned",
-                                   transcript=bool(fam["transcript"]), alt=alt, alt_why=alt_why)
+                                   transcript=bool(fam["transcript"]), alt=alt, alt_why=alt_why,
+                                   prefer=preferences.current(s).get("variant_approach"))
     return {"variants": [v.model_dump(mode="json") for v in vs],
             "payoff": f"“{cand.get('title') or 'the moment'}”"
                       + (f" ({ctx.payoff})" if ctx.payoff else ""),
@@ -368,6 +371,10 @@ def update_turn(turn_id: str, body: TurnPatch, s: Session = Depends(get_session)
         raise HTTPException(409, f"this turn is {t.status}")
     t.status = body.status
     s.add(t)
+    from studio import preferences
+
+    preferences.record(s, "assist", "rejected", {"turn": t.n, "changes": len(t.changes)},
+                       t.project_id, commit=False)
     s.commit()
     return conversation.turn_out(t)
 
@@ -455,6 +462,11 @@ def _accept_turn(s: Session, p, t, body: PatchIn, doc: dict) -> str | None:  # n
     t.kept = sorted(set(body.keep)) if body.keep is not None else None
     t.status = "partial" if t.kept is not None and len(t.kept) < n else "accepted"
     s.add(t)
+    from studio import preferences
+
+    preferences.record(s, "assist", "accepted" if t.status == "accepted" else "adjusted",
+                       {"turn": t.n, "kept": len(t.kept) if t.kept is not None else n,
+                        "of": n}, p.id, commit=False)
     sess = s.get(AssistSession, t.session_id)
     if sess is not None and sess.version_id is None:
         v = versions.snapshot(s, p, "before AI session", doc=doc)

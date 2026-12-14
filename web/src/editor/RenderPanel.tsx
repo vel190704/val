@@ -128,12 +128,28 @@ function PublishDetails({ projectId, comp, update }: { projectId: string; comp: 
   );
 }
 
+/** I1: how the creator rates a finished Short (its choices count for / against them). */
+function Rating({ renderId }: { renderId: string }) {
+  const cur = useLoad(() => api.get<{ stars: number | null }>(`/renders/${renderId}/rating`), [renderId]);
+  const stars = cur.data?.stars ?? 0;
+  return (
+    <span className="small" title="How happy are you with this Short? Used only to learn your taste, on this computer.">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button key={n} className="link small" style={{ padding: 0 }} onClick={async () => { await api.post(`/renders/${renderId}/rating`, { stars: n }); cur.reload(); }}>
+          {n <= stars ? "★" : "☆"}
+        </button>
+      ))}
+    </span>
+  );
+}
+
 function RenderDetails({ r, comp, update }: { r: Render; comp: Composition; update: Update }) {
   return (
     <div className="render">
       <p>
         <b>{r.variant_name ?? "As edited"}</b> · <b className={r.status === "succeeded" ? "ok" : r.status === "failed" ? "error" : ""}>{r.status}</b>{" "}
         {r.output_url && <a href={r.output_url} download>download</a>}
+        {r.status === "succeeded" && <> · <Rating renderId={r.id} /></>}
       </p>
       {r.output_url && <video className="render-video" src={r.output_url} controls />}
       {r.report?.error && <pre className="error small">{r.report.error}</pre>}

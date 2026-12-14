@@ -394,9 +394,12 @@ def recommend_memes(project_id: str, s: Session = Depends(get_session)) -> dict:
         if o.get("asset_id"):
             here[o["asset_id"]] = here.get(o["asset_id"], 0) + 1
     spans = [(o["start_ms"], o["end_ms"]) for o in doc["overlays"] if o["type"] == "meme"]
+    from studio import preferences
+
     out, more = memes.suggest(ctxs, memes.library_infos(s), clip_in_ms=c.clip.in_ms,
                               clip_ms=c.clip.duration_ms, used_here=here, used_recently=recent,
-                              existing_memes=spans)
+                              existing_memes=spans,
+                              prefer_emotion=preferences.current(s).get("meme_emotion"))
     from studio.analysis.context import CATEGORIES
 
     return {"moments": [m.to_dict() for m in out], "notes": notes + more,

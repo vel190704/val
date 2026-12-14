@@ -41,7 +41,10 @@ export function VariantsSection({ comp, update, projectId }: { comp: Composition
             onClick={() => update((c) => ((c.hooks = clone(v.hooks)), c))}>edit</button>
           <button className="link small" title="store the hooks above in this variant"
             onClick={() => setV(v.id, { hooks: clone(comp.hooks) })}>save from above</button>
-          <button className="link small danger" onClick={() => update((c) => ((c.variants = c.variants.filter((x) => x.id !== v.id)), c))}>remove</button>
+          <button className="link small danger" onClick={() => {
+            if (why[v.id]) api.feedback("variant", "rejected", { approach: v.id }, projectId);
+            update((c) => ((c.variants = c.variants.filter((x) => x.id !== v.id)), c));
+          }}>remove</button>
         </div>
       ))}
       <div className="row wrap">

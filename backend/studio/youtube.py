@@ -146,7 +146,7 @@ def _client() -> dict:
 # ---------- OAuth (installed app, PKCE, loopback) ----------
 
 
-def start_auth(redirect_base: str) -> str:
+def start_auth(redirect_base: str, extra_scopes: tuple[str, ...] = ()) -> str:
     """The consent URL to open in the browser. State + verifier are kept until the callback."""
     c = _client()
     verifier = pysecrets.token_urlsafe(64)
@@ -157,7 +157,8 @@ def start_auth(redirect_base: str) -> str:
     _write_secret(PENDING, {"state": state, "verifier": verifier, "redirect": redirect,
                             "at": time.time()})
     q = {"client_id": c["client_id"], "redirect_uri": redirect, "response_type": "code",
-         "scope": " ".join(SCOPES), "access_type": "offline", "prompt": "consent",
+         "scope": " ".join((*SCOPES, *extra_scopes)), "access_type": "offline",
+         "prompt": "consent", "include_granted_scopes": "true",
          "code_challenge": challenge, "code_challenge_method": "S256", "state": state}
     return AUTH_URL + "?" + urllib.parse.urlencode(q)
 

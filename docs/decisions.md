@@ -1137,3 +1137,49 @@ What was missing was more than one identity and a palette.
 - New fonts: captions use the bundled preset fonts, and adding font files changes the renderer's assets for both preview and render.
 - An animated logo sting beyond the existing follow card.
 - Tracking which profile a project uses: applying is a one-off copy, like the brand kit always was.
+
+## D-061 — I1–I3: feedback, analytics, preference loop (2026-12-14)
+
+**I1: creator feedback.** Feedback is kept in a local `feedback_events` table (`studio/preferences.py`, `api/preferences.py`). Nothing leaves the machine.
+
+What is recorded:
+- **What shipped:** every successful render records `final_choices`: caption preset, layout (+ POV cuts), transition, the music's mood, hook types, pacing (fast-forwards or real time) and output length. Its render id and variant come with it. This captures manual adjustments without tracking each edit. A failure to record never fails a render.
+- **Variants:** a variant render counts as `variant used`. Removing a suggested variant counts as `rejected`.
+- **Suggestions:** meme suggestions applied / dismissed (their category), a story applied (its emphasis), an assistant turn accepted / partly kept / rejected, a preset applied (its caption style).
+- **Ratings:** 1–5 stars on a finished render (Render step); re-rating replaces. A rating weighs that Short's shipped choices from −1 (1★) to +1 (5★).
+- `POST /feedback` takes only known kinds and actions, ≤ 4 KB of data.
+
+**The profile** (`profile`, pure). One accepted edit is not a preference:
+- Per dimension (hook style, variant approach, caption style, meme categories, layout, transitions, music mood, length bucket, pacing), each value's weight is the sum of its signed events. Rejections count against.
+- Each event decays with a 45-day half-life, so old habits fade.
+- A preference is *learned* only with ≥ 3 observations and ≥ 60 % of the positive weight. Otherwise it is *not enough yet* or *no clear favourite*.
+- Every preference lists its options with weight / shipped / accepted / rejected, and a sentence saying why.
+
+**Inspectable and editable** (*Learned* page, `GET /preferences`):
+- pin any value or ignore a dimension (`PUT /preferences/overrides`);
+- see the recent observations;
+- *forget everything* (`DELETE /feedback`, keeps pins and ignores).
+
+**I3: the loop.** Only *learned* or *pinned* values are used, and only as nudges, with the reason shown:
+- the variant approach you usually pick is listed right after the story (never above it), with "you've usually picked this approach";
+- memes of the category you usually keep get +0.1 on their fit (a stronger evidence match still wins).
+
+The lengths, captions, layouts and moods appear on the Learned page for the creator to act on. They don't silently change defaults.
+
+**I2: YouTube analytics.** For the creator's own uploads only, and only when they click *Refresh*:
+- `videos.list` (statistics) uses the access H2 already has, at 1 unit per 50 videos.
+- Retention (average view %, duration, the `audienceWatchRatio` curve over `elapsedVideoTimeRatio`) needs `yt-analytics.readonly`. It is asked for by a separate *Allow retention…* consent (`include_granted_scopes`).
+- Snapshots are stored in `video_stats`.
+
+`GET /analytics` lists each Short with its numbers and the edit it shipped with (from its render's final event). **Patterns** (`analytics.patterns`) give, per editing choice and metric, the groups with their sizes and medians:
+- A difference is only worded when two groups each have ≥ 3 Shorts and the medians differ ≥ 1.5×. The wording is "in these Shorts … That's a pattern in your videos, not proof the edit caused it".
+- Otherwise: "Not enough to say: …" with the group sizes.
+
+**Tested:**
+- the profile rules: one event, majority, rejections, decay, pin / ignore, ratings, final choices;
+- the API: feedback validation, ratings replace, reset;
+- the nudges;
+- analytics patterns;
+- refresh / report / consent URL against a fake Google.
+
+**Not done:** comments' text and impressions / CTR (not in these scopes), and any automatic change of defaults from the profile.

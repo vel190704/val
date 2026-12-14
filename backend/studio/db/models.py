@@ -283,6 +283,34 @@ class YoutubeUpload(SQLModel, table=True):
     finished_at: datetime | None = _ts_opt()
 
 
+class FeedbackEvent(SQLModel, table=True):
+    """I1: one thing the creator did with a suggestion (studio/preferences.py). Local only."""
+
+    __tablename__ = "feedback_events"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str | None = Field(default=None, index=True)
+    kind: str = Field(index=True)
+    action: str
+    data: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    created_at: datetime = _ts()
+
+
+class VideoStats(SQLModel, table=True):
+    """I2: a snapshot of an uploaded Short's numbers, fetched when the creator asks."""
+
+    __tablename__ = "video_stats"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    upload_id: str = Field(foreign_key="youtube_uploads.id", index=True)
+    video_id: str
+    views: int | None = None
+    likes: int | None = None
+    comments: int | None = None
+    avg_view_pct: float | None = None
+    avg_view_s: float | None = None
+    curve: list = Field(default_factory=list, sa_column=Column(JSON))
+    fetched_at: datetime = _ts()
+
+
 class LibraryItem(SQLModel, table=True):
     """Reusable asset shared by all projects: meme (image/video), sfx, music, logo.
     Always copied into storage/library/ (small files, must not disappear). Licence is required

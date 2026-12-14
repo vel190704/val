@@ -24,8 +24,12 @@ export function MemeSuggestions({ comp, update, projectId, flush, seek, place }:
     await flush();
     await api.post(`/projects/${projectId}/versions`, { label: "before meme suggestion" }).catch(() => undefined);
     update((c) => applyMemeSuggestion(c, s, sfxOn, place));
+    api.feedback("meme", "accepted", { emotions: [s.category], asset_id: s.asset_id }, projectId);
   };
-  const dismiss = (m: MomentMemes, s: MemeSuggestion) => { localStorage.setItem(memeDismissKey(projectId, m, s), "1"); bump((n) => n + 1); };
+  const dismiss = (m: MomentMemes, s: MemeSuggestion) => {
+    localStorage.setItem(memeDismissKey(projectId, m, s), "1"); bump((n) => n + 1);
+    api.feedback("meme", "rejected", { emotions: [s.category], asset_id: s.asset_id }, projectId);
+  };
   const shown = (m: MomentMemes) => m.suggestions.filter((s) => !localStorage.getItem(memeDismissKey(projectId, m, s)));
 
   return (

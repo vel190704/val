@@ -197,3 +197,92 @@ def cancel(upload_id: str, s: Session = Depends(get_session)) -> dict:
     s.add(u)
     s.commit()
     return _out(u)
+
+
+# ---------- I2: analytics of the creator's own uploads ----------
+
+
+@router.post("/youtube/analytics/connect")
+def connect_analytics() -> dict:
+    """Ask Google for read-only analytics access too (a separate consent)."""
+    from studio import analytics
+
+    try:
+        return {"auth_url": yt.start_auth(get_settings().youtube_redirect_base,
+                                          (analytics.ANALYTICS_SCOPE,))}
+    except yt.YouTubeError as e:
+        raise HTTPException(409, str(e)) from e
+
+
+@router.post("/youtube/analytics/refresh")
+def refresh_analytics(s: Session = Depends(get_session)) -> dict:
+    """Fetch the numbers of every Short this app uploaded (on request only)."""
+    from studio import analytics
+    from studio.db.models import VideoStats
+
+    if not yt.status()["connected"]:
+        raise HTTPException(409, "connect your YouTube channel first")
+    ups = s.exec(select(YoutubeUpload).where(YoutubeUpload.status == "succeeded")).all()
+    ups = [u for u in ups if u.video_id]
+    if not ups:
+        return {"fetched": 0, "retention": analytics.has_analytics_scope()}
+    try:
+        stats = analytics.fetch_stats([u.video_id for u in ups])
+        n = 0
+        for u in ups:
+            st = stats.get(u.video_id)
+            if st is None:
+                continue
+            ret = analytics.fetch_retention(u.video_id, (u.finished_at or u.created_at).date())
+            s.add(VideoStats(upload_id=u.id, video_id=u.video_id, views=st["views"],
+                             likes=st["likes"], comments=st["comments"],
+                             avg_view_pct=(ret or {}).get("avg_view_pct"),
+                             avg_view_s=(ret or {}).get("avg_view_s"),
+                             curve=(ret or {}).get("curve") or []))
+            n += 1
+    except yt.NotConnected as e:
+        raise HTTPException(409, str(e)) from e
+    except yt.YouTubeError as e:
+        raise HTTPException(502, str(e)) from e
+    s.commit()
+    return {"fetched": n, "retention": analytics.has_analytics_scope()}
+
+
+@router.get("/analytics")
+def analytics_report(s: Session = Depends(get_session)) -> dict:
+    """Each uploaded Short's latest numbers next to how it was edited, and descriptive
+    patterns (never causes)."""
+    from studio import analytics
+    from studio.db.models import FeedbackEvent, Project, VideoStats
+
+    finals = {e.data.get("render_id"): e.data for e in s.exec(
+        select(FeedbackEvent).where(FeedbackEvent.kind == "final")).all()}
+    latest: dict[str, VideoStats] = {}
+    for v in s.exec(select(VideoStats).order_by(col(VideoStats.fetched_at))).all():
+        latest[v.upload_id] = v
+    titles = {p.id: p.title for p in s.exec(select(Project)).all()}
+    shorts = []
+    for u in s.exec(select(YoutubeUpload).where(YoutubeUpload.status == "succeeded")
+                    .order_by(col(YoutubeUpload.created_at).desc())).all():
+        v = latest.get(u.id)
+        f = finals.get(u.render_id) or {}
+        from studio.preferences import duration_bucket
+
+        feats = {"hook_style": f.get("hooks"), "layout": f.get("layout"),
+                 "caption_preset": f.get("caption_preset"), "transition": f.get("transition"),
+                 "pacing": f.get("pacing"), "variant": f.get("variant") or "as edited",
+                 "duration": duration_bucket(f["duration_ms"]) if f.get("duration_ms")
+                 else None}
+        shorts.append({"upload_id": u.id, "title": u.title, "project": titles.get(u.project_id),
+                       "video_id": u.video_id, "privacy": u.privacy,
+                       "uploaded": as_utc(u.finished_at or u.created_at),
+                       "views": v.views if v else None, "likes": v.likes if v else None,
+                       "comments": v.comments if v else None,
+                       "avg_view_pct": v.avg_view_pct if v else None,
+                       "avg_view_s": v.avg_view_s if v else None,
+                       "curve": v.curve if v else [],
+                       "fetched_at": as_utc(v.fetched_at) if v else None,
+                       "features": {k: x for k, x in feats.items() if x}})
+    return {"shorts": shorts, "retention": analytics.has_analytics_scope(),
+            "patterns": analytics.patterns(shorts, "views")
+            + analytics.patterns(shorts, "avg_view_pct")}

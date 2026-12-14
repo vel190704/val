@@ -30,6 +30,8 @@ export function StorySuggestions({ comp, update, projectId, flush }: {
     await api.post(`/projects/${projectId}/versions`, { label: "before story suggestion" }).catch(() => undefined);
     const r = applyStory(comp, p, parts);
     update(() => r.comp);
+    const emph = p.decisions.find((d) => ["cold_open", "freeze", "replay", "slow_motion"].includes(d.what) && d.decision !== "none")?.what ?? "none";
+    api.feedback("story", "accepted", { emphasis: emph, parts: [...parts] }, projectId);
     setMsg(r.notes.length ? `Applied. Moved with the clip: ${r.notes.map(describeNote).join("; ")}` : "Applied (undo reverts it in one step).");
   };
 

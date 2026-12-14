@@ -80,7 +80,8 @@ def complexity(h: Hooks) -> int:
 
 
 def from_evidence(c: Composition, cand: dict, ctx, *, comms_scanned: bool,  # noqa: ANN001, C901
-                  transcript: bool, alt: dict | None = None, alt_why: str = ""
+                  transcript: bool, alt: dict | None = None, alt_why: str = "",
+                  prefer: str | None = None
                   ) -> tuple[list[HookVariant], dict[str, dict], list[str]]:
     """Variants of the current clip with distinct editing approaches, each tied to what the
     evidence says. `alt` = the teammate POV report G2 would replay from (proposal.alt_angle).
@@ -216,6 +217,12 @@ def from_evidence(c: Composition, cand: dict, ctx, *, comms_scanned: bool,  # no
         seen.add(k)
         keep.append((v, why))
     rest = [x for x in keep if x[0].id != "v_minimal"]
+    # I3: the approach the creator usually picks goes right after the story (a nudge only)
+    i = next((k for k, x in enumerate(rest) if x[0].id == prefer and x[0].id != "v_story"), None)
+    if i is not None and i > 1:
+        x = rest.pop(i)
+        x[1]["reasons"].append("you've usually picked this approach: shown earlier")
+        rest.insert(1, x)
     mins = [x for x in keep if x[0].id == "v_minimal"]
     if len(rest) > ALT_MAX - len(mins):
         notes.append("also possible: " + ", ".join(v.name for v, _ in rest[ALT_MAX - len(mins):]))

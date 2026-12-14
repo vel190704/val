@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { BatchPage } from "./components/BatchPage";
 import { BrandKitPage } from "./components/BrandKitPage";
+import { PreferencesPage } from "./components/PreferencesPage";
+import { AnalyticsPage } from "./components/AnalyticsPage";
 import { LibraryPage } from "./components/LibraryPage";
 import { PlayersPage } from "./components/PlayersPage";
 import { ProjectList } from "./components/ProjectList";
@@ -32,6 +34,8 @@ export function App() {
           <a href="#/players" className={section === "players" ? "on" : ""}>Players</a>
           <a href="#/brand" className={section === "brand" ? "on" : ""}>Brand kit</a>
           <a href="#/batch" className={section === "batch" ? "on" : ""}>Batch</a>
+          <a href="#/analytics" className={section === "analytics" ? "on" : ""}>Analytics</a>
+          <a href="#/learned" className={section === "learned" ? "on" : ""}>Learned</a>
         </nav>
       </header>
       <main>
@@ -45,6 +49,10 @@ export function App() {
           <BatchPage />
         ) : section === "brand" ? (
           <BrandKitPage />
+        ) : section === "learned" ? (
+          <PreferencesPage />
+        ) : section === "analytics" ? (
+          <AnalyticsPage />
         ) : (
           <ProjectList />
         )}

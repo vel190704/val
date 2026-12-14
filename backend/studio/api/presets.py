@@ -110,4 +110,9 @@ def apply(project_id: str, preset_id: str, body: ApplyIn, s: Session = Depends(g
     except compose.CompositionInvalid as e:
         raise HTTPException(422, f"the preset doesn't fit this project: {e}") from e
     compose.save_composition(s, proj, c, snapshot=f"before preset “{pr.name}”")
+    from studio import preferences
+
+    preferences.record(s, "preset", "used", {
+        "preset": pr.name, "caption_preset": c.captions.style_preset
+        if "captions_style" in (body.parts or list(pr.data)) else None}, project_id)
     return {"composition": c.model_dump(mode="json"), "notes": notes}

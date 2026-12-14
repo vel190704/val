@@ -188,7 +188,8 @@ def fit(asset: AssetInfo, ctx: MomentContext) -> tuple[float, str, list[str]]:
 
 def suggest(contexts: list[MomentContext], assets: list[AssetInfo], *, clip_in_ms: int,
             clip_ms: int, used_here: dict[str, int], used_recently: dict[str, int],
-            existing_memes: list[tuple[int, int]], alternatives: int = 2
+            existing_memes: list[tuple[int, int]], alternatives: int = 2,
+            prefer_emotion: str | None = None
             ) -> tuple[list[MomentSuggestions], list[str]]:
     """Per moment (inside the clip): the best meme + alternatives, timed to the reaction (or
     just after the payoff). At most MAX_PER_SHORT across the Short, MIN_GAP_MS apart, never
@@ -249,7 +250,11 @@ def suggest(contexts: list[MomentContext], assets: list[AssetInfo], *, clip_in_m
             if rep:
                 why = why + [f"used {rep_here} time(s) in this Short and in "
                              f"{used_recently.get(m.id, 0)} recent Short(s): ranked lower"]
-            scored.append((round(sc * (1 - rep), 3), cat, why, m))
+            score = sc * (1 - rep)
+            if prefer_emotion and cat == prefer_emotion:  # I3: a nudge, never a rewrite
+                score += 0.1
+                why = why + ["you've usually kept memes of this kind: ranked a little higher"]
+            scored.append((round(score, 3), cat, why, m))
         scored = [x for x in scored if x[0] >= MIN_FIT]
         scored.sort(key=lambda x: (-x[0], x[3].name))
         if not scored:

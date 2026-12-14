@@ -629,6 +629,27 @@ def _tts(ctx: JobContext) -> dict:
             "segments": [sg.model_dump(mode="json") for sg in segs]}
 
 
+def _record_final(s, r: Render, c, duration_ms: int) -> None:  # noqa: ANN001
+    from studio import preferences
+    from studio.db.models import LibraryItem
+
+    try:
+        mood = None
+        music = c.audio.music
+        if music and music.asset_id:
+            it = s.get(LibraryItem, music.asset_id)
+            mood = getattr(it, "mood_auto", None) if it else None
+        data = preferences.final_choices(c.model_dump(mode="json"), duration_ms, mood)
+        data |= {"render_id": r.id, "variant": r.variant_id}
+        preferences.record(s, "final", "final", data, r.project_id, commit=False)
+        if r.variant_id:
+            preferences.record(s, "variant", "used", {"approach": r.variant_id,
+                                                      "render_id": r.id},
+                               r.project_id, commit=False)
+    except Exception as e:  # learning must never fail a render
+        log.warning("couldn't record the render's choices: %s", e)
+
+
 @handler(JobType.render)
 def _render(ctx: JobContext) -> dict:
     from studio import services
@@ -666,6 +687,8 @@ def _render(ctx: JobContext) -> dict:
                     "credits": credits(s, referenced_asset_ids(c))}
         r.finished_at = utcnow()
         s.add(r)
+        if rep.ok:  # I1: what this Short shipped with (manual adjustments included)
+            _record_final(s, r, c, rep.duration_ms)
         s.commit()
     if not rep.ok:
         bad = ", ".join(f"{c.name}={c.actual}" for c in rep.validation.checks if not c.ok)
