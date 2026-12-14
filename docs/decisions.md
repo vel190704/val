@@ -434,3 +434,78 @@ So F1a reads those, no vision model needed.
 - The suggested clip is the whole 0–14.5 s recording.
 
 **Not yet:** several rounds per recording are only split by `BUY PHASE` (no round timer or score reading). No agent or team detection, so "you vs teammate on opposite teams" is a contradiction message rather than resolved.
+
+## D-046 F3: moment candidates, event confidence apart from entertainment (2026-12-14)
+**What exists to build on.** The audit (`docs/decisions.md` D-030, D-033, D-044, D-045 and the code) showed which signals are real:
+- HUD OCR observations (F1a) and F2 incidents, over whole recordings;
+- comms spikes (M5), only on tracks labelled `voice_chat` / `my_mic` / `player:*`;
+- laughter only as *text* in captions;
+- transcripts only for the current clip;
+- the creator's hooks.
+
+No audio laughter or emotion detection, no kill attribution, no shot or visual understanding.
+
+**Model** (`studio/analysis/moments.py`, pure; table `moment_candidates`).
+- Seeds:
+  - F2 incidents not rejected;
+  - comms spikes from the latest highlights scan (any POV in the Short, moved onto the main clock);
+  - caption lines that read like a reaction (laughter pattern, a swear via `profanity.is_profane`, or a short fixed exclamation list), **only when captions are a transcript**: typed or TTS captions are not what anybody said;
+  - hooks (replay / freeze / cold open = a payoff the creator chose).
+- Grouping:
+  - events merge only with events they overlap by ≥50%, so two rounds stay two;
+  - reactions and hooks join within 3 s, and a reaction up to 4 s after an event;
+  - an incident under 50% with nothing else around isn't offered (counted in the notes) unless the creator confirmed it.
+- Each candidate carries:
+  - references to every piece of evidence: incident, observation (with raw OCR text, POV, recording time and main time), comms spike, caption, hook;
+  - `uncertain[]`: contradictions, weak readings, unsure transcriptions, teammate coverage.
+
+**Two numbers.**
+- **`event_confidence`:** F2's incident confidence, never recomputed or summed (correlated POVs were handled in D-045). 1.0 when the creator confirmed the incident; `None` when no gameplay is claimed (reaction only, or the creator's mark).
+- **`entertainment.score`:** 0–100, a sum of capped factor points, each × `min(1, conf / 0.6)` of its evidence.
+
+| Factor | Max points |
+|---|---|
+| Loud comms (12, +4 per extra spike) | 25 |
+| Laughter in captions | 25 |
+| Swearing or exclamation | 10 |
+| Talk burst (a line ≥ 2× the clip's word rate) | 10 |
+| Round decided on screen | 12 |
+| Defuse / plant, or a hit before the round ended | 10 |
+| ≥ 3 killfeed rows within 10 s | 10 |
+| CLUTCH / ACE / … banner read | 15 |
+| Creator's hook | 15 |
+
+- Gameplay factors top out at about 45 and reactions weigh most, so a sure event alone scores low.
+- Missing signal families (comms not scanned or not labelled, no transcript or none for this part, no HUD read) add and subtract nothing. They're listed, with the coverage ("2 of 4 signal families").
+- The weights are starting values. The creator's ✓ / ✗ are the first labels for tuning them.
+
+**Boundaries** (main recording):
+- **In:**
+  - 1.5 s before the first event when there is setup evidence before the payoff;
+  - otherwise a 4 s lead-up (marked heuristic).
+- **Out:**
+  - the end of a reaction within 6 s of the last event + 0.5 s;
+  - otherwise 2 s after the last event (heuristic).
+- **Then:**
+  - widened so no transcript line is cut;
+  - at least 5 s, at most 45 s (setup trimmed first);
+  - clamped to the recording;
+  - a note when a teammate POV covers only part of the window.
+- Every edge records its basis and reason.
+
+**Rebuilds:** "Find candidates" rebuilds incidents first (their verdicts carry over), then candidates. A candidate's status and edits (title, in, out) carry to the new one with the same anchor (event / reaction / hook) covering ≥50% of it; otherwise the notes say which verdict was dropped. `stale` when a reading, verdict, sync offset, captions, comms scan, hooks or incident review changed.
+
+**UI:** Clip step → *Moment candidates* first. The comms scan, incidents and HUD readings move into a collapsed "Signals and evidence".
+- Each row: range, title, top reasons, "fun N" (with * when signal families are missing), "event N%" or "no gameplay claim", ✓ / ✗ / ✎ (title, in, out), and *use*. Only *use* changes the clip (through `rebaseClip`, one undo step).
+- Expanding a row shows the breakdown, missing families ("counts neither way"), uncertain notes, edge reasons (rule-of-thumb edges marked) and every piece of evidence.
+
+**Real footage** (both POVs, in memory, no writes): one candidate.
+- "`<name>` defusing · spike defused · round banner: defenders won".
+- Event 88% (observed). Entertainment 22: +12 round decided, +10 defuse on screen.
+- Coverage 2 of 4: no comms track, and the only caption is typed.
+- Uncertain: "spike defused" was read only in your POV, and the teammate POV starts 0.3 s into the window.
+- Clip 0–14.5 s: in = 1.5 s before the first event (evidence), out = end of the recording.
+
+The "funny" side (comms, transcript reactions) is demonstrated only on generated test data: these replays have neither.
+
+**Not done:** laughter or emotion from audio, whole-recording transcription, kill attribution, visual events. The weights are untuned.

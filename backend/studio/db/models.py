@@ -311,3 +311,31 @@ class IncidentRow(SQLModel, table=True):
     override: dict | None = Field(default=None, sa_column=Column(JSON))
     signature: str = ""
     built_at: datetime = _ts()
+
+
+class MomentRow(SQLModel, table=True):
+    """A moment that could make a Short (F3), on the main recording's clock. Two numbers kept
+    apart: `event_confidence` (F2's, None when no gameplay is claimed) and
+    `entertainment.score` with its breakdown. `status` / `override` (title, in/out) are the
+    creator's; nothing here changes project.json until they use it."""
+
+    __tablename__ = "moment_candidates"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="projects.id", index=True)
+    key: str
+    start_ms: int
+    end_ms: int
+    title: str
+    why: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    event_confidence: float | None = None
+    event_basis: str | None = None
+    entertainment: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    evidence: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    uncertain: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    clip: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    incident_ids: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    anchor: str = "event"
+    status: str = "candidate"
+    override: dict | None = Field(default=None, sa_column=Column(JSON))
+    signature: str = ""
+    built_at: datetime = _ts()

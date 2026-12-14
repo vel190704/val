@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from studio import services
 from studio.analysis import store
 from studio.api.schemas import JobOut
-from studio.db.models import AnalysisRun, IncidentRow, JobType, Observation
+from studio.db.models import AnalysisRun, IncidentRow, JobType, MomentRow, Observation
 from studio.db.session import get_session
 from studio.worker import queue
 
@@ -171,3 +171,111 @@ def review_incident(incident_id: str, body: ReviewIn,
     s.commit()
     s.refresh(row)
     return IncidentOut.model_validate(row, from_attributes=True)
+
+
+# ---------- moment candidates (F3) ----------
+
+
+class MomentOut(BaseModel):
+    id: str
+    key: str
+    start_ms: int
+    end_ms: int
+    title: str
+    why: list
+    event_confidence: float | None
+    event_basis: str | None
+    entertainment: dict
+    evidence: list
+    uncertain: list
+    clip: dict
+    incident_ids: list
+    anchor: str
+    status: str
+    override: dict | None
+    built_at: datetime
+
+
+class MomentsOut(BaseModel):
+    moments: list[MomentOut]
+    notes: list[str]
+    stale: bool
+
+
+class MomentReviewIn(BaseModel):
+    status: str | None = None
+    override: dict | None = None  # title / in_ms / out_ms (main recording time)
+
+
+def _incident_dict(r: IncidentRow) -> dict:
+    return {"id": r.id, "start_ms": r.start_ms, "end_ms": r.end_ms, "kind": r.kind,
+            "title": r.title, "confidence": r.confidence, "basis": r.basis, "facts": r.facts,
+            "evidence": r.evidence, "contradictions": r.contradictions, "status": r.status,
+            "override": r.override}
+
+
+def _moments_signature(c, g: dict, incidents: list[IncidentRow]) -> str:  # noqa: ANN001
+    import hashlib
+    import json
+
+    data = [g["signature"], g["comms"], c.hooks.model_dump(mode="json"),
+            sorted((r.id, r.status, r.override is not None) for r in incidents)]
+    return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def _moments_out(s: Session, project_id: str, build: bool) -> MomentsOut:
+    from studio import compose
+    from studio.analysis import incidents as inc
+    from studio.analysis import moments as mo
+
+    c = compose.get_composition(services.get_project(s, project_id))
+    if c is None:
+        raise HTTPException(409, "pick a clip first")
+    g = store.gather(s, project_id, c)
+    notes = list(g["notes"])
+    if build:  # incidents first (verdicts carry over), then candidates from them
+        built = inc.build(g["sources"], g["obs"], g["highlights"], g["transcript"],
+                          g["clip_in_ms"], g["roster"])
+        store.save_incidents(s, project_id, built, g["signature"])
+        incs = store.list_incidents(s, project_id)
+        cands, more = mo.build([_incident_dict(r) for r in incs], store.comms_seeds(g),
+                               g["transcript"], c.hooks.model_dump(mode="json"),
+                               store.moment_context(c, g))
+        _, dropped = store.save_moments(s, project_id, cands,
+                                        _moments_signature(c, g, incs))
+        s.commit()
+        notes += more + dropped
+    rows = store.list_moments(s, project_id)
+    sig = _moments_signature(c, g, store.list_incidents(s, project_id))
+    rank = {"confirmed": 0, "candidate": 1, "rejected": 2}
+    rows.sort(key=lambda r: (rank.get(r.status, 1), -r.entertainment.get("score", 0),
+                             r.start_ms))
+    return MomentsOut(moments=[MomentOut.model_validate(r, from_attributes=True) for r in rows],
+                      notes=notes, stale=any(r.signature != sig for r in rows))
+
+
+@router.post("/projects/{project_id}/moments/build")
+def build_moments(project_id: str, s: Session = Depends(get_session)) -> MomentsOut:
+    """Rebuild incidents, then rank moment candidates (local, milliseconds). Verdicts carry over."""
+    return _moments_out(s, project_id, build=True)
+
+
+@router.get("/projects/{project_id}/moments")
+def list_moments(project_id: str, s: Session = Depends(get_session)) -> MomentsOut:
+    return _moments_out(s, project_id, build=False)
+
+
+@router.patch("/moments/{moment_id}")
+def review_moment(moment_id: str, body: MomentReviewIn,
+                  s: Session = Depends(get_session)) -> MomentOut:
+    row = s.get(MomentRow, moment_id)
+    if row is None:
+        raise HTTPException(404, "moment not found")
+    try:
+        store.review_moment(row, body.status, body.override)
+    except (ValueError, TypeError) as e:
+        raise HTTPException(422, str(e)) from e
+    s.add(row)
+    s.commit()
+    s.refresh(row)
+    return MomentOut.model_validate(row, from_attributes=True)

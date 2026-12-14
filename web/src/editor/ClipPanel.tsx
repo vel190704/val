@@ -2,6 +2,7 @@ import { describeNote, rebaseClip, type Composition } from "@studio/composition"
 import { useRef, useState } from "react";
 import { fmtMs, type Media } from "../api";
 import { TimeInput } from "./fields";
+import { CandidatesPanel } from "./CandidatesPanel";
 import { EvidencePanel } from "./EvidencePanel";
 import { IncidentsPanel } from "./IncidentsPanel";
 import { MomentsFinder } from "./MomentsFinder";
@@ -75,6 +76,11 @@ export function ClipPanel({
           <button className="link" onClick={() => setNotes([])}>ok</button>
         </div>
       )}
+      <CandidatesPanel projectId={comp.project.id} duration={dur}
+        onSeek={(ms) => video.current && (video.current.currentTime = ms / 1000)}
+        onUse={(a, b) => setRange(a, b)} />
+      <details>
+        <summary className="small muted">Signals and evidence (comms scan, incidents, HUD readings)</summary>
       <MomentsFinder mediaId={media.id}
         onSeek={(ms) => video.current && (video.current.currentTime = ms / 1000)}
         onUse={(a, b) => setRange(a, b)} />
@@ -85,6 +91,7 @@ export function ClipPanel({
       <EvidencePanel mediaId={media.id}
         onSeek={(ms) => video.current && (video.current.currentTime = ms / 1000)}
         onUse={(a, b) => setRange(a, Math.min(b, media.duration_ms ?? b))} />
+      </details>
       {len > 60000 && (
         <p className="warn small">
           Over 60 s. Shorts can be up to 3 min, but funny moments usually land best under 30 s.

@@ -122,9 +122,10 @@ def gather(s: Session, project_id: str, c) -> dict:  # noqa: ANN001
                                     Job.status == JobStatus.succeeded,
                                     Job.project_id == project_id)
                   .order_by(col(Job.created_at).desc())).first()
-    highlights = {}
+    highlights, comms = {}, "unscanned"
     if last and last.result and last.result.get("media_id") in in_comp:
         highlights[last.result["media_id"]] = last.result.get("moments", [])
+        comms = "scanned" if last.result.get("comms_streams") else "no_tracks"
     segs = [seg.model_dump() for seg in c.captions.segments]
     roster = [(p.player_id, p.username) for p in c.roster.players]
     sig = inc.signature(sources, runs, last.id if highlights else None,
@@ -133,7 +134,7 @@ def gather(s: Session, project_id: str, c) -> dict:  # noqa: ANN001
                         + [f"{o['id']}:{o['verdict']}" for v in obs_by_media.values() for o in v])
     return {"sources": sources, "obs": obs_by_media, "highlights": highlights,
             "transcript": segs, "clip_in_ms": c.clip.in_ms, "roster": roster, "notes": notes,
-            "signature": sig}
+            "signature": sig, "comms": comms}
 
 
 def list_incidents(s: Session, project_id: str) -> list:
@@ -194,3 +195,90 @@ def review_incident(row, status: str | None, override: dict | None) -> None:  # 
                                      < int(clip.get("out_ms", -1))):
             raise ValueError("clip needs 0 <= in_ms < out_ms")
         row.override = {k: v for k, v in override.items() if v not in (None, "")} or None
+
+
+# ---------- moment candidates (F3) ----------
+
+MOMENT_OVERRIDE_KEYS = {"title", "in_ms", "out_ms"}
+
+
+def moment_context(c, g: dict):  # noqa: ANN001, ANN201
+    """F3 builder context from a composition + `gather` output."""
+    from studio.analysis import moments as mo
+
+    segs = g["transcript"]
+    words = sum(len(x.get("words", [])) for x in segs)
+    clip_s = max(1.0, c.clip.duration_ms / 1000)
+    main = g["sources"][0] if g["sources"] else None
+    return mo.Context(
+        main_duration_ms=main.duration_ms if main else c.clip.out_ms,
+        clip_in_ms=c.clip.in_ms, clip_out_ms=c.clip.out_ms, sources=g["sources"],
+        comms=g["comms"], transcript=c.captions.source == "transcript" and bool(segs),
+        words_per_s=words / clip_s if words else None)
+
+
+def comms_seeds(g: dict) -> list:
+    from studio.analysis import moments as mo
+
+    out = []
+    for src in g["sources"]:
+        out += mo.comms_seeds(g["highlights"].get(src.media_id, []), src)
+    return out
+
+
+def list_moments(s: Session, project_id: str) -> list:
+    from studio.db.models import MomentRow
+
+    return list(s.exec(select(MomentRow).where(MomentRow.project_id == project_id)).all())
+
+
+def save_moments(s: Session, project_id: str, built: list, sig: str) -> tuple[list, list[str]]:
+    """Replaces the project's candidates. A verdict / edit carries over to the new candidate
+    with the same anchor (event / reaction / hook) covering at least half of the old one;
+    otherwise it is dropped and named in the returned notes."""
+    from studio.db.models import MomentRow
+
+    old = list_moments(s, project_id)
+    kept = [o for o in old if o.status != "candidate" or o.override]
+    rows = []
+    for b in built:
+        d = b.to_dict()
+        row = MomentRow(project_id=project_id, key=d["key"], start_ms=d["start_ms"],
+                        end_ms=d["end_ms"], title=d["title"], why=d["why"],
+                        event_confidence=d["event_confidence"], event_basis=d["event_basis"],
+                        entertainment=d["entertainment"], evidence=d["evidence"],
+                        uncertain=d["uncertain"], clip=d["clip"],
+                        incident_ids=d["incident_ids"], anchor=d["anchor"], signature=sig)
+        for o in kept:
+            if o.anchor == row.anchor and _overlap(o.start_ms, o.end_ms, row.start_ms,
+                                                   row.end_ms) >= 0.5:
+                row.status, row.override = o.status, o.override
+                kept.remove(o)
+                break
+        rows.append(row)
+    notes = [f"your {o.status if o.status != 'candidate' else 'edit'} of “{o.title}” was "
+             "dropped: that moment is no longer found" for o in kept]
+    for o in old:
+        s.delete(o)
+    s.flush()
+    for r in rows:
+        s.add(r)
+    s.flush()
+    return rows, notes
+
+
+def review_moment(row, status: str | None, override: dict | None) -> None:  # noqa: ANN001
+    if status is not None:
+        if status not in STATUSES:
+            raise ValueError(f"status must be one of {', '.join(STATUSES)}")
+        row.status = status
+    if override is not None:
+        bad = set(override) - MOMENT_OVERRIDE_KEYS
+        if bad:
+            raise ValueError(f"can only correct {', '.join(sorted(MOMENT_OVERRIDE_KEYS))}")
+        o = {k: v for k, v in override.items() if v not in (None, "")}
+        a = int(o.get("in_ms", row.clip["in_ms"]))
+        b = int(o.get("out_ms", row.clip["out_ms"]))
+        if not 0 <= a < b:
+            raise ValueError("needs 0 <= in_ms < out_ms")
+        row.override = o or None
