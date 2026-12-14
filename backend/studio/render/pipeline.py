@@ -51,7 +51,13 @@ from studio.render.validate import ValidationReport, validate_output
 from studio.schema import Composition
 from studio.schema.overlays import Meme, Sfx
 from studio.schema.project import Source
-from studio.timeline import EditList, build_edit_list, switch_times, transition_sfx
+from studio.timeline import (
+    EditList,
+    build_edit_list,
+    pov_window,
+    switch_times,
+    transition_sfx,
+)
 
 VIDEO_EXTS = {".mp4", ".webm", ".mov", ".mkv"}
 
@@ -185,13 +191,13 @@ def sync_source(c: Composition, src: Source, resolver: Resolver,
     """Extract the window of `src` that lines up with the clip (offset = src time - main time)."""
     rs = resolver.source(src)
     off = 0 if src.id == c.clip.source_id else src.sync_offset_ms
-    a, b = c.clip.in_ms + off, c.clip.out_ms + off
-    lo, hi = max(0, a), min(b, rs.info.duration_ms)
-    if hi - lo < 100:
+    w = pov_window(c.clip.in_ms, c.clip.out_ms, off, rs.info.duration_ms)
+    if w.hi - w.lo < 100:
+        a, b = c.clip.in_ms + off, c.clip.out_ms + off
         raise ValueError(f"source {src.id}: with sync offset {off} ms it doesn't cover the clip "
                          f"({a}–{b} ms of a {rs.info.duration_ms} ms recording)")
-    ex = ensure_extract(rs, resolver.work_root, lo, hi, on_progress)
-    return SyncedSource(rs=rs, ex=ex, seek_ms=lo - ex.start_ms, lead_ms=lo - a)
+    ex = ensure_extract(rs, resolver.work_root, w.lo, w.hi, on_progress)
+    return SyncedSource(rs=rs, ex=ex, seek_ms=w.lo - ex.start_ms, lead_ms=w.lead_ms)
 
 
 def frozen_gameplay(povs: list[tuple[str, SyncedSource]], clip_ms: int, el: EditList):  # noqa: ANN201

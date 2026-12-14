@@ -6,6 +6,7 @@ import { msToFrame, type PreviewAudio, type PreviewMedia } from "../props";
 /** Voice tracks silenced in these output ranges (profanity bleep; the render adds the tone). */
 export interface Mute { ids: Set<string>; ranges: [number, number][] }
 import type { EditList, Piece } from "../timeline";
+import { povSegments } from "../pov";
 import type { Composition, Layout } from "../types.generated";
 
 /** Renders one video element showing clip time `piece.src_start_ms` onwards (at piece.speed).
@@ -217,21 +218,31 @@ export function PreviewBase({ c, media, el, loopTailMs, raw = false, mute = null
             H={g1.h}
             second={g2 ? { w: g2.w, h: g2.h } : null}
             video={(style, key, which) => {
-              const two = which === "second" && media.second;
-              const at = c.clip.in_ms + p.src_start_ms + (two ? media.second!.offsetMs : 0);
+              const sec = which === "second" ? media.second : null;
+              if (!sec) {
+                const draw = (st: React.CSSProperties, k: string) => (
+                  <Video key={k} src={media.proxySrc} startFrom={msToFrame(c.clip.in_ms + p.src_start_ms, fps)} playbackRate={p.speed || 1} muted style={st} />
+                );
+                return cleaned(style, key, g1, media.sourceWidth, media.sourceHeight, draw);
+              }
+              // E3: the teammate's recording as the render shows it: black before it starts,
+              // its last frame held after it ends (pov.ts mirrors pipeline.sync_source)
+              const segs = povSegments(p, c.clip.in_ms, sec.offsetMs, sec.durationMs ?? null);
               const draw = (st: React.CSSProperties, k: string) => (
-                <Video
-                  key={k}
-                  src={two ? media.second!.proxySrc : media.proxySrc}
-                  startFrom={Math.max(0, msToFrame(at, fps))}
-                  playbackRate={p.speed || 1}
-                  muted
-                  style={st}
-                />
+                <>
+                  {segs.map((sg, j) => {
+                    if (sg.kind === "black") return null;
+                    const from = msToFrame(sg.fromMs, fps);
+                    const v = <Video src={sec.proxySrc} startFrom={msToFrame(sg.fileMs, fps)} playbackRate={p.speed || 1} muted style={st} />;
+                    return (
+                      <Sequence key={`${k}-${j}`} from={from} durationInFrames={Math.max(1, msToFrame(sg.toMs, fps) - from)} layout="none">
+                        {sg.kind === "last" ? <Freeze frame={0}>{v}</Freeze> : v}
+                      </Sequence>
+                    );
+                  })}
+                </>
               );
-              return two
-                ? cleaned(style, key, g2!, media.second!.sourceWidth, media.second!.sourceHeight, draw)
-                : cleaned(style, key, g1, media.sourceWidth, media.sourceHeight, draw);
+              return cleaned(style, key, g2!, sec.sourceWidth, sec.sourceHeight, draw);
             }}
           />
         )}
@@ -257,9 +268,17 @@ function PreviewAudioLayer({ media, el, mute }: { media: PreviewMedia; el: EditL
         {(p) =>
           p.speed === 0
             ? null
-            : sources.map((a) => (
-                <Audio key={a.id} src={a.src} startFrom={Math.max(0, msToFrame(a.seekMs + p.src_start_ms, fps))} playbackRate={p.speed} volume={vol(a, p.out_start_ms)} />
-              ))
+            : sources.map((a) =>
+                // E3: a recording that starts after the clip (teammate POV / voice file with an
+                // offset) stays silent until it starts, like the render's mix
+                povSegments(p, a.seekMs, 0, null).map((sg, j) =>
+                  sg.kind !== "video" ? null : (
+                    <Sequence key={`${a.id}-${j}`} from={msToFrame(sg.fromMs, fps)} layout="none">
+                      <Audio src={a.src} startFrom={msToFrame(sg.fileMs, fps)} playbackRate={p.speed} volume={vol(a, p.out_start_ms + sg.fromMs)} />
+                    </Sequence>
+                  ),
+                ),
+              )
         }
       </Pieces>
       {assets.map((a) => (

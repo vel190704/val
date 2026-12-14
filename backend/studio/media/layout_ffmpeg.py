@@ -238,6 +238,12 @@ def base_video_args(
     inputs: list = ["-ss", f"{seek_ms / 1000:.3f}", "-t", dur, "-i", src]
     pre: list[str] = []  # cleanup chains run before the layout sees the frames
     main_in = f"[0:{video_index}]"
+    if layout.type == "dual_pov":
+        # E3: both POVs on one exact 1/fps time base before vstack/overlay pairs their frames.
+        # The extract's MKV timestamps are ms-rounded (33/34 ms); against the second POV's
+        # fps-filtered stream, framesync repeated and dropped main frames (0,1,1,1,2,3,4,4,6…).
+        pre.append(f"{main_in}fps={fps},setpts=PTS-STARTPTS[main0]")
+        main_in = "[main0]"
     if cleanup is not None:
         chain, src_w, src_h = cleanup_chain(main_in, "[clean0]", src_w, src_h, cleanup, "c0")
         if chain:
@@ -251,7 +257,9 @@ def base_video_args(
         if second.lead_ms:
             prep += f",tpad=start_duration={second.lead_ms / 1000:.3f}:color=black"
         prep += f",tpad=stop_mode=clone:stop_duration={dur},trim=duration={dur}"
-        pre.append(f"[1:{second.video_index}]{prep},setpts=PTS-STARTPTS[pov2]")
+        # fps again after the pads: the cloned tail's timestamps aren't on the exact grid, and
+        # vstack then stalled the main POV by 2 frames where the teammate's recording ended (E3)
+        pre.append(f"[1:{second.video_index}]{prep},setpts=PTS-STARTPTS,fps={fps}[pov2]")
         pov2, w2, h2 = "[pov2]", second.src_w, second.src_h
         if second.cleanup is not None:
             chain, w2, h2 = cleanup_chain("[pov2]", "[clean1]", w2, h2, second.cleanup, "c1")

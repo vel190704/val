@@ -1,0 +1,74 @@
+[
+ {
+  "name": "starts_after_clip_negative_offset",
+  "in_ms": 0,
+  "out_ms": 14549,
+  "offset_ms": -333,
+  "duration_ms": 14528,
+  "expect": {
+   "lo": 0,
+   "hi": 14216,
+   "lead_ms": 333
+  }
+ },
+ {
+  "name": "starts_after_clip_fixed_start",
+  "in_ms": 367,
+  "out_ms": 14549,
+  "offset_ms": -333,
+  "duration_ms": 14528,
+  "expect": {
+   "lo": 34,
+   "hi": 14216,
+   "lead_ms": 0
+  }
+ },
+ {
+  "name": "starts_before_ends_after",
+  "in_ms": 1000,
+  "out_ms": 5000,
+  "offset_ms": 700,
+  "duration_ms": 20000,
+  "expect": {
+   "lo": 1700,
+   "hi": 5700,
+   "lead_ms": 0
+  }
+ },
+ {
+  "name": "starts_before_ends_before",
+  "in_ms": 1000,
+  "out_ms": 9000,
+  "offset_ms": 500,
+  "duration_ms": 6000,
+  "expect": {
+   "lo": 1500,
+   "hi": 6000,
+   "lead_ms": 0
+  }
+ },
+ {
+  "name": "starts_after_ends_before",
+  "in_ms": 0,
+  "out_ms": 8000,
+  "offset_ms": -1500,
+  "duration_ms": 4000,
+  "expect": {
+   "lo": 0,
+   "hi": 4000,
+   "lead_ms": 1500
+  }
+ },
+ {
+  "name": "exact",
+  "in_ms": 2000,
+  "out_ms": 6000,
+  "offset_ms": 0,
+  "duration_ms": 6000,
+  "expect": {
+   "lo": 2000,
+   "hi": 6000,
+   "lead_ms": 0
+  }
+ }
+]

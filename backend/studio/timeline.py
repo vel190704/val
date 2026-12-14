@@ -76,6 +76,24 @@ def switch_times(el: EditList) -> list[int]:
             if a.kind != b.kind]
 
 
+@dataclass(frozen=True)
+class PovWindow:
+    """Which part of another recording (a teammate POV, a voice file) lines up with the clip.
+    file time = main time + offset. `lo`/`hi` = file times read; `lead_ms` = clip time before
+    the recording starts (black / silence); after `hi` the last frame is held (video)."""
+
+    lo: int
+    hi: int
+    lead_ms: int
+
+
+def pov_window(in_ms: int, out_ms: int, offset_ms: int, duration_ms: int) -> PovWindow:
+    """Mirrors pov.ts::povWindow; pinned by pov.cases.json."""
+    a, b = in_ms + offset_ms, out_ms + offset_ms
+    lo, hi = max(0, a), min(b, duration_ms)
+    return PovWindow(lo=lo, hi=hi, lead_ms=lo - a)
+
+
 WHOOSH_MAX_MS = 1500  # a transition whoosh plays at most this long (preview and render)
 
 
