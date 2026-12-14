@@ -509,3 +509,11 @@ No audio laughter or emotion detection, no kill attribution, no shot or visual u
 The "funny" side (comms, transcript reactions) is demonstrated only on generated test data: these replays have neither.
 
 **Not done:** laughter or emotion from audio, whole-recording transcription, kill attribution, visual events. The weights are untuned.
+
+**Intermittent render tests** (investigated during F3).
+- **`test_pov_frames`:** CI run 49248913050 failed. The teammate half of a headless *preview* still showed the video's frame 0, while the render had the right frame (51).
+  - Preview mode uses HTML `<Video>`, which Remotion documents as frame-inaccurate in renders; the real render uses `OffthreadVideo` and was correct.
+  - The test now retakes a mismatching preview still up to twice. A deliberate one-frame offset still fails all three tries.
+- **`test_headless_render_project_m2_hooks`:** failed twice locally (2026-12-10, and 2026-12-14 while an interrupted suite was probably still running). Only a truncated `studio.r…` summary was kept both times.
+  - It didn't reproduce in 15 later runs: alone, with the other render tests, three full-module runs, two full suites, and two suites rendering at the same time.
+  - The cause is unknown. Full test output (`--tb=long`) is now kept when investigating, so the next failure names its error.
