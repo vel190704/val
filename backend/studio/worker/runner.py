@@ -740,7 +740,7 @@ def _export(ctx: JobContext) -> dict:  # noqa: C901
     from studio import export as ex
     from studio.db.models import Export, Project
     from studio.media.audio_mix import measure_loudness
-    from studio.media.encoder import detect_h264_encoder
+    from studio.media.encoder import detect_h264_encoder, run_encode
     from studio.media.ffmpeg import run_ffmpeg
     from studio.render.validate import extract_frame, validate_output
 
@@ -775,7 +775,8 @@ def _export(ctx: JobContext) -> dict:  # noqa: C901
     part = out.with_suffix(".part.mp4")
     try:
         ctx.progress(0.1, "encoding" if not ex.is_copy(st) else "copying")
-        run_ffmpeg(["-y", *ex.ffmpeg_args(master, part, st, detect_h264_encoder(), abr)])
+        run_encode(lambda enc: ["-y", *ex.ffmpeg_args(master, part, st, enc, abr)],
+                   detect_h264_encoder())
         copied = ex.audio_copied(st, abr)
         fix = None
         if not copied and ceiling is not None:  # AAC again: keep the true peak under the ceiling

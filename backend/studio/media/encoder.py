@@ -9,7 +9,9 @@ from __future__ import annotations
 import functools
 import logging
 import os
+import re
 import subprocess
+from collections.abc import Callable
 from typing import Literal
 
 log = logging.getLogger("studio.encoder")
@@ -53,3 +55,40 @@ def h264_args(encoder: Encoder, quality: int = 20, speed: Speed = "quality") -> 
         "-c:v", "libx264", "-preset", preset, "-crf", str(quality),
         "-profile:v", "high", "-pix_fmt", "yuv420p",
     ]
+
+
+# D-069A: what NVENC says when it can't encode right now (sessions held by OBS / Discord / a game,
+# VRAM full, driver reset). Matched on ffmpeg's stderr only, never on the command line.
+NVENC_FAILURE = re.compile(
+    r"OpenEncodeSession|NV_ENC_ERR|nvenc.*(?:error|fail|unsupported|out of memory)|"
+    r"CUDA_ERROR|cuda(?:Init)?.*(?:fail|error)|No capable devices found|"
+    r"InitializeEncoder failed|Error while opening encoder|Cannot load lib(?:cuda|nvidia-encode)",
+    re.I)
+
+
+def nvenc_failure(stderr: str) -> str | None:
+    """The stderr line that says NVENC itself failed, or None."""
+    for line in stderr.splitlines():
+        if NVENC_FAILURE.search(line):
+            return line.strip()[:300]
+    return None
+
+
+def run_encode(make_args: Callable[[Encoder], list], encoder: Encoder,
+               **run_kw) -> tuple[Encoder, str | None]:  # noqa: ANN003
+    """Run an H.264 encode; if NVENC fails *as an encoder* (not the input, not a filter), run it
+    again on libx264. Returns (encoder used, why NVENC was dropped or None). The detected
+    encoder is cached per process, so this is what copes with NVENC going away mid-session.
+    A cancel (BaseException) is never retried."""
+    from studio.media.ffmpeg import FFmpegError, run_ffmpeg
+
+    try:
+        run_ffmpeg(make_args(encoder), **run_kw)
+        return encoder, None
+    except FFmpegError as e:
+        why = nvenc_failure(e.stderr or "") if encoder == "h264_nvenc" else None
+        if why is None:
+            raise
+    log.warning("NVENC failed (%s); encoding this step on the CPU (libx264) instead", why)
+    run_ffmpeg(make_args("libx264"), **run_kw)
+    return "libx264", why

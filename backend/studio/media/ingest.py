@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from studio.config import get_settings
 from studio.media.contact_sheet import contact_sheet_commands
-from studio.media.encoder import detect_h264_encoder
+from studio.media.encoder import detect_h264_encoder, run_encode
 from studio.media.ffmpeg import run_ffmpeg
 from studio.media.normalize import extract_args, extract_window
 from studio.media.probe import ProbeResult, probe
@@ -128,8 +128,9 @@ def ingest_file(
     encoder = detect_h264_encoder()
     proxy = paths.proxy(asset_id)
     audio_outs = {a.index: paths.preview_audio(asset_id, a.index) for a in info.audio}
-    run_ffmpeg(
-        proxy_args(media, proxy, info, encoder, get_settings().proxy_height, audio_outs),
+    run_encode(  # D-069A: NVENC failing now falls back to libx264
+        lambda e: proxy_args(media, proxy, info, e, get_settings().proxy_height, audio_outs),
+        encoder,
         duration_ms=info.duration_ms,
         on_progress=lambda f: on_progress(0.1 + 0.8 * f, "proxy"),
     )
@@ -179,8 +180,8 @@ def extract_range(
     ensure_free_space(paths.root, needed_bytes=est)
     encoder = detect_h264_encoder()
     tmp = dst.with_name(dst.stem + ".part.mkv")
-    run_ffmpeg(
-        extract_args(src, tmp, info, window, encoder),
+    encoder, _ = run_encode(
+        lambda e: extract_args(src, tmp, info, window, e), encoder,
         duration_ms=window.duration_ms,
         on_progress=lambda f: on_progress(f, "extract"),
     )

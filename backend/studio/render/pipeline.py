@@ -37,8 +37,8 @@ from studio.media.audio_mix import (
     encode_peak_safe,
     render_mix,
 )
-from studio.media.encoder import detect_h264_encoder
-from studio.media.ffmpeg import run_ffmpeg
+from studio.media.encoder import detect_h264_encoder, run_encode
+from studio.media.ffmpeg import FFmpegError, run_ffmpeg
 from studio.media.ingest import ExtractResult
 from studio.media.layout_ffmpeg import SecondPov, base_video_args
 from studio.media.normalize import extract_window
@@ -123,6 +123,7 @@ class RenderReport(BaseModel):
     mix: dict
     validation: ValidationReport
     covers: list[dict] = []  # suggested cover frames (output ms + jpg next to the MP4)
+    encoder_fallback: str | None = None  # D-069A: why NVENC was dropped for libx264 midway
 
 
 _EXTRACT_RE = re.compile(r"^(?P<asset>.+)\.(?P<s>\d+)-(?P<e>\d+)\.mkv$")
@@ -165,9 +166,8 @@ def ensure_extract(rs: ResolvedSource, work_root: Path, in_ms: int, out_ms: int,
     est = int((rs.info.bit_rate or 50_000_000) / 8 * window.duration_ms / 1000 * 2)
     ensure_free_space(work_root, needed_bytes=est)
     tmp = dst.with_name(dst.stem + ".part.mkv")
-    enc = _enc()
-    run_ffmpeg(extract_args(rs.path, tmp, rs.info, window, enc), duration_ms=window.duration_ms,
-               on_progress=on_progress)
+    enc, _ = run_encode(lambda e: extract_args(rs.path, tmp, rs.info, window, e), _enc(),
+                        duration_ms=window.duration_ms, on_progress=on_progress)
     tmp.replace(dst)
     return ExtractResult(path=str(dst), start_ms=window.start_ms, end_ms=window.end_ms,
                          fps=rs.info.video.cfr_fps if rs.info.video else 0, encoder=enc)
@@ -329,11 +329,12 @@ def _replay_bases(c: Composition, replays: list, synced: dict, main: SyncedSourc
         name = f"replay_{i}.mp4"
         length = max(1, round((fb - fa) * 1000 / fps))
         mi = main.rs.info.video
-        run_ffmpeg(base_video_args(
+        enc, _ = run_encode(lambda e, name=name, length=length, a_ms=a_ms, fa=fa, fb=fb,
+                            other=other, mi=mi: base_video_args(
             Path(main.ex.path), work_dir / name, video_index=0, src_w=mi.width, src_h=mi.height,
             layout=single_layout(c), fps=fps, seek_ms=main.seek_ms + a_ms, duration_ms=length,
-            encoder=enc, quality=16, cleanup=c.source(c.clip.source_id).cleanup,
-            pov_pieces=[(0, fb - fa, 1)], others=[other]), duration_ms=length)
+            encoder=e, quality=16, cleanup=c.source(c.clip.source_id).cleanup,
+            pov_pieces=[(0, fb - fa, 1)], others=[other]), enc, duration_ms=length)
         out[key] = f"asset:{name}"
     return out
 
@@ -361,7 +362,9 @@ def clean_scratch(work_dir: Path) -> int:
 
 def failure_hint(e: BaseException) -> str | None:
     """D-069A: one actionable line for the failures seen most on a creator's machine."""
-    text = str(e)
+    # an ffmpeg failure: its stderr, not the command line (which names h264_nvenc whenever the
+    # GPU encoder was chosen, whatever went wrong)
+    text = e.stderr if isinstance(e, FFmpegError) and e.stderr else str(e)
     low = text.lower()
     if "no space left" in low or "disk full" in low:
         return "The disk filled up while rendering: free space (System → cleanup) and retry."
@@ -481,12 +484,14 @@ def _render_composition(
     enc = detect_h264_encoder()
     state["encoder"] = enc
     base = work_dir / "base.mp4"
-    run_ffmpeg(base_video_args(
+    enc, why = run_encode(lambda e: base_video_args(
         Path(ex.path), base, video_index=0, src_w=rs.info.video.width,
         src_h=rs.info.video.height, layout=c.layout, fps=c.output.fps,
-        seek_ms=main.seek_ms, duration_ms=clip_ms, encoder=enc, quality=16, second=second,
+        seek_ms=main.seek_ms, duration_ms=clip_ms, encoder=e, quality=16, second=second,
         cleanup=c.source(c.clip.source_id).cleanup, pov_pieces=pieces, others=others),
-        duration_ms=clip_ms, on_progress=stage("base"))
+        enc, duration_ms=clip_ms, on_progress=stage("base"))
+    if why:  # D-069A: NVENC failed mid-session; the rest of this render stays on the CPU
+        state["encoder"], state["fallback"] = enc, why
     replay_bases = _replay_bases(c, replays_alt, synced, main, work_dir, enc)
     timed("base", t0)
 
@@ -608,6 +613,7 @@ def _render_composition(
 
     report = RenderReport(covers=covers, 
         ok=validation.ok, output=str(out_path), duration_ms=dur, encoder=enc,
+        encoder_fallback=state.get("fallback"),
         composition_sha1=hashlib.sha1(c.model_dump_json().encode()).hexdigest(),
         extract=ex.model_dump(), timings_s=timings, mix=mix_report, validation=validation)
     out_path.with_suffix(".report.json").write_text(report.model_dump_json(indent=2))
