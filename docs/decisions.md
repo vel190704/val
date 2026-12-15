@@ -1476,6 +1476,9 @@ It also checks that the variant's preview payload has its music, level and meme 
 - Rebase moves `end_ms` with the clip; an end at or before the new start becomes `null` with a "dropped" note (`rebase.cases.json`, both languages).
 - Measured with ffmpeg on the rendered mix: silent before the start, playing, fading in the last second, silent (< −80 dB) from the end to the Short's end.
 
-**Limits.**
-- In variant mode the Audio step still shows the source-track gains; changing one is refused with the message above rather than hidden.
-- The preview does not play music fades (as before D-068); the render does.
+**Known limitations.**
+- Variant Audio mode still shows the source-track controls (game / voice / mic gains). A variant can't own them, so changing one is refused with the message above. They aren't hidden or disabled.
+- The preview does not play music fades (fade-in, fade-out, the fade to an end time; as before D-068). The render does, so a fade is heard only in a rendered file.
+- Promotion can group interleaved memes. If the Short's overlay list mixes memes with other overlay types, the memes come back together where the first one was, after a promote and its "Previous main" restore. The rendered output is unchanged, because the renderer draws one layer per overlay type and the order within each type is kept (`test_variant_parity.py` promote round trip).
+
+**Test fixture (found while monitoring the PR).** `test_encode_peak_safe_single_pass_when_fine` failed intermittently in CI. `speech_720p30_3a.mkv`'s game track came from an unseeded `anoisesrc`, so every fixture generation made different noise. With the mix limited to exactly −1 dBTP, 6 of 16 realisations measured −0.9 / −0.8 dBTP after AAC. That's over the 0.05 dB tolerance, so `encode_peak_safe` correctly took a second pass (ending at −1.3 dBTP) and the single-pass assertion failed. The noise is now seeded (`speech_fixture.NOISE_SEED`, audio bit-identical across generations). The test asserts the premise (one encode lands within the target) separately from the code under test. The tolerance, ceiling and pass assertions are unchanged.

@@ -226,12 +226,20 @@ def test_quiet_limited_audio_keeps_true_peak_after_aac(tmp_path):
 
 @pytest.mark.ffmpeg
 def test_encode_peak_safe_single_pass_when_fine(tmp_path, fixture_path):
-    from studio.media.audio_mix import encode_peak_safe, render_mix
+    from studio.media.audio_mix import TP_TOLERANCE_DB, encode_peak_safe, render_mix
 
     _, tracks = _speech_tracks(fixture_path)
     mix = tmp_path / "mix.wav"
     rep = render_mix(build_premix(tracks, 4000), 4000, mix, Loudness(), tmp_path, keep_premix=True)
     _, video = _quiet_transients(tmp_path, dur_s=4)
+    # The premise: this mix, limited to -1 dBTP, stays within the target after one AAC encode.
+    # It holds for the fixture's fixed noise seed (speech_fixture.NOISE_SEED); with an unseeded
+    # noise source about 40 % of game tracks overshot by 0.1-0.2 dB, and this test then saw the
+    # (correct) second pass. If the premise fails, the fixture or the encoder changed, not the fix.
+    first = encode_peak_safe(video, mix, tmp_path / "o1.mp4", bitrate_kbps=256, dur_ms=4000,
+                             loudness=Loudness(), mix_report=rep, max_passes=1)
+    assert first["true_peak_dbtp"] <= -1.0 + TP_TOLERANCE_DB, ("premise", first)
     fix = encode_peak_safe(video, mix, tmp_path / "o.mp4", bitrate_kbps=256, dur_ms=4000,
                            loudness=Loudness(), mix_report=rep)
     assert fix["passes"] == 1 and fix["gain_db"] == 0 and fix["ceiling_db"] == -1.0, fix
+    assert fix["true_peak_dbtp"] <= -1.0 + TP_TOLERANCE_DB, fix
