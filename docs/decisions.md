@@ -1222,3 +1222,32 @@ It is listed with what it matches and not imported. *Import anyway* exists for t
 - scan without auto-import;
 - roots enforced;
 - the API.
+
+## D-063 — J2: match-level grouping and rounds (2026-12-15)
+
+**Two questions, kept apart.** *Which recordings are the same match?* is answered across projects (`/match-groups`, *Matches* page). *What happened round by round in this match?* is answered within a project (`/projects/{id}/match`, the Match card on the recording view). Both live in `studio/match.py` (pure) and `api/match.py`.
+
+**Grouping is a suggestion with its evidence.** Two recordings in different projects are suggested together when their time spans overlap by ≥ 50 % of the shorter one. Each span is end = the file's mtime, start = end − duration.
+
+Recordings made back to back (one PC, two matches) overlap by seconds, not halves, so they stay apart. Groups are connected components, so three POVs make one group.
+
+File times are weak evidence. Copying a file or re-saving it changes its mtime, and PC clocks differ. Every group shows this caveat, and its level is:
+- **weak** — file times only, or the HUD is unclear.
+- **supported** — both recordings were read by F1a, and their match-wide banners line up within 3 s after the time shift: round result, planted / defused / detonated, buy phase. That's ≥ 3 banners and ≥ 60 % of those in the overlapping stretch. A clock correction of up to ±20 s is searched, since teammates' PCs disagree.
+- **contradicted** — the banners were compared and < 30 % line up. The UI says the recordings may be different matches and asks again before merging.
+
+Audio similarity was not used. Teammates' game audio differs with position, and comms come through each player's own mix, so it would add cost for a signal F2's sync already provides once POVs share a project.
+
+**Merging is explicit and non-destructive.** `POST /match-groups/merge` moves the recordings of *watched drafts that were never rendered* into the chosen project, where they become teammate POVs through the existing Layout / sync flow. Projects made by hand and projects with renders are never merged away; the creator adds their recordings by hand.
+
+An emptied draft is marked `merged` and hidden from the list (`?include_merged=true` shows it); it is never deleted. If it had an edit, the edit is kept as a labelled version first. *Not the same match* dismisses a group by its set of recordings, and a new recording makes a new group.
+
+**Rounds come only from what was on screen.** A BUY PHASE banner starts a round. A result banner ends it (+6 s for the banner itself, never past the next buy phase). Without a result banner, the round ends at the next buy phase and says "no result banner read". Two results in a row open a round at the previous end ("buy phase not read"). A recording that starts mid-round begins at "recording start".
+
+Rejected readings are ignored and corrected ones use the creator's value. Round numbers count within the recording: the match's own numbers and score aren't read, so they aren't claimed. Incidents and moments are placed into rounds by start time (rejected ones left out), and the three best moments by F3's entertainment score are listed with their round.
+
+**Tested:**
+- rounds: normal, missed result, mid-round start, rejected / corrected readings, no HUD, no overlaps;
+- placing items into rounds;
+- grouping: back-to-back recordings kept apart, overlap alone = weak, banners lining up with a 4 s clock skew = supported, the same times with different banners = contradicted (the misleading case), same-project and dismissed groups, three POVs;
+- the API: groups, merge refused for hand-made projects, media moved, draft hidden, dismiss, timeline without HUD.

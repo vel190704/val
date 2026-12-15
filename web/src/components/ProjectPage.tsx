@@ -4,6 +4,7 @@ import { Editor } from "../editor/Editor";
 import { useJob, useLoad } from "../hooks";
 import { JobBar } from "./JobBar";
 import { MediaInfo } from "./MediaCard";
+import { MatchRounds } from "./MatchRounds";
 import { MediaPicker } from "./MediaPicker";
 
 export function ProjectPage({ projectId }: { projectId: string }) {
@@ -55,6 +56,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                 pick the default gains and which tracks get captioned.
               </p>
             )}
+            {ready && <MatchRounds projectId={projectId} />}
             <MediaPicker projectId={projectId} onAdded={onAdded} />
           </aside>
         </div>
