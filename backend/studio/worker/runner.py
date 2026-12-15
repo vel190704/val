@@ -910,6 +910,19 @@ def run_once(wid: str | None = None) -> bool | None:
     return run_job(job)
 
 
+def _idle_tasks() -> None:
+    """Work done between jobs: J1 folder scan (only when enabled, throttled)."""
+    from studio import watch
+
+    try:
+        with session_scope() as s:
+            res = watch.maybe_scan(s)
+        if res and res["imported"]:
+            log.info("watch: imported %d new recording(s)", len(res["imported"]))
+    except Exception as e:  # noqa: BLE001 — a scan problem must never stop the worker
+        log.warning("watch scan failed: %s", e)
+
+
 def run_forever(poll_s: float | None = None, *, stop_when_idle: bool = False) -> None:
     poll_s = poll_s or get_settings().worker_poll_s
     wid = worker_id()
@@ -930,6 +943,7 @@ def run_forever(poll_s: float | None = None, *, stop_when_idle: bool = False) ->
             if ran is None:
                 if stop_when_idle:
                     return
+                _idle_tasks()
                 time.sleep(poll_s)
     except KeyboardInterrupt:
         # ignore the duplicate SIGINT/SIGTERM that a process-group shutdown delivers

@@ -42,6 +42,7 @@ export function ProjectList() {
         {data?.map((p) => (
           <li key={p.id}>
             <a href={`#/p/${p.id}`}>{p.title}</a>
+            {p.origin === "watch" && <span className="tag" title="made from a watched folder"> draft</span>}
             <span className="muted"> · {new Date(p.created_at).toLocaleString()}</span>
           </li>
         ))}

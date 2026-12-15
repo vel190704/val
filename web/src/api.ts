@@ -6,6 +6,8 @@ export interface Project {
   created_at: string;
   updated_at: string;
   has_composition: boolean;
+  /** J1/J2: null = made by hand | watch = draft from a watched folder | merged */
+  origin?: string | null;
 }
 
 export interface AudioStream {

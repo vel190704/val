@@ -3,12 +3,13 @@ import { BatchPage } from "./components/BatchPage";
 import { BrandKitPage } from "./components/BrandKitPage";
 import { PreferencesPage } from "./components/PreferencesPage";
 import { AnalyticsPage } from "./components/AnalyticsPage";
+import { WatchPage } from "./components/WatchPage";
 import { LibraryPage } from "./components/LibraryPage";
 import { PlayersPage } from "./components/PlayersPage";
 import { ProjectList } from "./components/ProjectList";
 import { ProjectPage } from "./components/ProjectPage";
 
-/** Tiny hash router: #/, #/p/<projectId>, #/library, #/brand, #/players, #/batch. */
+/** Tiny hash router: #/, #/p/<projectId>, #/library, #/brand, #/players, #/batch, #/watch. */
 function useHashRoute(): string[] {
   const parse = () => window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   const [parts, setParts] = useState(parse);
@@ -34,6 +35,7 @@ export function App() {
           <a href="#/players" className={section === "players" ? "on" : ""}>Players</a>
           <a href="#/brand" className={section === "brand" ? "on" : ""}>Brand kit</a>
           <a href="#/batch" className={section === "batch" ? "on" : ""}>Batch</a>
+          <a href="#/watch" className={section === "watch" ? "on" : ""}>Watch</a>
           <a href="#/analytics" className={section === "analytics" ? "on" : ""}>Analytics</a>
           <a href="#/learned" className={section === "learned" ? "on" : ""}>Learned</a>
         </nav>
@@ -51,6 +53,8 @@ export function App() {
           <BrandKitPage />
         ) : section === "learned" ? (
           <PreferencesPage />
+        ) : section === "watch" ? (
+          <WatchPage />
         ) : section === "analytics" ? (
           <AnalyticsPage />
         ) : (

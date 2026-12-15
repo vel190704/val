@@ -104,23 +104,26 @@ async function main() {
   const crf = parseInt(arg("crf", "18"), 10);
   const still = arg("still");
 
+  // A pre-installed Chrome / headless shell (offline machines, Docker images built without
+  // network): REMOTION_BROWSER_EXECUTABLE. Otherwise Remotion downloads its own once.
+  const browserExecutable = process.env.REMOTION_BROWSER_EXECUTABLE || null;
   emit({ type: "stage", stage: "browser" });
-  await ensureBrowser();
+  await ensureBrowser({ browserExecutable });
   const serveUrl = await getBundle(cache);
   const server = await serve(assets);
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     const inputProps = rewriteAssets(JSON.parse(fs.readFileSync(propsFile, "utf8")), base);
-    const composition = await selectComposition({ serveUrl, id: "Short", inputProps });
+    const composition = await selectComposition({ serveUrl, id: "Short", inputProps, browserExecutable });
     emit({ type: "stage", stage: "render", frames: composition.durationInFrames, fps: composition.fps });
     if (still !== undefined) {
-      await renderStill({ composition, serveUrl, output: out, inputProps, frame: parseInt(still, 10), imageFormat: "png" });
+      await renderStill({ composition, serveUrl, output: out, inputProps, frame: parseInt(still, 10), imageFormat: "png", browserExecutable });
     } else {
       let last = 0;
       await renderMedia({
         composition, serveUrl, codec: "h264", outputLocation: out, inputProps, crf,
         muted: true, concurrency, imageFormat: "jpeg", jpegQuality: 92, pixelFormat: "yuv420p",
-        colorSpace: "bt709", x264Preset: "medium", overwrite: true,
+        colorSpace: "bt709", x264Preset: "medium", overwrite: true, browserExecutable,
         onProgress: ({ progress, renderedFrames, encodedFrames }) => {
           const now = Date.now();
           if (now - last > 400 || progress === 1) {

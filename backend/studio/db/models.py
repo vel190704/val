@@ -88,6 +88,9 @@ class Project(SQLModel, table=True):
     id: str = Field(default_factory=new_id, primary_key=True)
     title: str
     composition: dict | None = Field(default=None, sa_column=Column(JSON))  # project.json
+    # J1/J2: None = made by hand | watch = a draft made from a watched folder | merged = a
+    # watched draft whose recordings were moved into another project (kept, hidden from lists)
+    origin: str | None = None
     created_at: datetime = _ts()
     updated_at: datetime = _ts()
 
@@ -293,6 +296,29 @@ class FeedbackEvent(SQLModel, table=True):
     action: str
     data: dict = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = _ts()
+
+
+class WatchedFile(SQLModel, table=True):
+    """J1: a video file seen in a watched folder (studio/watch.py). Only stat'ed and partially
+    hashed, never written. status: settling (still being written) | ready | imported |
+    duplicate (same fingerprint as media already in the studio) | existing (was there before
+    the folder was watched: listed, imported only on request) | ignored | error."""
+
+    __tablename__ = "watched_files"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    folder: str = Field(index=True)
+    path: str = Field(index=True, unique=True)
+    size_bytes: int = Field(default=0, sa_type=BigInteger)
+    mtime_ns: int = Field(default=0, sa_type=BigInteger)
+    stable_scans: int = 0  # consecutive scans with the same size + mtime
+    partial_hash: str | None = None
+    status: str = Field(default="settling", index=True)
+    project_id: str | None = None
+    asset_id: str | None = None
+    duplicate_of: str | None = None  # media asset id
+    note: str = ""
+    first_seen_at: datetime = _ts()
+    updated_at: datetime = _ts()
 
 
 class VideoStats(SQLModel, table=True):

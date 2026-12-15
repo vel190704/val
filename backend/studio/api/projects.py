@@ -17,9 +17,11 @@ def create_project(body: ProjectCreate, s: Session = Depends(get_session)) -> Pr
 
 
 @router.get("/projects", response_model=list[ProjectOut])
-def list_projects(s: Session = Depends(get_session)) -> list[ProjectOut]:
+def list_projects(include_merged: bool = False,
+                  s: Session = Depends(get_session)) -> list[ProjectOut]:
+    """Drafts merged into another project (J2) are hidden unless asked for: kept, not deleted."""
     rows = s.exec(select(Project).order_by(Project.created_at.desc())).all()
-    return [ProjectOut.of(p) for p in rows]
+    return [ProjectOut.of(p) for p in rows if include_merged or p.origin != "merged"]
 
 
 @router.get("/projects/{project_id}", response_model=ProjectOut)

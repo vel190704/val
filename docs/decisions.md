@@ -1183,3 +1183,42 @@ The lengths, captions, layouts and moods appear on the Learned page for the crea
 - refresh / report / consent URL against a fake Google.
 
 **Not done:** comments' text and impressions / CTR (not in these scopes), and any automatic change of defaults from the profile.
+
+## D-062 — J1: watched folders → draft projects (2026-12-15)
+
+**What it does.** The creator can name folders (e.g. OBS's output folder) whose new recordings become *draft* projects (`studio/watch.py`, `api/watch.py`, *Watch* page, `studio watch`). Each draft has the file referenced in place and an ingest job queued, exactly as if it had been added by hand.
+
+**Off by default, and bounded.** Watching does nothing until the creator turns it on (`app_settings["watch"].enabled`). A watched folder must resolve under `STUDIO_SOURCE_ROOTS` (the same rule as the file picker), and the home folder itself is refused. Sub-folders are scanned only when asked, at most 3 levels deep, without following symlinked folders.
+
+**Read-only.** Files are only `stat`ed and partially hashed (the D-008 fingerprint, ≤ 3 MiB read). Nothing is written next to them, moved or renamed, so a read-only NTFS mount works.
+
+**Not processing incomplete files.** OBS writes a recording for as long as the match lasts. A file is imported only when:
+- its size and mtime were the same on two scans in a row, and
+- its mtime is at least `settle_s` (30 s) old.
+
+A file that keeps growing resets its count. Temp names (`.part`, `.tmp`) and hidden files are skipped. A file under `min_bytes` (1 MiB) is listed as ignored, because it's an aborted recording. A settling file that vanishes (an OBS remux renames it) is marked `gone`.
+
+**Not surprising the creator.** Files already in a folder when it is added (mtime before the folder's `added_at`) are listed as `existing` and imported only on request. Turning watching on never floods the project list with a back catalogue.
+
+**Duplicates.** A file is a `duplicate` when:
+- media in the studio has the same path, or the same partial hash and size (a copy or a rename, even one added by hand), or
+- another watched file with that fingerprint was imported.
+
+It is listed with what it matches and not imported. *Import anyway* exists for the rare case the creator wants a second project.
+
+**When it runs.** The worker scans between jobs, at most every `interval_s` (20 s), and only when enabled. A scan error is logged and never stops the worker. `POST /watch/scan` scans now; with watching off, nothing is imported and settled files show as `ready`.
+
+**Projects.** `Project.origin` is new and nullable, so existing databases get it via ADD COLUMN: None = made by hand, `watch` = draft, `merged` = J2. Drafts carry a *draft* tag in the list. Whether two drafts are one match is J2's job and is never assumed here.
+
+**Metadata.** The ingest job already probes duration, streams, fps and VFR, and the mtime is on the watched-file row. J2 groups on these.
+
+**Tested** (fake byte files with set mtimes; no ingest):
+- settling (too young, still growing, then imported);
+- pre-existing files;
+- copies and hand-added media as duplicates;
+- small, temp, hidden and non-video files;
+- recursion only when asked;
+- vanished files;
+- scan without auto-import;
+- roots enforced;
+- the API.

@@ -21,11 +21,13 @@ class ProjectOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     has_composition: bool
+    origin: str | None = None  # None = made by hand | watch (draft) | merged (J2)
 
     @classmethod
     def of(cls, p: Project) -> ProjectOut:
         return cls(id=p.id, title=p.title, created_at=as_utc(p.created_at),
-                   updated_at=as_utc(p.updated_at), has_composition=p.composition is not None)
+                   updated_at=as_utc(p.updated_at), has_composition=p.composition is not None,
+                   origin=p.origin)
 
 
 class AudioStreamOut(BaseModel):
