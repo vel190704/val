@@ -1183,3 +1183,229 @@ The lengths, captions, layouts and moods appear on the Learned page for the crea
 - refresh / report / consent URL against a fake Google.
 
 **Not done:** comments' text and impressions / CTR (not in these scopes), and any automatic change of defaults from the profile.
+
+## D-062 — J1: watched folders → draft projects (2026-12-15)
+
+**What it does.** The creator can name folders (e.g. OBS's output folder) whose new recordings become *draft* projects (`studio/watch.py`, `api/watch.py`, *Watch* page, `studio watch`). Each draft has the file referenced in place and an ingest job queued, exactly as if it had been added by hand.
+
+**Off by default, and bounded.** Watching does nothing until the creator turns it on (`app_settings["watch"].enabled`). A watched folder must resolve under `STUDIO_SOURCE_ROOTS` (the same rule as the file picker), and the home folder itself is refused. Sub-folders are scanned only when asked, at most 3 levels deep, without following symlinked folders.
+
+**Read-only.** Files are only `stat`ed and partially hashed (the D-008 fingerprint, ≤ 3 MiB read). Nothing is written next to them, moved or renamed, so a read-only NTFS mount works.
+
+**Not processing incomplete files.** OBS writes a recording for as long as the match lasts. A file is imported only when:
+- its size and mtime were the same on two scans in a row, and
+- its mtime is at least `settle_s` (30 s) old.
+
+A file that keeps growing resets its count. Temp names (`.part`, `.tmp`) and hidden files are skipped. A file under `min_bytes` (1 MiB) is listed as ignored, because it's an aborted recording. A settling file that vanishes (an OBS remux renames it) is marked `gone`.
+
+**Not surprising the creator.** Files already in a folder when it is added (mtime before the folder's `added_at`) are listed as `existing` and imported only on request. Turning watching on never floods the project list with a back catalogue.
+
+**Duplicates.** A file is a `duplicate` when:
+- media in the studio has the same path, or the same partial hash and size (a copy or a rename, even one added by hand), or
+- another watched file with that fingerprint was imported.
+
+It is listed with what it matches and not imported. *Import anyway* exists for the rare case the creator wants a second project.
+
+**When it runs.** The worker scans between jobs, at most every `interval_s` (20 s), and only when enabled. A scan error is logged and never stops the worker. `POST /watch/scan` scans now; with watching off, nothing is imported and settled files show as `ready`.
+
+**Projects.** `Project.origin` is new and nullable, so existing databases get it via ADD COLUMN: None = made by hand, `watch` = draft, `merged` = J2. Drafts carry a *draft* tag in the list. Whether two drafts are one match is J2's job and is never assumed here.
+
+**Metadata.** The ingest job already probes duration, streams, fps and VFR, and the mtime is on the watched-file row. J2 groups on these.
+
+**Tested** (fake byte files with set mtimes; no ingest):
+- settling (too young, still growing, then imported);
+- pre-existing files;
+- copies and hand-added media as duplicates;
+- small, temp, hidden and non-video files;
+- recursion only when asked;
+- vanished files;
+- scan without auto-import;
+- roots enforced;
+- the API.
+
+## D-063 — J2: match-level grouping and rounds (2026-12-15)
+
+**Two questions, kept apart.** *Which recordings are the same match?* is answered across projects (`/match-groups`, *Matches* page). *What happened round by round in this match?* is answered within a project (`/projects/{id}/match`, the Match card on the recording view). Both live in `studio/match.py` (pure) and `api/match.py`.
+
+**Grouping is a suggestion with its evidence.** Two recordings in different projects are suggested together when their time spans overlap by ≥ 50 % of the shorter one. Each span is end = the file's mtime, start = end − duration.
+
+Recordings made back to back (one PC, two matches) overlap by seconds, not halves, so they stay apart. Groups are connected components, so three POVs make one group.
+
+File times are weak evidence. Copying a file or re-saving it changes its mtime, and PC clocks differ. Every group shows this caveat, and its level is:
+- **weak** — file times only, or the HUD is unclear.
+- **supported** — both recordings were read by F1a, and their match-wide banners line up within 3 s after the time shift: round result, planted / defused / detonated, buy phase. That's ≥ 3 banners and ≥ 60 % of those in the overlapping stretch. A clock correction of up to ±20 s is searched, since teammates' PCs disagree.
+- **contradicted** — the banners were compared and < 30 % line up. The UI says the recordings may be different matches and asks again before merging.
+
+Audio similarity was not used. Teammates' game audio differs with position, and comms come through each player's own mix, so it would add cost for a signal F2's sync already provides once POVs share a project.
+
+**Merging is explicit and non-destructive.** `POST /match-groups/merge` moves the recordings of *watched drafts that were never rendered* into the chosen project, where they become teammate POVs through the existing Layout / sync flow. Projects made by hand and projects with renders are never merged away; the creator adds their recordings by hand.
+
+An emptied draft is marked `merged` and hidden from the list (`?include_merged=true` shows it); it is never deleted. If it had an edit, the edit is kept as a labelled version first. *Not the same match* dismisses a group by its set of recordings, and a new recording makes a new group.
+
+**Rounds come only from what was on screen.** A BUY PHASE banner starts a round. A result banner ends it (+6 s for the banner itself, never past the next buy phase). Without a result banner, the round ends at the next buy phase and says "no result banner read". Two results in a row open a round at the previous end ("buy phase not read"). A recording that starts mid-round begins at "recording start".
+
+Rejected readings are ignored and corrected ones use the creator's value. Round numbers count within the recording: the match's own numbers and score aren't read, so they aren't claimed. Incidents and moments are placed into rounds by start time (rejected ones left out), and the three best moments by F3's entertainment score are listed with their round.
+
+**Tested:**
+- rounds: normal, missed result, mid-round start, rejected / corrected readings, no HUD, no overlaps;
+- placing items into rounds;
+- grouping: back-to-back recordings kept apart, overlap alone = weak, banners lining up with a 4 s clock skew = supported, the same times with different banners = contradicted (the misleading case), same-project and dismissed groups, three POVs;
+- the API: groups, merge refused for hand-made projects, media moved, draft hidden, dismiss, timeline without HUD.
+
+## D-064 — J3: the production pipeline (2026-12-15)
+
+**What it is.** A per-project run of the existing steps, in order (`studio/pipeline.py`, `api/pipeline.py`, *Pipeline* page, Pipeline card on the project page). Nothing is decided here that a builder doesn't already decide. The steps call the same jobs and the same route functions the editor uses, so the pipeline and the editor can't drift apart.
+
+| step | what runs | default | notes |
+|---|---|---|---|
+| ingest | waits for ingest jobs | auto (fixed) | fails the run if a recording can't be ingested |
+| draft_edit | `compose.default_composition` | auto | **only when the project has no edit** |
+| analyse | `analyse` job per unread recording | auto | optional |
+| highlights | `highlights` job on the main recording | auto | optional |
+| moments | incidents + moment candidates (F2/F3) | auto | |
+| clip | the best candidate's clip | review | **only on the pipeline's own untouched draft**; a version is kept first |
+| transcribe | `transcribe` job on labelled comms / mic tracks | auto | optional; skipped with a reason when no track is labelled |
+| proposals | F7 proposals (read-only) | auto | summary; accept items in the AI edit step |
+| variants | G5 variants (read-only) | auto | summary; add them in the Hooks step |
+| render | `services.queue_render` | review | the render's QA warnings are in the step summary |
+| package | H3 suggestions (read-only) | auto | titles, hashtag count, checks |
+| publish | — | always the creator's | the run ends with a *handoff*: upload from the Render step (H2, private by default, confirmed) |
+
+**Modes.** `auto`, `review` ("wait for me": the run pauses until the creator runs or skips the step) or `off`. They are saved in `app_settings["pipeline"]` and can be overridden for a single run. `ingest` can only be auto, and `publish` can never be anything but the creator's: a config that tries is refused.
+
+**Never replacing the creator's work.** The draft edit is created only when the project has none. The clip step rewrites the edit only if the project still holds the exact edit the pipeline made: it stores the edit's hash, and one change by the creator makes it decline with a reason. It snapshots a version first. Proposals, variants and the package are read-only summaries that point to where they're accepted.
+
+**Failures.** Optional steps (HUD read, comms signals, captions) can fail without stopping the run. Later steps then say what's missing, as they already do. A required step failing stops the run. *Retry* re-runs that step and continues, and *skip* moves past it.
+
+**Advancing.** The run is a state machine in `pipeline_runs.steps`, advanced:
+- after every job of the project finishes or fails (`runner._after`),
+- between jobs (`_idle_tasks` → `pipeline.tick`),
+- when the creator acts.
+
+Writes are compare-and-set on `rev`, so the API and the worker never both start the same step. A step claimed by an advance that then died is released after 10 minutes. One active run per project, and *Cancel* cancels its queued jobs.
+
+**Resources.** Pipeline jobs are enqueued at priority −5 (`Job.priority`, J4). With one worker running one job at a time, automation never competes with a render or a chat turn the creator started; it simply waits behind them. A run starts on a watched import only when *Start a run for each recording imported from a watched folder* is on (off by default).
+
+**Not automated:**
+- choosing between proposals or variants (creative choices stay with the creator);
+- adding teammate POVs to the edit after a J2 merge (the existing Layout / sync flow);
+- uploading.
+
+**Tested** (stub job handlers through the real worker loop, real builders):
+- a full run that pauses at the clip and the render, renders only after approval, and ends with a handoff;
+- fixed modes;
+- an existing edit never replaced;
+- the clip moved on the pipeline's own draft, with a version kept;
+- an optional failure continuing, a required one stopping, then retry;
+- captions skipped without labelled tracks;
+- job priority order;
+- one active run, and cancel;
+- runs on watched imports only when enabled;
+- the API.
+
+## D-065 — J4 + J5: resources, cancellation, priorities, diagnostics (2026-12-15)
+
+**Measure, don't guess** (`studio/resources.py`):
+- **RAM** comes from `/proc/meminfo` (MemAvailable).
+- **GPU** comes from `nvidia-smi` (name, VRAM used / total, utilisation, temperature; 3 s timeout).
+- **CPU** is the core count and load average. **Disk** is the free space where storage and exports live, compared with `STUDIO_MIN_FREE_BYTES`.
+
+What can't be measured here (no NVIDIA driver, not Linux) is reported as *unknown* with the reason, never as zero. `GET /system` measures on each request; there is no background sampler.
+
+**GPU concurrency.** One worker runs one job at a time (M0). So renders (NVENC + Remotion), captions (Whisper) and OCR never share the 8 GB of VRAM; this is still the only measured setup. The worker writes a heartbeat (`app_settings["worker"]`, at most every 10 s, with recently seen worker ids). Diagnostics use it to say:
+- "no worker is running" (jobs would wait);
+- "two workers are running" (heavy GPU jobs could then overlap).
+
+Nothing schedules around VRAM beyond that, because no measurement has shown a need.
+
+**Priorities.** `Job.priority` is new and nullable (missing = 0). Higher runs first, then FIFO:
+- assistant turns: +10 (the creator is waiting on the chat);
+- everything else: 0;
+- pipeline work: −5 (J3).
+
+Queued jobs can be moved up or down (`POST /jobs/{id}/priority`, −20..20). The order changes only for mixed priorities, so existing FIFO behaviour holds.
+
+**Cancelling running jobs.** `POST /jobs/{id}/cancel` cancels a queued job at once. For a running job it sets `cancel_requested`. The job's next progress report (`JobContext.progress`, which already writes the heartbeat) raises `JobCancelled`, a `BaseException`, so handlers' `except Exception` cleanup doesn't log it as a failure. The FFmpeg / Remotion runners already stop their child process on any exception.
+
+What the job was making is set to a clear state:
+- a render or export becomes *cancelled*;
+- an ingest's asset gets "ingest cancelled: retry its job";
+- a started YouTube upload becomes *failed: cancelled while uploading*, so H2's Retry resumes the same session. One that never started is cancelled and its quota returned.
+
+A job that reports no progress finishes first; the UI says "stopping…". Retry clears the flag. Resume after interruption is unchanged: Ctrl-C / SIGTERM requeue, and the worker recovers orphans at start.
+
+**Cleanup only of what rebuilds itself.** Four categories, each listed before anything is deleted:
+- `work` — extracts and scratch, which renders and captions re-extract;
+- `cache` — the Remotion bundle cache;
+- `cli` — headless render scratch;
+- `orphans` — project folders with no project row.
+
+Safety rules:
+- Projects with a queued or running job are skipped. The cache is skipped while any job is queued or running.
+- Deleting needs the plan's token, a hash of paths + sizes, so what is deleted is what was shown.
+- Paths are resolved and must stay inside the storage folder.
+
+Proxies, renders, exports, copied sources, the library, models and referenced originals are never offered. Deleting those is a creative decision that belongs to their own pages. `GET /system/storage` shows bytes per kind and the largest projects.
+
+**Diagnostics** (`studio/diagnostics.py`, *System* page). It reports:
+- the worker and queue: running / queued, oldest waiting, running jobs without a heartbeat for 5 min;
+- per job type over N days: counts by outcome, failure rate, median / p95 duration, the last failure's first line;
+- engines: ffmpeg, encoder (NVENC or x264), node, faster-whisper (+ downloaded models), RapidOCR, Claude (SDK + whether a key is set), YouTube (connected?), TTS. "Visual gameplay model: none" is listed as such (D-044);
+- caches: HUD analysis runs and observations, renderer cache size;
+- render health over the last 20: failure rate, renders that finished without validating, QA warnings by check.
+
+**Logs without private content.** `GET /system/report` is a downloadable JSON with the above plus non-secret settings and versions. It holds no transcript, chat or titles, and secrets only as *set / not set*. Free text (job errors, paths) goes through `redact`:
+- bearer / Google / Anthropic tokens and `key=` / `token=` values are masked;
+- e-mails become `<email>`;
+- the storage path becomes `<storage>` and the home folder `~`;
+- other absolute paths (the creator's recordings) are cut to their file name. URLs are left alone.
+
+**Offline renders.** `scripts/render.mjs` honours `REMOTION_BROWSER_EXECUTABLE` (a pre-installed Chrome / headless shell), so a machine or image without internet can render.
+
+**Tested:**
+- `nvidia-smi` and meminfo parsing, unknowns not invented;
+- cleanup: only rebuildable files, busy projects skipped, folder kept, stale token refused, orphans, unknown categories;
+- storage usage;
+- a running job cancelled at its next progress report, with its render marked cancelled;
+- queued cancel, priorities and their bounds, retry clearing the flag;
+- redaction of tokens, e-mails, recordings' paths, home and storage (URLs kept);
+- job stats;
+- worker heartbeat notes;
+- render health;
+- the overview / report / cleanup API without leaking a set API key or a token in an error.
+
+## D-066 — F7 finished: variants with their own POV, music and memes; promote (2026-12-15)
+
+Until now a variant (M6, G5) changed only the hooks and the title. F7 asked for variants that differ in POV, music and memes too, and for a way to make one of them the main edit.
+
+**Schema.** `HookVariant` gets four optional fields. Unset means "the Short's own", so existing project.json files are unchanged.
+- `layout`: a whole `Layout` (POV cuts, dual POV, crops). `None` = the Short's layout.
+- `music_mode`: `keep` | `set` | `off`, with `music` set only for `set`. Three states because "no music" and "the Short's music" are both real choices.
+- `memes`: `None` = the Short's memes; a list (`[]` included) replaces the Short's meme overlays only. Every other overlay (chat cards, zooms, callouts, blur, SFX) stays. The new memes go where the first old one was, so a round trip keeps the order.
+- `Composition.with_variant` applies them. That is the render path, so render = what the variant says.
+- A variant that changes any of these is validated as rendered: the applied composition goes through the full `Composition` validation (sources, POV cut rules, dual second POV, unique overlay ids). `validate_for_project` also checks that its music / meme assets exist.
+
+**Rebase.** A variant's own POV cuts, memes and music (start + drops) move with the clip exactly like the Short's. This is `rebase.py` ↔ `rebase.ts`, both refactored to shared `_overlays` / `_music` helpers. Notes carry `variant`, and `rebase.cases.json` has a variant with all three.
+
+**Suggestions** (`variants.dress`, called from `from_evidence`). Only from what exists:
+- *POV*: the F4 recommendation for this clip. The story's hooks are told from the recommended layout: "Both POVs" for dual, "<name> POV" for a teammate throughout, "POV switches" for F4b's suggested cuts on a single-POV layout. There is a variant only when the recommendation differs from the current layout. It is validated first (a suggestion that would break the 2.5 s piece rule is left out with a note). Its reasons are the recommendation's, and its evidence ids are the personal / unique evidence it rests on. It goes right after the story.
+- *Music*:
+  - cinematic gets a track for the mood the evidence supports (`audio_suggest.short_mood`);
+  - comedy gets a comedic one;
+  - the ranking is F6's (`rank_music`, factored out): licensed tracks only, repeats across Shorts ranked lower, never the track already on the Short;
+  - an analysed track starts so a beat lands on the payoff, measured through the variant's own edit list;
+  - minimal turns the music off when the Short has some.
+- *Memes*: comedy gets the best F5 meme for the moment (licence gate, repeats, spacing, never over an existing meme), added to the Short's own memes. Cinematic and minimal have none when the Short has some.
+- No library or no evidence → hooks-only variants, as before.
+- Duplicates are now judged on hooks + POV + music + memes, so a POV variant with the story's hooks is not "the same as the story".
+- `why[id].changes` lists what each variant changes. The pipeline's variants step shows it.
+
+**Promote** (`Composition.promote`, `POST /projects/{id}/variants/{vid}/promote`).
+- The variant's hooks, title, POV, music and memes become the main edit. The other variants stay.
+- The edit before is saved as a version labelled "before promoting variant “X”". By default (`keep_previous`) it is also kept as the variant "Previous main", with its layout, music (or off) and memes spelled out, so promoting that one restores the edit exactly. Tested as a round trip.
+- With 6 variants, "Previous main" takes the promoted one's slot.
+- `base_hash` guards against promoting over an edit that changed since.
+- The result is validated for the project before saving.
+- Web: *promote* asks first and says what will change and how to go back. Variants show what they change ("POV: both (picture-in-picture …)", "own music", "no memes"); `variantChoice.ts` is pure and tested.
+
+**Not done.** The Variants list still edits only a variant's hooks in place (*edit* / *save from above*). To change a variant's POV or music by hand: promote it, edit, and promote "Previous main" back (or keep both).

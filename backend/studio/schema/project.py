@@ -9,14 +9,14 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationError, model_validator
 
-from studio.schema.audio import AudioMix
+from studio.schema.audio import AudioMix, Music
 from studio.schema.base import AudioLabel, Id, Ms, Strict
 from studio.schema.captions import Captions
 from studio.schema.hooks import Hooks, Transition
 from studio.schema.layout import Layout, SourceCleanup
-from studio.schema.overlays import Overlay
+from studio.schema.overlays import Meme, Overlay
 from studio.schema.roster import Privacy, Roster
 
 SCHEMA_VERSION = 1
@@ -91,13 +91,38 @@ class TitleBar(Strict):
 
 
 class HookVariant(Strict):
-    """An alternative opening/hook treatment of the same Short (M6): rendering it swaps in these
-    hooks (and title text). Same clip, captions and overlays."""
+    """An alternative version of the same Short (M6, F7): rendering it swaps in these hooks (and
+    title text) and, when set, its own POV layout, music and memes. Same clip and captions; every
+    other overlay is the Short's. Unset = the Short's own (`with_variant`)."""
 
     id: Id
     name: str = Field(min_length=1, max_length=40)
     hooks: Hooks
     title_text: str | None = Field(None, description="None = keep the Short's title bar text")
+    layout: Layout | None = Field(None, description="F7: None = the Short's layout (POV, cuts)")
+    music_mode: Literal["keep", "set", "off"] = Field(
+        "keep", description="F7: keep = the Short's music, set = `music`, off = no music")
+    music: Music | None = Field(None, description="F7: the music when music_mode is set")
+    memes: list[Meme] | None = Field(
+        None, description="F7: None = the Short's memes; a list replaces them ([] = no memes)")
+
+    @model_validator(mode="after")
+    def _music(self) -> HookVariant:
+        if (self.music_mode == "set") != (self.music is not None):
+            raise ValueError(f"variant {self.name!r}: music_mode 'set' goes with music (and "
+                             "only it)")
+        return self
+
+    def changes(self) -> list[str]:
+        """What it changes besides the hooks, in words."""
+        out = []
+        if self.layout is not None:
+            out.append("POV")
+        if self.music_mode != "keep":
+            out.append("music" if self.music_mode == "set" else "no music")
+        if self.memes is not None:
+            out.append(f"{len(self.memes)} meme(s)" if self.memes else "no memes")
+        return out
 
 
 class Branding(Strict):
@@ -264,6 +289,13 @@ class Composition(Strict):
         for v in self.variants:
             try:
                 v.hooks.check_within(dur)
+                if v.changes():  # F7: its POV / music / memes, checked as rendered
+                    try:
+                        Composition.model_validate(
+                            self.with_variant(v.id).model_dump(mode="json"))
+                    except ValidationError as e:
+                        raise ValueError("; ".join(x["msg"].removeprefix("Value error, ")
+                                                   for x in e.errors())) from None
             except ValueError as e:
                 raise ValueError(f"variant {v.name!r}: {e}") from e
         return self
@@ -277,7 +309,40 @@ class Composition(Strict):
             raise ValueError(f"no variant {variant_id!r}")
         tb = self.title_bar if v.title_text is None else self.title_bar.model_copy(
             update={"text": v.title_text or None})
-        return self.model_copy(update={"hooks": v.hooks, "title_bar": tb, "variants": []})
+        upd: dict = {"hooks": v.hooks, "title_bar": tb, "variants": []}
+        if v.layout is not None:
+            upd["layout"] = v.layout
+        if v.music_mode != "keep":
+            upd["audio"] = self.audio.model_copy(update={"music": v.music})
+        if v.memes is not None:  # the Short's memes are replaced (where the first one was);
+            # other overlays stay as they are
+            at = next((i for i, o in enumerate(self.overlays) if o.type == "meme"),
+                      len(self.overlays))
+            rest = [o for o in self.overlays if o.type != "meme"]
+            k = sum(1 for o in self.overlays[:at] if o.type != "meme")
+            upd["overlays"] = rest[:k] + list(v.memes) + rest[k:]
+        return self.model_copy(update=upd)
+
+    def promote(self, variant_id: str, *, keep_previous: bool = True) -> Composition:
+        """F7: the variant becomes the main edit. The other variants stay; with `keep_previous`
+        the edit it replaces is kept as a variant ("Previous main"), so promoting is reversible
+        (the API also snapshots a version first). Validated."""
+        v = next((x for x in self.variants if x.id == variant_id), None)
+        if v is None:
+            raise ValueError(f"no variant {variant_id!r}")
+        doc = self.with_variant(variant_id).model_dump(mode="json")
+        rest = [x for x in self.variants if x.id != variant_id]
+        if keep_previous:
+            ids = {x.id for x in rest}
+            pid = next(f"v_prev{i or ''}" for i in range(100) if f"v_prev{i or ''}" not in ids)
+            prev = HookVariant(
+                id=pid, name="Previous main", hooks=self.hooks,
+                title_text=self.title_bar.text or "", layout=self.layout,
+                music_mode="set" if self.audio.music else "off", music=self.audio.music,
+                memes=[o for o in self.overlays if o.type == "meme"])
+            rest = [prev, *rest][:6]
+        doc["variants"] = [x.model_dump(mode="json") for x in rest]
+        return Composition.model_validate(doc)
 
     def source(self, source_id: str) -> Source:
         return next(s for s in self.sources if s.id == source_id)

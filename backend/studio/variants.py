@@ -74,6 +74,14 @@ def _hooks_key(h: dict) -> str:
     return json.dumps(strip(h), sort_keys=True)
 
 
+def _variant_key(v: HookVariant) -> str:
+    """Hooks + what else it changes (POV, music, memes): two variants equal on all are one."""
+    d = v.model_dump(mode="json", include={"hooks", "layout", "music_mode", "music", "memes"})
+    if d.get("memes"):
+        d["memes"] = [{k: x for k, x in m.items() if k != "id"} for m in d["memes"]]
+    return _hooks_key(d)
+
+
 def complexity(h: Hooks) -> int:
     """How many editing effects a hook set has (a loop counts as none)."""
     return (bool(h.cold_open) + len(h.freeze_frames) + len(h.replays) + len(h.speed_ramps))
@@ -81,12 +89,17 @@ def complexity(h: Hooks) -> int:
 
 def from_evidence(c: Composition, cand: dict, ctx, *, comms_scanned: bool,  # noqa: ANN001, C901
                   transcript: bool, alt: dict | None = None, alt_why: str = "",
-                  prefer: str | None = None
+                  prefer: str | None = None, pov_rec: dict | None = None,
+                  music_lib: list | None = None, meme_lib: list | None = None,
+                  used_recently: dict[str, int] | None = None,
+                  music_recent: dict[str, int] | None = None
                   ) -> tuple[list[HookVariant], dict[str, dict], list[str]]:
     """Variants of the current clip with distinct editing approaches, each tied to what the
     evidence says. `alt` = the teammate POV report G2 would replay from (proposal.alt_angle).
-    Returns (variants, why per id: reasons / evidence / output length / effects, notes).
-    Variants equal to the current hooks, a saved variant or each other are dropped."""
+    F7: with `pov_rec` (F4 recommendation on this clip) a POV variant when it recommends another
+    layout or switches; with the libraries, approaches get their own music / memes (`dress`).
+    Returns (variants, why per id: reasons / evidence / output length / effects / changes,
+    notes). Variants equal to the current edit, a saved variant or each other are dropped."""
     from studio import story
     from studio.proposal import _title
     from studio.rebase import _hooks as shift_hooks
@@ -204,15 +217,20 @@ def from_evidence(c: Composition, cand: dict, ctx, *, comms_scanned: bool,  # no
     add("v_minimal", "Minimal", {"loop_ending": loop},
         ["no effects: the moment as it happened (often best when the comms carry it)", loop_why],
         [])
+    dress(out, c, ctx, h, pov_rec=pov_rec, music_lib=music_lib or [],
+          meme_lib=meme_lib or [], used_recently=used_recently or {},
+          music_recent=music_recent or {}, notes=notes)
+    for v, why in out:
+        why["changes"] = v.changes()
     minimal = out.pop()
 
-    seen = {_hooks_key(c.hooks.model_dump(mode="json"))} | {
-        _hooks_key(v.hooks.model_dump(mode="json")) for v in c.variants}
+    seen = {_variant_key(HookVariant(id="main", name="main", hooks=c.hooks))} | {
+        _variant_key(v) for v in c.variants}
     keep: list[tuple[HookVariant, dict]] = []
     for v, why in [*out, minimal]:
-        k = _hooks_key(v.hooks.model_dump(mode="json"))
+        k = _variant_key(v)
         if k in seen:
-            notes.append(f"“{v.name}” left out: same hooks as your edit or a saved variant")
+            notes.append(f"“{v.name}” left out: the same as your edit or a saved variant")
             continue
         seen.add(k)
         keep.append((v, why))
@@ -228,3 +246,151 @@ def from_evidence(c: Composition, cand: dict, ctx, *, comms_scanned: bool,  # no
         notes.append("also possible: " + ", ".join(v.name for v, _ in rest[ALT_MAX - len(mins):]))
     keep = rest[:ALT_MAX - len(mins)] + mins
     return [v for v, _ in keep], {v.id: why for v, why in keep}, notes
+
+
+# ---------- F7: POV, music and memes per approach ----------
+# Only from what exists: the F4 recommendation for this clip, licensed library items that fit the
+# mood the evidence supports (F5 / F6 rules). Nothing changes where the evidence is missing.
+
+MOOD_FOR = {"v_cinematic": None, "v_comedy": "comedic"}  # None = the Short's own mood
+
+
+def _pov_variant(c: Composition, rec: dict) -> tuple[dict, str, list[str]] | None:
+    """(layout, name, reasons) when the recommendation differs from the current layout."""
+    lay = c.layout.model_dump(mode="json")
+    name_of = {p["source_id"]: p["label"] for p in rec.get("povs") or []}
+    sid, single = rec.get("source_id"), c.layout.type != "dual_pov"
+    reasons = list(rec.get("reasons") or [])
+    if rec.get("layout") == "dual" and single and sid:
+        lay["type"] = "dual_pov"
+        lay["dual"] = {**lay["dual"], "second_source_id": sid,
+                       "arrangement": rec.get("arrangement") or "top_bottom",
+                       "swap": bool(rec.get("swap"))}
+        return lay, "Both POVs", reasons
+    if rec.get("layout") == "teammate" and sid and not (
+            single and [(x.at_ms, x.source_id) for x in c.layout.pov_cuts] == [(0, sid)]):
+        if not single:
+            lay["type"] = "center_crop"
+        lay["pov_cuts"] = [{"id": "cut_1", "at_ms": 0, "source_id": sid}]
+        return lay, f"{name_of.get(sid, 'Teammate')} POV"[:40], reasons
+    cuts = rec.get("cuts") or []
+    if cuts and single and not c.layout.pov_cuts:
+        lay["pov_cuts"] = [{"id": f"cut_{i + 1}", "at_ms": x["at_ms"],
+                            "source_id": x["source_id"]} for i, x in enumerate(cuts)]
+        return lay, "POV switches", [x["reason"] for x in cuts]
+    return None
+
+
+def _music(x, hooks: Hooks, dur: int, payoff: int | None) -> tuple[dict, bool]:  # noqa: ANN001
+    """The track as audio.music, started so a beat lands on the payoff when it's analysed."""
+    from studio.audio_suggest import align_offset
+    from studio.timeline import build_edit_list_from_hooks
+
+    off, aligned = 0, False
+    if x.bpm and payoff is not None:
+        el = build_edit_list_from_hooks(hooks, dur)
+        period = 60000 / x.bpm
+        phase = (el.map(0) + (x.beat_offset_ms or 0)) % period
+        off, _ = align_offset(0, phase, period, el.map(payoff))
+        aligned = True
+    return {"asset_id": x.id, "source_offset_ms": off, "licence_note": x.licence_line(),
+            "bpm": x.bpm or None, "beat_offset_ms": (x.beat_offset_ms or 0) if x.bpm else None
+            }, aligned
+
+
+def dress(out: list, c: Composition, ctx, story_hooks: dict, *,  # noqa: ANN001, C901
+          pov_rec: dict | None, music_lib: list, meme_lib: list,
+          used_recently: dict[str, int], music_recent: dict[str, int],
+          notes: list[str]) -> None:
+    """Give the approaches in `out` ([(variant, why)], minimal last) their POV / music / memes,
+    in place, and add a POV variant after the story when the F4 recommendation differs."""
+    from studio import memes as mm
+    from studio.audio_suggest import rank_music, short_mood
+    from studio.schema.audio import Music
+    from studio.schema.layout import Layout
+    from studio.schema.overlays import Meme
+
+    dur = c.clip.duration_ms
+    P = None if ctx.payoff_ms is None else ctx.payoff_ms - c.clip.in_ms
+    P = P if P is not None and 0 <= P < dur else None
+    current = c.audio.music.asset_id if c.audio.music else None
+    short_memes = [o for o in c.overlays if o.type == "meme"]
+    mood, _, mood_why = short_mood([ctx])
+    by_id = {v.id: (v, why) for v, why in out}
+
+    # POV: the story told from the recommended layout
+    if pov_rec:
+        got = _pov_variant(c, pov_rec)
+        if got:
+            lay, name, reasons = got
+            try:
+                v = HookVariant(id="v_pov", name=name, hooks=Hooks.model_validate(story_hooks),
+                                layout=Layout.model_validate(lay))
+                Composition.model_validate({**c.model_dump(mode="json"), "variants": [
+                    v.model_dump(mode="json")]})
+                ev = [e for p in pov_rec.get("povs") or [] for k in ("personal", "unique")
+                      for f in (p.get("evidence") or {}).get(k, []) for e in f["evidence_ids"]]
+                story = by_id.get("v_story")
+                out.insert(1 if out and out[0][0].id == "v_story" else 0, (v, {
+                    "reasons": [f"POV: {r}" for r in reasons] + (
+                        ["the story's hooks, told from this layout"] if story else []),
+                    "evidence_ids": sorted(set(ev))[:12],
+                    "duration_ms": story[1]["duration_ms"] if story else dur,
+                    "effects": complexity(v.hooks)}))
+            except ValueError as e:
+                notes.append(f"POV variant left out: {e}".split("\n")[0])
+        elif pov_rec.get("layout") == "main" and pov_rec.get("reasons"):
+            notes.append("no POV variant: " + pov_rec["reasons"][0])
+
+    # music by approach (licensed tracks only; never the one already on the Short)
+    for vid, want in MOOD_FOR.items():
+        if vid not in by_id:
+            continue
+        v, why = by_id[vid]
+        m = want or mood
+        if m is None:
+            continue
+        why0 = (f"the moment reads as {m}: {mood_why[0]}" if want is None and mood_why else
+                f"a {m} cut")
+        pick = [p for p in rank_music(music_lib, m, why0, music_recent) if p[1].id != current]
+        if not pick:
+            continue
+        _, x, mwhy = pick[0]
+        data, aligned = _music(x, v.hooks, dur, P)
+        v.music, v.music_mode = Music.model_validate(data), "set"
+        why["reasons"].append(f"music: {x.name} ({'; '.join(mwhy)}"
+                              + ("; a beat lands on the payoff" if aligned else "")
+                              + f"; licence: {x.licence_line()})")
+
+    # memes: one for the comedy cut (F5 rules), none for the clean cuts
+    if "v_comedy" in by_id and meme_lib:
+        v, why = by_id["v_comedy"]
+        here: dict[str, int] = {}
+        for o in c.overlays:
+            if getattr(o, "asset_id", None):
+                here[o.asset_id] = here.get(o.asset_id, 0) + 1
+        sugs, mnotes = mm.suggest([ctx], meme_lib, clip_in_ms=c.clip.in_ms, clip_ms=dur,
+                                  used_here=here, used_recently=used_recently,
+                                  existing_memes=[(o.start_ms, o.end_ms) for o in short_memes],
+                                  alternatives=0)
+        sg = next((x.suggestions[0] for x in sugs if x.suggestions), None)
+        if sg is not None:
+            ids = {o.id for o in c.overlays}
+            mid = next(f"vm_comedy{i}" for i in range(1, 99) if f"vm_comedy{i}" not in ids)
+            new = Meme(id=mid, asset_id=sg.asset_id, start_ms=max(0, min(dur - 1, sg.start_ms)),
+                       end_ms=min(dur, sg.end_ms), scale=sg.scale, enter=sg.enter,
+                       motion=sg.motion, muted=sg.muted)
+            v.memes = [*short_memes, new]
+            why["reasons"].append(f"meme: {sg.name} at {new.start_ms / 1000:.1f} s ("
+                                  + "; ".join(sg.reasons[:2]) + ")")
+            why["evidence_ids"] = sorted(set(why["evidence_ids"]) | set(sg.evidence_ids))
+        elif mnotes:
+            notes.append(f"comedy: no meme ({mnotes[0]})")
+    for vid in ("v_cinematic", "v_minimal"):
+        if vid in by_id and short_memes:
+            by_id[vid][0].memes = []
+            by_id[vid][1]["reasons"].append("no memes: nothing on top of the gameplay")
+    if "v_minimal" in by_id and c.audio.music:
+        v, why = by_id["v_minimal"]
+        v.music_mode, v.music = "off", None
+        why["reasons"].append("no music: game sound and comms only")

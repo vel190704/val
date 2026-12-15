@@ -461,17 +461,33 @@ def suggest_story(project_id: str, s: Session = Depends(get_session)) -> dict:
                               or c.hooks.speed_ramps)}
 
 
+def recent_usage(s: Session, project_id: str) -> tuple[dict[str, int], dict[str, int]]:
+    """(meme / sfx uses, music uses) across the other recent Shorts."""
+    from sqlmodel import col
+
+    from studio import memes
+    from studio.db.models import Project
+
+    others = s.exec(select(Project).where(Project.id != project_id)
+                    .order_by(col(Project.updated_at).desc()).limit(RECENT_SHORTS)).all()
+    docs = [o.composition for o in others if o.composition]
+    music_recent: dict[str, int] = {}
+    for d in docs:
+        a = (d.get("audio") or {}).get("music") or {}
+        if a.get("asset_id"):
+            music_recent[a["asset_id"]] = music_recent.get(a["asset_id"], 0) + 1
+    return memes.usage_counts(docs), music_recent
+
+
 @router.post("/projects/{project_id}/proposals")
 def proposals(project_id: str, s: Session = Depends(get_session)) -> dict:
     """F7: one editable proposal per strong moment (story, POV, memes, audio, transition, title,
     captions, confidence and uncertainty). Read-only; items are accepted one by one."""
-    from sqlmodel import col
 
     from studio import audio_suggest as au
     from studio import compose, memes, proposal, story
     from studio.analysis import context as cx
     from studio.analysis import pov
-    from studio.db.models import Project
 
     p = services.get_project(s, project_id)
     c = compose.get_composition(p)
@@ -486,15 +502,7 @@ def proposals(project_id: str, s: Session = Depends(get_session)) -> dict:
     def pov_for(a: int, b: int) -> dict | None:
         return pov.recommend(srcs, g["obs"], a, b, []).to_dict() if len(srcs) > 1 else None
 
-    others = s.exec(select(Project).where(Project.id != project_id)
-                    .order_by(col(Project.updated_at).desc()).limit(RECENT_SHORTS)).all()
-    docs = [o.composition for o in others if o.composition]
-    recent = memes.usage_counts(docs)
-    music_recent: dict[str, int] = {}
-    for d in docs:
-        a = (d.get("audio") or {}).get("music") or {}
-        if a.get("asset_id"):
-            music_recent[a["asset_id"]] = music_recent.get(a["asset_id"], 0) + 1
+    recent, music_recent = recent_usage(s, project_id)
     meme_lib = memes.library_infos(s)
     music_lib, sfx_lib = au.music_infos(s), memes.library_infos(s, ("sfx",))
     fam = m["families"]

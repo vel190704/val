@@ -174,7 +174,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
         {step === "captions" && (
           <CaptionsPanel comp={comp} projectId={projectId} update={update} seek={seek} playheadMs={playheadMs} />
         )}
-        {step === "hooks" && <HooksPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} projectId={projectId} flush={flush} />}
+        {step === "hooks" && <HooksPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} projectId={projectId} flush={flush} replace={replace} />}
         {step === "memes" && <MemesPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} hud={hud} projectId={projectId} flush={flush} />}
         {step === "narration" && <NarrationPanel comp={comp} projectId={projectId} update={update} />}
         {step === "audio" && <AudioPanel comp={comp} media={media} projectId={projectId} update={update} playheadOutMs={playheadOutMs} flush={flush} seek={seek} seekOut={seekOut} />}

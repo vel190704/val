@@ -8,17 +8,21 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import update
+from sqlalchemy import func, update
 from sqlmodel import Session, select
 
 from studio.db.models import Job, JobStatus, JobType, utcnow
 
+# J4: the creator is waiting on these; everything else is FIFO at 0, pipeline work below
+DEFAULT_PRIORITY = {JobType.assist: 10}
+
 
 def enqueue(
     s: Session, type: JobType, payload: dict, project_id: str | None = None,
-    max_attempts: int = 1,
+    max_attempts: int = 1, priority: int | None = None,
 ) -> Job:
-    job = Job(type=type, payload=payload, project_id=project_id, max_attempts=max_attempts)
+    job = Job(type=type, payload=payload, project_id=project_id, max_attempts=max_attempts,
+              priority=DEFAULT_PRIORITY.get(type, 0) if priority is None else priority)
     s.add(job)
     s.commit()
     s.refresh(job)
@@ -29,7 +33,7 @@ def claim_next(s: Session, worker_id: str) -> Job | None:
     for _ in range(5):  # lost a race -> try the next candidate
         cand = s.exec(
             select(Job.id).where(Job.status == JobStatus.queued)
-            .order_by(Job.created_at, Job.id).limit(1)
+            .order_by(func.coalesce(Job.priority, 0).desc(), Job.created_at, Job.id).limit(1)
         ).first()
         if cand is None:
             return None
@@ -106,3 +110,54 @@ def recover_orphans(s: Session, stale_after: timedelta | None = None) -> int:
         n += 1
     s.commit()
     return n
+
+
+def cancel_requested(s: Session, job_id: str) -> bool:
+    return bool(s.exec(select(Job.cancel_requested).where(Job.id == job_id)).first())
+
+
+def request_cancel(s: Session, job: Job) -> Job:
+    """J4: queued → cancelled now; running → flagged, stops at its next progress report."""
+    if job.status == JobStatus.queued:
+        job.status, job.finished_at = JobStatus.cancelled, utcnow()
+        _cancel_outputs(s, job.id)
+    elif job.status == JobStatus.running:
+        job.cancel_requested = True
+    else:
+        raise ValueError(f"job is {job.status}")
+    s.add(job)
+    s.commit()
+    return job
+
+
+def mark_cancelled(s: Session, job_id: str) -> None:
+    s.execute(update(Job).where(Job.id == job_id).values(
+        status=JobStatus.cancelled, finished_at=utcnow(), stage="cancelled",
+        error="cancelled by you while running"))
+    _cancel_outputs(s, job_id)
+    s.commit()
+
+
+def _cancel_outputs(s: Session, job_id: str) -> None:
+    """What a cancelled job was making shows as cancelled, not stuck in queued / running."""
+    from studio.db.models import AssetStatus, Export, MediaAsset, Render, YoutubeUpload
+
+    for model in (Render, Export):
+        s.execute(update(model).where(model.job_id == job_id,
+                                      model.status.in_([JobStatus.queued, JobStatus.running]))
+                  .values(status=JobStatus.cancelled, finished_at=utcnow()))
+    # a started upload keeps its session and shows as failed, so H2's Retry resumes it; one
+    # that never started is cancelled and gives its quota back
+    s.execute(update(YoutubeUpload).where(YoutubeUpload.job_id == job_id,
+                                          YoutubeUpload.status == "uploading")
+              .values(status="failed", error="cancelled by you while uploading",
+                      finished_at=utcnow()))
+    s.execute(update(YoutubeUpload).where(YoutubeUpload.job_id == job_id,
+                                          YoutubeUpload.status == "queued")
+              .values(status="cancelled", quota_units=0, finished_at=utcnow()))
+    job = s.get(Job, job_id)
+    if job is not None and job.type == JobType.ingest:
+        a = s.get(MediaAsset, (job.payload or {}).get("asset_id"))
+        if a is not None and a.status in (AssetStatus.pending, AssetStatus.ingesting):
+            a.status, a.error = AssetStatus.error, "ingest cancelled: retry its job"
+            s.add(a)

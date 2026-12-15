@@ -142,6 +142,37 @@ def render(
 
 
 @app.command()
+def watch(
+    folder: list[Path] = typer.Option([], "--folder", help="add a folder to watch (repeatable)"),
+    enable: bool | None = typer.Option(None, "--enable/--disable", help="turn watching on/off"),
+    scan: bool = typer.Option(True, "--scan/--no-scan", help="scan once now"),
+) -> None:
+    """J1: configure watched folders and/or scan them once (the worker scans while idle)."""
+    from studio import watch as w
+    from studio.db.session import session_scope
+
+    with session_scope() as s:
+        cfg = w.get_config(s)
+        if folder or enable is not None:
+            body = {**cfg, "folders": cfg["folders"] + [{"path": str(f)} for f in folder]}
+            if enable is not None:
+                body["enabled"] = enable
+            try:
+                cfg = w.set_config(s, body)
+            except w.WatchError as e:
+                typer.echo(f"error: {e}", err=True)
+                raise typer.Exit(2) from e
+        typer.echo(f"watching {'ON' if cfg['enabled'] else 'off'}: "
+                   + (", ".join(f["path"] for f in cfg["folders"]) or "no folders"))
+        if scan and cfg["folders"]:
+            res = w.scan(s, auto_import=cfg["enabled"])
+            typer.echo(f"seen {res['seen']}, new {res['new']}, settling {res['settling']}, "
+                       f"duplicates {res['duplicates']}, imported {len(res['imported'])}")
+            for x in res["imported"]:
+                typer.echo(f"  + {x['path']} -> project {x['project_id']}")
+
+
+@app.command()
 def version() -> None:
     """Print the studio version."""
     from importlib.metadata import version as _v

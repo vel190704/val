@@ -4,7 +4,8 @@
 //
 // Which fields move (by meaning, not by name):
 // - clip time, shifted: caption segments + word times, every overlay, hooks (cold open, freezes,
-//   replays, speed ramps, also in each variant), narration/sfx audio tracks, music start
+//   replays, speed ramps, also in each variant; a variant's own memes, music and POV cuts too),
+//   narration/sfx audio tracks, music start
 //   (when it would start before the clip, the music file is skipped forward instead, so the
 //   beat stays on the same moment).
 // - source time, unchanged: source + speaker tracks (seek = clip.in_ms + sync offset), the
@@ -74,6 +75,36 @@ function rebaseHooks(h: Hooks, d: number, len: number, notes: RebaseNote[], vari
   return out;
 }
 
+type Music = NonNullable<Composition["audio"]["music"]>;
+
+function rebaseOverlays<T extends { id: string; type: string; start_ms: number; end_ms: number }>(items: T[], d: number, len: number, notes: RebaseNote[]): T[] {
+  const out: T[] = [];
+  for (const o of items) {
+    const s = span(o.start_ms, o.end_ms, d, len);
+    // a sound effect has no "start partway" (it would play from its start, shifted)
+    if (!s || (o.type === "sfx" && o.start_ms + d < 0)) { notes.push({ what: "overlay", id: o.id, action: "dropped" }); continue; }
+    if (s.cut) notes.push({ what: "overlay", id: o.id, action: "trimmed" });
+    out.push({ ...o, start_ms: s.a, end_ms: s.b });
+  }
+  return out;
+}
+
+function rebaseMusic(m: Music, d: number, len: number, notes: RebaseNote[]): Music {
+  const st = m.start_ms + d;
+  // before the clip: skip that much of the file instead, so the music stays on the same moment
+  const out: Music = st >= 0 ? { ...m, start_ms: st } : { ...m, start_ms: 0, source_offset_ms: m.source_offset_ms - st };
+  // F6 drops are clip time (like overlays): shifted, trimmed to the clip, gone under 100 ms
+  const drops: { start_ms: number; end_ms: number }[] = [];
+  (m.drops ?? []).forEach((dr, i) => {
+    const a = dr.start_ms + d, b = dr.end_ms + d, ca = Math.max(0, a), cb = Math.min(len, b);
+    if (cb - ca < 100) { notes.push({ what: "music", id: `drop${i}`, action: "dropped" }); return; }
+    if (ca !== a || cb !== b) notes.push({ what: "music", id: `drop${i}`, action: "trimmed" });
+    drops.push({ start_ms: ca, end_ms: cb });
+  });
+  out.drops = drops;
+  return out;
+}
+
 /** Clip time of an output moment if it is in the main pass (else null). */
 function mainClipTime(c: Composition, outMs: number): number | null {
   const el = buildEditList(c.hooks, c.clip.out_ms - c.clip.in_ms);
@@ -111,14 +142,7 @@ export function rebaseClip(c: Composition, inMs: number, outMs: number): { compo
     n.captions.segments.push({ ...seg, start_ms: s.a, end_ms: s.b, words, text: lost ? words.map((w) => w.w).join(" ") : seg.text });
   }
 
-  n.overlays = [];
-  for (const o of c.overlays) {
-    const s = span(o.start_ms, o.end_ms, d, len);
-    // a sound effect has no "start partway" (it would play from its start, shifted)
-    if (!s || (o.type === "sfx" && o.start_ms + d < 0)) { notes.push({ what: "overlay", id: o.id, action: "dropped" }); continue; }
-    if (s.cut) notes.push({ what: "overlay", id: o.id, action: "trimmed" });
-    n.overlays.push({ ...o, start_ms: s.a, end_ms: s.b });
-  }
+  n.overlays = rebaseOverlays(c.overlays, d, len, notes);
 
   n.hooks = rebaseHooks(c.hooks, d, len, notes);
   n.variants = c.variants.map((v) => ({ ...v, hooks: rebaseHooks(v.hooks, d, len, notes, v.id) }));
@@ -131,23 +155,19 @@ export function rebaseClip(c: Composition, inMs: number, outMs: number): { compo
     return { ...t, start_ms: Math.max(0, st) };
   });
 
-  const m = c.audio.music;
-  if (m) {
-    const st = m.start_ms + d;
-    // before the clip: skip that much of the file instead, so the music stays on the same moment
-    n.audio.music = st >= 0 ? { ...m, start_ms: st } : { ...m, start_ms: 0, source_offset_ms: m.source_offset_ms - st };
-    // F6 drops are clip time (like overlays): shifted, trimmed to the clip, gone under 100 ms
-    const drops: { start_ms: number; end_ms: number }[] = [];
-    (m.drops ?? []).forEach((dr, i) => {
-      const a = dr.start_ms + d, b = dr.end_ms + d, ca = Math.max(0, a), cb = Math.min(len, b);
-      if (cb - ca < 100) { notes.push({ what: "music", id: `drop${i}`, action: "dropped" }); return; }
-      if (ca !== a || cb !== b) notes.push({ what: "music", id: `drop${i}`, action: "trimmed" });
-      drops.push({ start_ms: ca, end_ms: cb });
-    });
-    n.audio.music.drops = drops;
-  }
+  if (c.audio.music) n.audio.music = rebaseMusic(c.audio.music, d, len, notes);
 
   if (c.layout.pov_cuts?.length) n.layout = { ...c.layout, pov_cuts: rebasePovCuts(c.layout.pov_cuts, c.clip.source_id, d, len, notes) };
+
+  // F7: a variant's own POV cuts, memes and music move like the Short's
+  c.variants.forEach((v, i) => {
+    const vn: RebaseNote[] = [];
+    const nv = n.variants[i]!;
+    if (v.layout?.pov_cuts?.length) nv.layout = { ...v.layout, pov_cuts: rebasePovCuts(v.layout.pov_cuts, c.clip.source_id, d, len, vn) };
+    if (v.memes?.length) nv.memes = rebaseOverlays(v.memes, d, len, vn);
+    if (v.music) nv.music = rebaseMusic(v.music, d, len, vn);
+    for (const x of vn) notes.push({ ...x, variant: v.id });
+  });
 
   if (c.publish.cover_ms != null) {
     const ct = mainClipTime(c, c.publish.cover_ms);

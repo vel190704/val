@@ -122,6 +122,8 @@ def referenced_asset_ids(c: Composition) -> list[str]:
     if c.audio.music:
         ids.append(c.audio.music.asset_id)
     ids += [getattr(o, "asset_id", None) for o in c.overlays]
+    for v in c.variants:  # F7: a variant's own music / memes
+        ids += [v.music.asset_id if v.music else None] + [o.asset_id for o in v.memes or []]
     ids.append(c.branding.logo_asset_id)
     ids.append(c.transition.sfx_asset_id)
     return [i for i in ids if i]
