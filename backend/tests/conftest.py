@@ -52,6 +52,8 @@ def storage(tmp_path, monkeypatch):
     from studio.db.session import dispose_engines
 
     monkeypatch.setenv("STUDIO_STORAGE_DIR", str(tmp_path / "storage"))
+    # the default (<storage>/exports); the autouse guard pinned it to its own storage
+    monkeypatch.setenv("STUDIO_EXPORT_DIR", str(tmp_path / "storage" / "exports"))
     monkeypatch.setenv("STUDIO_MIN_FREE_BYTES", str(64 * 1024**2))
     get_settings.cache_clear()
     dispose_engines()
