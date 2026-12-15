@@ -54,7 +54,8 @@ def match_timeline(project_id: str, s: Session = Depends(get_session)) -> dict:
     a = _main_media(s, p)
     if a is None:
         raise HTTPException(409, "add a recording first")
-    rnds, notes = match.rounds(_obs(s, a.id), int(a.duration_ms or 0))
+    rnds, notes = match.rounds(_obs(s, a.id), int(a.duration_ms or 0),
+                               analysed=store._latest_run(s, a.id) is not None)
     incs = [{"id": r.id, "title": (r.override or {}).get("title") or r.title,
              "start_ms": r.start_ms, "status": r.status, "confidence": r.confidence}
             for r in store.list_incidents(s, project_id)]
@@ -82,12 +83,17 @@ def _recs(s: Session) -> list[match.Rec]:
             continue
         end = a.source_mtime_ns / 1e9
         out.append(match.Rec(a.project_id, a.id, a.original_filename,
-                             end - a.duration_ms / 1000, end, match.banners(_obs(s, a.id))))
+                             end - a.duration_ms / 1000, end, match.banners(_obs(s, a.id)),
+                             analysed=store._latest_run(s, a.id) is not None))
     return out
 
 
 def _rendered(s: Session, project_id: str) -> bool:
-    return s.exec(select(Render.id).where(Render.project_id == project_id)).first() is not None
+    """A finished render makes a draft a real Short (cancelled / failed attempts don't)."""
+    from studio.db.models import JobStatus
+
+    return s.exec(select(Render.id).where(Render.project_id == project_id,
+                                          Render.status == JobStatus.succeeded)).first() is not None
 
 
 @router.get("/match-groups")
@@ -155,6 +161,11 @@ def merge(body: MergeIn, s: Session = Depends(get_session)) -> dict:
 
             versions.snapshot(s, p, "before merge into another project")
             p.composition = None
+        from studio import pipeline
+
+        run = pipeline.active_run(s, p.id)  # a merged draft's run has nothing left to do
+        if run is not None:
+            pipeline.cancel(s, run)
         p.origin, p.updated_at = "merged", utcnow()
         p.title = f"{p.title} (merged)"
         s.add(p)

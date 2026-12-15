@@ -202,7 +202,8 @@ def advance(s: Session, run_id: str, max_moves: int = 40) -> None:
                     _save(s, run, steps, "running")
                 return
             try:
-                st["summary"] += FINISH[spec.name](s, run, st) if spec.name in FINISH else []
+                if spec.name in FINISH:  # what happened replaces "waiting for …"
+                    st["summary"] = FINISH[spec.name](s, run, st) or st["summary"]
                 failed = _failed_jobs(s, st["job_ids"])
                 if failed:
                     raise StepError(failed)

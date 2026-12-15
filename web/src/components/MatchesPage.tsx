@@ -3,7 +3,7 @@ import { api } from "../api";
 import { useLoad } from "../hooks";
 
 interface Pair { a: string; b: string; overlap: number; level: string; evidence: string[] }
-interface Rec { project_id: string; media_id: string; name: string; start_s: number; end_s: number; banners: number }
+interface Rec { project_id: string; media_id: string; name: string; start_s: number; end_s: number; banners: number; analysed: boolean | null }
 interface Group {
   key: string; level: string; project_ids: string[]; recordings: Rec[]; pairs: Pair[]; caveat: string;
   projects: { id: string; title: string; origin: string | null; rendered: boolean }[];
@@ -47,7 +47,7 @@ export function MatchesPage() {
                 <li key={r.media_id}>
                   <b>{r.name}</b> · {new Date(r.start_s * 1000).toLocaleTimeString()}–{new Date(r.end_s * 1000).toLocaleTimeString()}
                   {" "}· <a href={`#/p/${r.project_id}`}>{g.projects.find((p) => p.id === r.project_id)?.title ?? "project"}</a>
-                  {r.banners === 0 && <span className="muted"> · HUD not read</span>}
+                  <span className="muted"> · {r.analysed === false ? "HUD not read" : `${r.banners} round / spike banner${r.banners === 1 ? "" : "s"} read`}</span>
                 </li>
               ))}
             </ul>

@@ -30,6 +30,7 @@ class Rec:
     start_s: float  # unix time
     end_s: float
     banners: list[tuple[int, str]] = field(default_factory=list)  # (t_ms in recording, key)
+    analysed: bool | None = None  # the HUD scan ran (None = unknown)
 
     @property
     def duration_s(self) -> float:
@@ -79,11 +80,15 @@ def _mmss(ms: int) -> str:
     return f"{s // 60}:{s % 60:02d}"
 
 
-def rounds(obs: list[dict], duration_ms: int) -> tuple[list[dict], list[str]]:
+def rounds(obs: list[dict], duration_ms: int,
+           analysed: bool | None = None) -> tuple[list[dict], list[str]]:
     """Rounds of one recording from its banners. Returns (rounds, notes)."""
     bs = banners(obs)
     notes: list[str] = []
     if not obs:
+        if analysed:
+            return [], ["the HUD was read but nothing was found on it: rounds can't be told "
+                        "apart"]
         return [], ["the HUD of this recording hasn't been read yet (Clip step → Read the HUD)"]
     starts = [t for t, k in bs if k == "phase:buy"]
     ends = [(t, k) for t, k in bs if k.startswith("round_end")]
@@ -207,7 +212,13 @@ def pair_evidence(a: Rec, b: Rec) -> dict:
     contradicts = False
     if hud is None:
         level = "weak"
-        ev.append("HUD not compared: read the HUD of both recordings for a second signal")
+        unread = [r.name for r in (a, b) if r.analysed is False]
+        if unread:
+            ev.append(f"HUD not compared: read the HUD of {' and '.join(unread)} for a second "
+                      "signal")
+        else:
+            ev.append(f"HUD not compared: too few round / spike banners were read "
+                      f"({len(a.banners)} and {len(b.banners)}; {MIN_BANNERS} each needed)")
     elif hud["share"] >= 0.6 and hud["matched"] >= MIN_BANNERS:
         level = "supported"
         ev.append(f"HUD agrees: {hud['matched']} of {hud['compared']} round / spike banners "
@@ -262,7 +273,8 @@ def overlap_groups(recs: list[Rec], dismissed: set[str] | None = None) -> list[d
             "key": key, "level": level, "project_ids": projects,
             "recordings": [{"project_id": recs[i].project_id, "media_id": recs[i].media_id,
                             "name": recs[i].name, "start_s": recs[i].start_s,
-                            "end_s": recs[i].end_s, "banners": len(recs[i].banners)}
+                            "end_s": recs[i].end_s, "banners": len(recs[i].banners),
+                            "analysed": recs[i].analysed}
                            for i in sorted(members, key=lambda k: recs[k].start_s)],
             "pairs": ps,
             "caveat": "file times change when a file is copied or re-saved, and PC clocks "

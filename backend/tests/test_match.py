@@ -63,6 +63,7 @@ def test_rejected_and_corrected_readings():
 
 def test_no_hud_says_so():
     assert match.rounds([], 1000)[0] == []
+    assert "nothing was found" in match.rounds([], 1000, analysed=True)[1][0]
     rnds, notes = match.rounds([ob(5, "killfeed_entry")], 1000)
     assert rnds == [] and "can't be told apart" in notes[0]
 
@@ -104,6 +105,13 @@ def test_overlap_alone_is_a_weak_suggestion():
     assert len(g) == 1 and g[0]["level"] == "weak"
     ev = " ".join(g[0]["pairs"][0]["evidence"])
     assert "overlap" in ev and "HUD not compared" in ev and g[0]["caveat"]
+    a, b = rec("p1", 0, 1800), rec("p2", 30, 1750)
+    a.analysed, b.analysed = True, False
+    ev = " ".join(match.overlap_groups([a, b])[0]["pairs"][0]["evidence"])
+    assert "read the HUD of p2.mkv" in ev
+    b.analysed = True
+    ev = " ".join(match.overlap_groups([a, b])[0]["pairs"][0]["evidence"])
+    assert "too few round / spike banners" in ev
 
 
 def test_hud_banners_that_line_up_support_the_group():
@@ -177,12 +185,28 @@ def test_api_groups_merge_and_dismiss(client):
     groups = client.get("/api/match-groups").json()
     assert len(groups) == 1 and set(groups[0]["project_ids"]) == {main_id, mate_id, hand_id}
     assert groups[0]["level"] == "weak"
+    # a cancelled render attempt doesn't protect a draft; a finished one does
+    from studio.db.models import JobStatus, Render
+
+    with session_scope() as s:
+        s.add(Render(project_id=mate_id, status=JobStatus.cancelled))
+        s.commit()
+    assert not next(p for p in client.get("/api/match-groups").json()[0]["projects"]
+                    if p["id"] == mate_id)["rendered"]
     # a hand-made project is never merged away
     r = client.post("/api/match-groups/merge",
                     json={"main_project_id": main_id, "project_ids": [hand_id]})
     assert r.status_code == 409
+    from studio import pipeline
+    from studio.db.models import PipelineRun
+
+    with session_scope() as s:
+        s.add(PipelineRun(project_id=mate_id, status="waiting", steps=[]))
+        s.commit()
     r = client.post("/api/match-groups/merge",
                     json={"main_project_id": main_id, "project_ids": [main_id, mate_id]})
+    with session_scope() as s:
+        assert pipeline.active_run(s, mate_id) is None
     assert r.status_code == 200 and r.json()["moved_media"] == [mate_aid]
     with session_scope() as s:
         assert s.get(MediaAsset, mate_aid).project_id == main_id

@@ -57,7 +57,7 @@ export function WatchPage() {
             <span className="mono">{f.path}</span>
             <span className="muted small"> · since {new Date(f.added_at).toLocaleString()}</span>
             <label className="small"> <input type="checkbox" checked={f.recursive}
-              onChange={(e) => save({ folders: c.folders.map((x) => x.path === f.path ? { ...x, recursive: e.target.checked } : x) })} /> sub-folders</label>
+              onChange={(e) => save({ folders: c.folders.map((x) => x.path === f.path ? { ...x, recursive: e.target.checked } : x) })} /> sub-folders</label>{" "}
             <button className="link small danger" onClick={() => save({ folders: c.folders.filter((x) => x.path !== f.path) })}>remove</button>
           </li>
         ))}
@@ -102,7 +102,7 @@ export function WatchPage() {
                 {["existing", "ready", "ignored", "error", "gone"].includes(f.status) &&
                   <button className="link" onClick={() => act(() => api.post(`/watch/files/${f.id}/import`))}>import</button>}
                 {f.status === "duplicate" &&
-                  <button className="link" onClick={() => confirm("Import this file again as a separate draft?") && act(() => api.post(`/watch/files/${f.id}/import?force=true`))}>import anyway</button>}
+                  <button className="link" onClick={() => confirm("Import this file again as a separate draft?") && act(() => api.post(`/watch/files/${f.id}/import?force=true`))}>import anyway</button>}{" "}
                 {["existing", "ready", "settling", "duplicate", "error"].includes(f.status) &&
                   <button className="link" onClick={() => act(() => api.post(`/watch/files/${f.id}/ignore`))}>ignore</button>}
               </td>
