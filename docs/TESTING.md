@@ -111,7 +111,7 @@ One issue per problem (template: **Bug report**). Please include:
 2. **Render report**: the JSON next to the MP4, in `storage/docker/projects/<project id>/renders/<render id>.report.json`. Or a screenshot of the Render tab's checklist.
 3. **Screenshots**: of the editor and of the problem frame in the MP4.
 4. **Logs** for errors: `docker compose exec api studio jobs` (failed jobs with their first error line) and `docker compose logs --tail 50 worker`.
-5. **Timings**: from the render report's `stages`, plus transcription time. Mention your CPU/GPU.
+5. **Timings**: from the render report's `timings_s`, plus transcription time. Mention your CPU/GPU.
 
 Also useful even when nothing breaks: a short issue titled **"Test run: <date>"** with the checklist above copy-pasted and ticked, and anything that felt slow, confusing or ugly.
 
@@ -128,4 +128,8 @@ Also useful even when nothing breaks: a short issue titled **"Test run: <date>"*
 | Source shows **missing** / **changed** | The original was moved, renamed or re-saved after adding it. Put it back, or add it again. |
 | Transcription is very slow | Use `STUDIO_WHISPER_MODEL=base` (or `small.en`) in `.env`, and the GPU compose file if you have an NVIDIA card. |
 | Narration fails | `edge` voices need internet. Set `STUDIO_TTS_PROVIDER=espeak` for an offline (robotic) voice. |
+| A render **failed** | The Render step says which stage it stopped in (extract, base, mix, overlay, mux, validate), the encoder, and, for a full disk / GPU encoder / memory problem, what to do. The full error is under it, and in the report JSON (`stage`, `hint`, `timings_s`). Fix it, then **Retry**. |
+| The report shows `encoder_fallback` | NVENC refused to encode (another app held it, VRAM was full, the driver reset), so that step was encoded on the CPU (libx264) instead. The Short is fine, just slower. Close OBS / the game to keep NVENC. |
+| A render stays "running" after the worker stopped | Start the worker again: a render interrupted by Ctrl-C goes back to the queue; one whose worker was killed shows **failed** (stage *interrupted*). **Retry** it. |
+| Disk fills up during testing | Failed and cancelled renders no longer leave scratch files. Extracts are kept for the next render: System → cleanup → *work* removes them. |
 | Windows: the clips folder is empty in the app | Check the path in `CLIPS_DIR` uses forward slashes, and that Docker Desktop is allowed to share that drive. |

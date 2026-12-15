@@ -1482,3 +1482,94 @@ It also checks that the variant's preview payload has its music, level and meme 
 - Promotion can group interleaved memes. If the Short's overlay list mixes memes with other overlay types, the memes come back together where the first one was, after a promote and its "Previous main" restore. The rendered output is unchanged, because the renderer draws one layer per overlay type and the order within each type is kept (`test_variant_parity.py` promote round trip).
 
 **Test fixture (found while monitoring the PR).** `test_encode_peak_safe_single_pass_when_fine` failed intermittently in CI. `speech_720p30_3a.mkv`'s game track came from an unseeded `anoisesrc`, so every fixture generation made different noise. With the mix limited to exactly −1 dBTP, 6 of 16 realisations measured −0.9 / −0.8 dBTP after AAC. That's over the 0.05 dB tolerance, so `encode_peak_safe` correctly took a second pass (ending at −1.3 dBTP) and the single-pass assertion failed. The noise is now seeded (`speech_fixture.NOISE_SEED`, audio bit-identical across generations). The test asserts the premise (one encode lands within the target) separately from the code under test. The tolerance, ceiling and pass assertions are unchanged.
+
+## D-069 — Real-world validation and stabilisation; D-069A: development side (2026-12-15)
+
+D-069 is split. **D-069A** (this entry) is the audit and fixes that can be checked in the sandbox:
+no GPU, no OBS, synthetic recordings. **D-069B** is the creator's manual run on real footage and
+hardware (`docs/D-069B-manual-checklist.md`). D-069B is **pending**. No new features: only
+problems found by reading the code or reproducing them, each fixed with a test.
+
+**Checked and already fine (no change):**
+- Cancelling a render during the overlay stage stops Remotion and its Chrome / compositor
+  children: none left after 0.5 s, verified with a real render.
+- Outputs are atomic: extracts and the final MP4 are written to `.part` files and renamed.
+- Job retry / cancel, priorities, worker heartbeat (flags a second worker).
+- Free-disk check before every job (and an estimate before extracts), resource snapshot (RAM,
+  GPU via nvidia-smi, CPU, disk), token-checked cleanup of rebuildable files.
+- Editing a variant never changes the Short (D-068 tests). Composition validation rejects a bad
+  save before writing. Versions are taken before bulk changes.
+
+**Found and fixed:**
+1. **Render / export rows out of step with their job.** A render job gets one attempt, so after a
+   worker crash `recover_orphans` failed the job but its render stayed "running" forever. A
+   failure before the handler ran (e.g. the free-disk check) left it "queued". Retry and Ctrl-C
+   requeue didn't put it back to "queued". `queue._outputs_follow` now moves Render / Export rows
+   with the job on fail, requeue, orphan recovery and retry. Succeeded / cancelled rows and a
+   handler's own failure report are never overwritten.
+2. **Scratch left behind.** A failed or cancelled render left `base.mp4`, `mix.wav` and
+   `premix.wav` (11 MB on the tiny fixture; hundreds of MB expected on real 1080×1920 footage,
+   not measured) in `work/render-<id>`. A successful one leaked `replay_*.mp4` and `logo.*`.
+   `pipeline.clean_scratch` removes exactly the render's own files (`SCRATCH_FILES` /
+   `SCRATCH_GLOBS`; a `--work` folder the creator chose is never emptied of anything else;
+   `--keep-work` keeps them), plus the partial `.part.mp4`, on success, failure and cancel. The
+   worker removes the empty folder. A cancelled export no longer leaves `.part.mp4` / `.fix.mp4`
+   in the export folder, and a failed export records its error.
+3. **Failure reports.** A failed render recorded only `{"error"}`. The report now has `stage`
+   (setup / extract / base / mix / overlay / mux / validate), `encoder`, `timings_s` of the
+   stages that finished, `kind`, and a one-line `hint` for a full disk, an NVENC failure or the
+   system running out of memory (`pipeline.failure_hint`, read from ffmpeg's stderr, never its
+   command line). The Render step shows them above the error.
+4. **NVENC failing at encode time.** `detect_h264_encoder` is cached per worker process. NVENC
+   taken by OBS / Discord / a game after the worker started (or VRAM running out, or a driver
+   reset) therefore failed every later encode until a restart. `encoder.run_encode` runs the
+   encode and, only when ffmpeg's stderr says NVENC itself failed (`NVENC_FAILURE`), runs that
+   step again on libx264. A broken input is not retried, and a cancel never is. Used by the
+   render's extract / base / replay bases, ingest's proxy and extract, and exports. The render
+   report records `encoder_fallback`. Tested with real ffmpeg messages, and with a real failed
+   NVENC encode in the GPU-less sandbox (a real render falls back and passes validation). **Not
+   tested on a physical GPU** (D-069B §4–5).
+5. **Tests could reach the real storage.** Only tests that asked for the `storage` fixture were
+   isolated. Any other test read the developer's shell and `.env`, which on the dev laptop point
+   at the real projects and may hold `ANTHROPIC_API_KEY`. No current test escaped (checked: no
+   `storage/` appeared after full runs), but nothing prevented it. An autouse fixture gives every
+   test a throwaway storage / database / export folder and no API key, masking `.env`.
+
+**New integration coverage.** `test_e2e_two_pov.py` runs the whole chain with real processes
+(ffmpeg, RapidOCR, Remotion; no stubs) through the API and the worker, on two recordings of one
+generated match. The teammate's OBS started 1.5 s later. The chain is import → audio sync → HUD
+evidence → incidents → moments → POV recommendation → a variant from both angles → render of the
+Short and the variant → validation → publish package. It checks:
+- the offset's sign and size (−1500 ms = other's time − main time);
+- each HUD fact merged across POVs on the main clock although 1.5 s apart in the files, with no
+  contradictions;
+- the teammate's recording boundary reported as a coverage gap;
+- the variant's preview carrying the other POV while the Short's doesn't;
+- every validation check on both renders;
+- the recordings byte-identical with the same mtime, nothing written next to them;
+- no render scratch left.
+
+Existing tests already cover the rest: M3 (speaker files, transcription), J3 (pipeline
+orchestration with stubbed steps), D-066..D-068 (variants, music, parity) and the
+POV / cuts / replay frame-parity tests.
+
+**Not done, on purpose:**
+- **VRAM-aware render concurrency.** The worker runs one job at a time and a render's stages run
+  one after another, so there's no concurrency to budget. Remotion's own tab count is already a
+  setting (`STUDIO_RENDER_CONCURRENCY`).
+- **JSON logs.** Every ffmpeg / renderer command is logged in full with the job id. The render
+  report now carries the stage, encoder, timings and hint. The System page's diagnostic report
+  is redacted. A log format change wouldn't add information.
+- **Drift-aware sync.** It would be a new feature. Whether long recordings drift is measured in
+  D-069B §3 first.
+
+**Known limitations (sandbox-only evidence):**
+- GPU behaviour (NVENC sessions, VRAM use, cancelling an NVENC encode) is only reasoned about
+  and simulated here. D-069B §4–5 measures it.
+- Sync uses one constant offset per recording. Drift over long recordings is unmeasured
+  (D-069B §3).
+- Real OBS files (VFR, remux, track titles from a real OBS) were only exercised through earlier
+  phases' fixtures (D-069B §1).
+- In this sandbox, three transcription tests can't download their model (network) and four
+  tests depend on the container's ffmpeg 6.1 (one loudness floor, three POV-cut frame tests).
+  They pass in CI.
