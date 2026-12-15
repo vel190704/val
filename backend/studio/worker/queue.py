@@ -79,6 +79,7 @@ def fail(s: Session, job_id: str, error: str) -> None:
     job.error = error[-8000:]
     job.finished_at = None if retry else utcnow()
     s.add(job)
+    _outputs_follow(s, job_id, JobStatus.queued if retry else JobStatus.failed, error)
     s.commit()
 
 
@@ -89,6 +90,7 @@ def requeue(s: Session, job_id: str) -> None:
         .values(status=JobStatus.queued, attempts=Job.attempts - 1, worker_id=None,
                 stage="interrupted")
     )
+    _outputs_follow(s, job_id, JobStatus.queued)
     s.commit()
 
 
@@ -107,9 +109,37 @@ def recover_orphans(s: Session, stale_after: timedelta | None = None) -> int:
             job.finished_at = utcnow()
         job.error = f"worker {job.worker_id} died while running this job"
         s.add(job)
+        _outputs_follow(s, job.id, job.status, job.error, stage="interrupted")
         n += 1
     s.commit()
     return n
+
+
+def _outputs_follow(s: Session, job_id: str, status: JobStatus, error: str | None = None,
+                    stage: str | None = None) -> None:
+    """D-069A: what a job was making (a render, an export) follows the job when something
+    other than its handler ends or restarts it: a failure before the handler ran, a dead worker,
+    Ctrl-C, a retry. Finished rows (succeeded / cancelled) are never touched; a failure the
+    handler already recorded keeps its report."""
+    from studio.db.models import Export, Render
+
+    for model in (Render, Export):
+        live = [JobStatus.queued, JobStatus.running]
+        if status == JobStatus.queued:
+            live.append(JobStatus.failed)  # a retry
+        for row in s.exec(select(model).where(model.job_id == job_id,
+                                              model.status.in_(live))).all():
+            if row.status == status:
+                continue
+            if status == JobStatus.failed:
+                row.finished_at = utcnow()
+                if not (row.report or {}).get("error"):
+                    row.report = {**(row.report or {}), "error": (error or "failed")[-4000:],
+                                  **({"stage": stage} if stage else {})}
+            else:
+                row.finished_at = None
+            row.status = status
+            s.add(row)
 
 
 def cancel_requested(s: Session, job_id: str) -> bool:

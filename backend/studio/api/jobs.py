@@ -41,6 +41,7 @@ def retry_job(job_id: str, s: Session = Depends(get_session)) -> JobOut:
     j.status, j.error, j.progress, j.stage, j.finished_at = JobStatus.queued, None, 0.0, None, None
     j.max_attempts, j.cancel_requested = j.attempts + 1, None
     s.add(j)
+    queue._outputs_follow(s, j.id, JobStatus.queued)  # D-069A: the render shows queued again
     s.commit()
     return JobOut.of(j)
 
