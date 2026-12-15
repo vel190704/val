@@ -184,3 +184,14 @@ def test_failure_hints(msg, expect):
 
     h = failure_hint(RuntimeError(msg))
     assert (h is None) if expect is None else (expect in h)
+
+
+def test_tests_never_see_the_real_storage_or_an_api_key():
+    """D-069A: even without the `storage` fixture (see conftest)."""
+    from studio.config import REPO_ROOT, get_settings
+
+    st = get_settings()
+    real = (REPO_ROOT / "storage").resolve()
+    assert real not in st.storage_dir.resolve().parents and st.storage_dir.resolve() != real
+    assert str(real) not in st.db_url and str(real) not in str(st.export_path)
+    assert st.anthropic_api_key.get_secret_value() == ""

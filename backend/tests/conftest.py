@@ -14,6 +14,26 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
+@pytest.fixture(autouse=True)
+def _never_the_real_storage(tmp_path_factory, monkeypatch):
+    """D-069A: every test starts on a throwaway storage, database and export folder, with no API
+    key, whatever the developer's shell or `.env` says (on the dev laptop those point at the
+    real projects; a test that forgets the `storage` fixture must never touch them). Process
+    env wins over `.env` in pydantic-settings, so empty values here also mask `.env` entries.
+    Tests that need storage still use `storage` (a fresh one per test)."""
+    from studio.config import get_settings
+
+    base = tmp_path_factory.getbasetemp() / "default-storage"
+    monkeypatch.setenv("STUDIO_STORAGE_DIR", str(base))
+    monkeypatch.setenv("STUDIO_DATABASE_URL", "")
+    monkeypatch.setenv("STUDIO_EXPORT_DIR", str(base / "exports"))
+    monkeypatch.setenv("STUDIO_SOURCE_ROOTS", "")  # = home; tests that browse set their own
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")  # no real Claude calls from a test
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture
 def fixture_path():
     def _get(name: str) -> Path:
