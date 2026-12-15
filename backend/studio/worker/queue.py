@@ -8,17 +8,21 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import update
+from sqlalchemy import func, update
 from sqlmodel import Session, select
 
 from studio.db.models import Job, JobStatus, JobType, utcnow
 
+# J4: the creator is waiting on these; everything else is FIFO at 0, pipeline work below
+DEFAULT_PRIORITY = {JobType.assist: 10}
+
 
 def enqueue(
     s: Session, type: JobType, payload: dict, project_id: str | None = None,
-    max_attempts: int = 1,
+    max_attempts: int = 1, priority: int | None = None,
 ) -> Job:
-    job = Job(type=type, payload=payload, project_id=project_id, max_attempts=max_attempts)
+    job = Job(type=type, payload=payload, project_id=project_id, max_attempts=max_attempts,
+              priority=DEFAULT_PRIORITY.get(type, 0) if priority is None else priority)
     s.add(job)
     s.commit()
     s.refresh(job)
@@ -29,7 +33,7 @@ def claim_next(s: Session, worker_id: str) -> Job | None:
     for _ in range(5):  # lost a race -> try the next candidate
         cand = s.exec(
             select(Job.id).where(Job.status == JobStatus.queued)
-            .order_by(Job.created_at, Job.id).limit(1)
+            .order_by(func.coalesce(Job.priority, 0).desc(), Job.created_at, Job.id).limit(1)
         ).first()
         if cand is None:
             return None

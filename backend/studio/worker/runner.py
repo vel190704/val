@@ -890,11 +890,24 @@ def run_job(job: Job) -> bool:
         log.error("job %s failed: %s", job.id, e)
         with session_scope() as s:
             queue.fail(s, job.id, _format_error(e))
+        _after(job)
         return False
     with session_scope() as s:
         queue.finish(s, job.id, result)
     log.info("job %s succeeded", job.id)
+    _after(job)
     return True
+
+
+def _after(job: Job) -> None:
+    """J3: a finished job may let the project's pipeline run move on."""
+    from studio import pipeline
+
+    try:
+        with session_scope() as s:
+            pipeline.on_job_done(s, job.project_id)
+    except Exception as e:  # noqa: BLE001 — never fail the job for the pipeline's sake
+        log.warning("pipeline after job %s: %s", job.id, e)
 
 
 def worker_id() -> str:
@@ -911,8 +924,8 @@ def run_once(wid: str | None = None) -> bool | None:
 
 
 def _idle_tasks() -> None:
-    """Work done between jobs: J1 folder scan (only when enabled, throttled)."""
-    from studio import watch
+    """Work done between jobs: J1 folder scan (only when enabled, throttled), J3 pipeline runs."""
+    from studio import pipeline, watch
 
     try:
         with session_scope() as s:
@@ -921,6 +934,11 @@ def _idle_tasks() -> None:
             log.info("watch: imported %d new recording(s)", len(res["imported"]))
     except Exception as e:  # noqa: BLE001 — a scan problem must never stop the worker
         log.warning("watch scan failed: %s", e)
+    try:
+        with session_scope() as s:
+            pipeline.tick(s)
+    except Exception as e:  # noqa: BLE001
+        log.warning("pipeline tick failed: %s", e)
 
 
 def run_forever(poll_s: float | None = None, *, stop_when_idle: bool = False) -> None:

@@ -1251,3 +1251,54 @@ Rejected readings are ignored and corrected ones use the creator's value. Round 
 - placing items into rounds;
 - grouping: back-to-back recordings kept apart, overlap alone = weak, banners lining up with a 4 s clock skew = supported, the same times with different banners = contradicted (the misleading case), same-project and dismissed groups, three POVs;
 - the API: groups, merge refused for hand-made projects, media moved, draft hidden, dismiss, timeline without HUD.
+
+## D-064 — J3: the production pipeline (2026-12-15)
+
+**What it is.** A per-project run of the existing steps, in order (`studio/pipeline.py`, `api/pipeline.py`, *Pipeline* page, Pipeline card on the project page). Nothing is decided here that a builder doesn't already decide. The steps call the same jobs and the same route functions the editor uses, so the pipeline and the editor can't drift apart.
+
+| step | what runs | default | notes |
+|---|---|---|---|
+| ingest | waits for ingest jobs | auto (fixed) | fails the run if a recording can't be ingested |
+| draft_edit | `compose.default_composition` | auto | **only when the project has no edit** |
+| analyse | `analyse` job per unread recording | auto | optional |
+| highlights | `highlights` job on the main recording | auto | optional |
+| moments | incidents + moment candidates (F2/F3) | auto | |
+| clip | the best candidate's clip | review | **only on the pipeline's own untouched draft**; a version is kept first |
+| transcribe | `transcribe` job on labelled comms / mic tracks | auto | optional; skipped with a reason when no track is labelled |
+| proposals | F7 proposals (read-only) | auto | summary; accept items in the AI edit step |
+| variants | G5 variants (read-only) | auto | summary; add them in the Hooks step |
+| render | `services.queue_render` | review | the render's QA warnings are in the step summary |
+| package | H3 suggestions (read-only) | auto | titles, hashtag count, checks |
+| publish | — | always the creator's | the run ends with a *handoff*: upload from the Render step (H2, private by default, confirmed) |
+
+**Modes.** `auto`, `review` ("wait for me": the run pauses until the creator runs or skips the step) or `off`. They are saved in `app_settings["pipeline"]` and can be overridden for a single run. `ingest` can only be auto, and `publish` can never be anything but the creator's: a config that tries is refused.
+
+**Never replacing the creator's work.** The draft edit is created only when the project has none. The clip step rewrites the edit only if the project still holds the exact edit the pipeline made: it stores the edit's hash, and one change by the creator makes it decline with a reason. It snapshots a version first. Proposals, variants and the package are read-only summaries that point to where they're accepted.
+
+**Failures.** Optional steps (HUD read, comms signals, captions) can fail without stopping the run. Later steps then say what's missing, as they already do. A required step failing stops the run. *Retry* re-runs that step and continues, and *skip* moves past it.
+
+**Advancing.** The run is a state machine in `pipeline_runs.steps`, advanced:
+- after every job of the project finishes or fails (`runner._after`),
+- between jobs (`_idle_tasks` → `pipeline.tick`),
+- when the creator acts.
+
+Writes are compare-and-set on `rev`, so the API and the worker never both start the same step. A step claimed by an advance that then died is released after 10 minutes. One active run per project, and *Cancel* cancels its queued jobs.
+
+**Resources.** Pipeline jobs are enqueued at priority −5 (`Job.priority`, J4). With one worker running one job at a time, automation never competes with a render or a chat turn the creator started; it simply waits behind them. A run starts on a watched import only when *Start a run for each recording imported from a watched folder* is on (off by default).
+
+**Not automated:**
+- choosing between proposals or variants (creative choices stay with the creator);
+- adding teammate POVs to the edit after a J2 merge (the existing Layout / sync flow);
+- uploading.
+
+**Tested** (stub job handlers through the real worker loop, real builders):
+- a full run that pauses at the clip and the render, renders only after approval, and ends with a handoff;
+- fixed modes;
+- an existing edit never replaced;
+- the clip moved on the pipeline's own draft, with a version kept;
+- an optional failure continuing, a required one stopping, then retry;
+- captions skipped without labelled tracks;
+- job priority order;
+- one active run, and cancel;
+- runs on watched imports only when enabled;
+- the API.

@@ -6,6 +6,7 @@ import { JobBar } from "./JobBar";
 import { MediaInfo } from "./MediaCard";
 import { MatchRounds } from "./MatchRounds";
 import { MediaPicker } from "./MediaPicker";
+import { PipelineCard } from "./PipelineCard";
 
 export function ProjectPage({ projectId }: { projectId: string }) {
   const project = useLoad(() => api.project(projectId), [projectId]);
@@ -36,6 +37,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         )}
       </div>
       {project.error && <p className="error">{project.error}</p>}
+      {videos.length > 0 && <PipelineCard projectId={projectId} />}
       {ready && !showMedia ? (
         <Editor key={projectId} projectId={projectId} videos={videos} fallback={current} />
       ) : (

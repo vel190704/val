@@ -214,6 +214,9 @@ class Job(SQLModel, table=True):
     error: str | None = None
     attempts: int = 0
     max_attempts: int = 1
+    # J4: higher runs first (None = 0); pipeline jobs are below what the creator starts by hand
+    priority: int | None = None
+    cancel_requested: bool | None = None  # J4: a running job stops at its next progress report
     worker_id: str | None = None
     created_at: datetime = _ts(index=True)
     started_at: datetime | None = _ts_opt()
@@ -318,6 +321,23 @@ class WatchedFile(SQLModel, table=True):
     duplicate_of: str | None = None  # media asset id
     note: str = ""
     first_seen_at: datetime = _ts()
+    updated_at: datetime = _ts()
+
+
+class PipelineRun(SQLModel, table=True):
+    """J3: one run of the production pipeline over a project (studio/pipeline.py). `steps` is the
+    ordered list of {name, mode, status, job_ids, summary, error, ...}; `status` = running |
+    waiting (a step needs the creator) | done | failed | cancelled."""
+
+    __tablename__ = "pipeline_runs"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="projects.id", index=True)
+    status: str = Field(default="running", index=True)
+    trigger: str = "manual"  # manual | watch
+    steps: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    draft_hash: str | None = None  # hash of the edit the pipeline itself made (untouched check)
+    rev: int = 0  # compare-and-set counter (studio/pipeline.py::_save)
+    created_at: datetime = _ts()
     updated_at: datetime = _ts()
 
 
