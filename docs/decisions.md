@@ -1302,3 +1302,74 @@ Writes are compare-and-set on `rev`, so the API and the worker never both start 
 - one active run, and cancel;
 - runs on watched imports only when enabled;
 - the API.
+
+## D-065 — J4 + J5: resources, cancellation, priorities, diagnostics (2026-12-15)
+
+**Measure, don't guess** (`studio/resources.py`):
+- **RAM** comes from `/proc/meminfo` (MemAvailable).
+- **GPU** comes from `nvidia-smi` (name, VRAM used / total, utilisation, temperature; 3 s timeout).
+- **CPU** is the core count and load average. **Disk** is the free space where storage and exports live, compared with `STUDIO_MIN_FREE_BYTES`.
+
+What can't be measured here (no NVIDIA driver, not Linux) is reported as *unknown* with the reason, never as zero. `GET /system` measures on each request; there is no background sampler.
+
+**GPU concurrency.** One worker runs one job at a time (M0). So renders (NVENC + Remotion), captions (Whisper) and OCR never share the 8 GB of VRAM; this is still the only measured setup. The worker writes a heartbeat (`app_settings["worker"]`, at most every 10 s, with recently seen worker ids). Diagnostics use it to say:
+- "no worker is running" (jobs would wait);
+- "two workers are running" (heavy GPU jobs could then overlap).
+
+Nothing schedules around VRAM beyond that, because no measurement has shown a need.
+
+**Priorities.** `Job.priority` is new and nullable (missing = 0). Higher runs first, then FIFO:
+- assistant turns: +10 (the creator is waiting on the chat);
+- everything else: 0;
+- pipeline work: −5 (J3).
+
+Queued jobs can be moved up or down (`POST /jobs/{id}/priority`, −20..20). The order changes only for mixed priorities, so existing FIFO behaviour holds.
+
+**Cancelling running jobs.** `POST /jobs/{id}/cancel` cancels a queued job at once. For a running job it sets `cancel_requested`. The job's next progress report (`JobContext.progress`, which already writes the heartbeat) raises `JobCancelled`, a `BaseException`, so handlers' `except Exception` cleanup doesn't log it as a failure. The FFmpeg / Remotion runners already stop their child process on any exception.
+
+What the job was making is set to a clear state:
+- a render or export becomes *cancelled*;
+- an ingest's asset gets "ingest cancelled: retry its job";
+- a started YouTube upload becomes *failed: cancelled while uploading*, so H2's Retry resumes the same session. One that never started is cancelled and its quota returned.
+
+A job that reports no progress finishes first; the UI says "stopping…". Retry clears the flag. Resume after interruption is unchanged: Ctrl-C / SIGTERM requeue, and the worker recovers orphans at start.
+
+**Cleanup only of what rebuilds itself.** Four categories, each listed before anything is deleted:
+- `work` — extracts and scratch, which renders and captions re-extract;
+- `cache` — the Remotion bundle cache;
+- `cli` — headless render scratch;
+- `orphans` — project folders with no project row.
+
+Safety rules:
+- Projects with a queued or running job are skipped. The cache is skipped while any job is queued or running.
+- Deleting needs the plan's token, a hash of paths + sizes, so what is deleted is what was shown.
+- Paths are resolved and must stay inside the storage folder.
+
+Proxies, renders, exports, copied sources, the library, models and referenced originals are never offered. Deleting those is a creative decision that belongs to their own pages. `GET /system/storage` shows bytes per kind and the largest projects.
+
+**Diagnostics** (`studio/diagnostics.py`, *System* page). It reports:
+- the worker and queue: running / queued, oldest waiting, running jobs without a heartbeat for 5 min;
+- per job type over N days: counts by outcome, failure rate, median / p95 duration, the last failure's first line;
+- engines: ffmpeg, encoder (NVENC or x264), node, faster-whisper (+ downloaded models), RapidOCR, Claude (SDK + whether a key is set), YouTube (connected?), TTS. "Visual gameplay model: none" is listed as such (D-044);
+- caches: HUD analysis runs and observations, renderer cache size;
+- render health over the last 20: failure rate, renders that finished without validating, QA warnings by check.
+
+**Logs without private content.** `GET /system/report` is a downloadable JSON with the above plus non-secret settings and versions. It holds no transcript, chat or titles, and secrets only as *set / not set*. Free text (job errors, paths) goes through `redact`:
+- bearer / Google / Anthropic tokens and `key=` / `token=` values are masked;
+- e-mails become `<email>`;
+- the storage path becomes `<storage>` and the home folder `~`;
+- other absolute paths (the creator's recordings) are cut to their file name. URLs are left alone.
+
+**Offline renders.** `scripts/render.mjs` honours `REMOTION_BROWSER_EXECUTABLE` (a pre-installed Chrome / headless shell), so a machine or image without internet can render.
+
+**Tested:**
+- `nvidia-smi` and meminfo parsing, unknowns not invented;
+- cleanup: only rebuildable files, busy projects skipped, folder kept, stale token refused, orphans, unknown categories;
+- storage usage;
+- a running job cancelled at its next progress report, with its render marked cancelled;
+- queued cancel, priorities and their bounds, retry clearing the flag;
+- redaction of tokens, e-mails, recordings' paths, home and storage (URLs kept);
+- job stats;
+- worker heartbeat notes;
+- render health;
+- the overview / report / cleanup API without leaking a set API key or a token in an error.

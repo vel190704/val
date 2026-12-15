@@ -25,6 +25,7 @@ from studio.api import (
     presets,
     projects,
     renders,
+    system,
     versions,
     watch,
     youtube,
@@ -66,7 +67,7 @@ def create_app() -> FastAPI:
               compose.router, library.router, players.router, versions.router,
               presets.router, analysis.router, exports.router, youtube.router,
               preferences.router, watch.router, match.router,
-              pipeline.router):
+              pipeline.router, system.router):
         app.include_router(r, prefix="/api")
     return app
 

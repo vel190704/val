@@ -37,13 +37,22 @@ class JobContext:
     _last: float = field(default=0.0, repr=False)
 
     def progress(self, frac: float, stage: str | None = None) -> None:
-        """Throttled progress + heartbeat write."""
+        """Throttled progress + heartbeat write. Raises JobCancelled when the creator cancelled
+        this running job (J4): FFmpeg / Remotion children are stopped by their runners."""
         now = time.monotonic()
         if frac < 1.0 and now - self._last < self.min_interval_s:
             return
         self._last = now
         with session_scope() as s:
             queue.set_progress(s, self.job_id, frac, stage)
+            if queue.cancel_requested(s, self.job_id):
+                raise JobCancelled(self.job_id)
+
+
+class JobCancelled(BaseException):  # noqa: N818
+    """The creator cancelled a running job; raised from its next progress report. A
+    BaseException (like Ctrl-C) so handlers' `except Exception` cleanup doesn't record it as a
+    failure; the subprocess runners still stop their child on it."""
 
 
 Handler = Callable[[JobContext], dict | None]
@@ -871,8 +880,37 @@ def _format_error(e: BaseException) -> str:
     return f"{type(e).__name__}: {e}\n\n{tb}"
 
 
+_last_beat = 0.0
+
+
+def _heartbeat(state: str, force: bool = False) -> None:
+    """J4/J5: the worker says it's alive (app_settings `worker`), at most every 10 s. Lets
+    diagnostics tell "no worker running" from "queue empty", and spot a second worker."""
+    global _last_beat
+    if not force and time.monotonic() - _last_beat < 10:
+        return
+    _last_beat = time.monotonic()
+    from studio.db.models import AppSetting
+
+    try:
+        with session_scope() as s:
+            row = s.get(AppSetting, "worker") or AppSetting(key="worker")
+            prev = dict(row.value or {})
+            seen = {k: v for k, v in (prev.get("seen") or {}).items()}
+            seen[worker_id()] = utcnow().isoformat()
+            row.value = {"id": worker_id(), "state": state, "at": utcnow().isoformat(),
+                         "pid": os.getpid(), "seen": dict(sorted(seen.items(),
+                                                                 key=lambda kv: kv[1])[-5:])}
+            row.updated_at = utcnow()
+            s.add(row)
+            s.commit()
+    except Exception as e:  # noqa: BLE001
+        log.debug("heartbeat failed: %s", e)
+
+
 def run_job(job: Job) -> bool:
     """Run one claimed job. Returns True on success."""
+    _heartbeat(f"running {job.type}", force=True)
     ctx = JobContext(job.id, job.type, dict(job.payload), job.project_id)
     log.info("job %s (%s) started: %s", job.id, job.type, job.payload)
     try:
@@ -881,6 +919,12 @@ def run_job(job: Job) -> bool:
         if fn is None:
             raise ValueError(f"no handler for job type {job.type!r}")
         result = fn(ctx)
+    except JobCancelled:
+        log.warning("job %s cancelled while running", job.id)
+        with session_scope() as s:
+            queue.mark_cancelled(s, job.id)
+        _after(job)
+        return False
     except KeyboardInterrupt:
         log.warning("job %s interrupted; requeueing", job.id)
         with session_scope() as s:
@@ -927,6 +971,7 @@ def _idle_tasks() -> None:
     """Work done between jobs: J1 folder scan (only when enabled, throttled), J3 pipeline runs."""
     from studio import pipeline, watch
 
+    _heartbeat("idle")
     try:
         with session_scope() as s:
             res = watch.maybe_scan(s)

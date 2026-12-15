@@ -59,6 +59,9 @@ export interface Job {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+  /** J4 */
+  priority?: number;
+  cancel_requested?: boolean;
 }
 
 export interface FsEntry {

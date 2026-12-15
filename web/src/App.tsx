@@ -6,6 +6,7 @@ import { AnalyticsPage } from "./components/AnalyticsPage";
 import { WatchPage } from "./components/WatchPage";
 import { MatchesPage } from "./components/MatchesPage";
 import { PipelinePage } from "./components/PipelinePage";
+import { SystemPage } from "./components/SystemPage";
 import { LibraryPage } from "./components/LibraryPage";
 import { PlayersPage } from "./components/PlayersPage";
 import { ProjectList } from "./components/ProjectList";
@@ -42,6 +43,7 @@ export function App() {
           <a href="#/pipeline" className={section === "pipeline" ? "on" : ""}>Pipeline</a>
           <a href="#/analytics" className={section === "analytics" ? "on" : ""}>Analytics</a>
           <a href="#/learned" className={section === "learned" ? "on" : ""}>Learned</a>
+          <a href="#/system" className={section === "system" ? "on" : ""}>System</a>
         </nav>
       </header>
       <main>
@@ -57,6 +59,8 @@ export function App() {
           <BrandKitPage />
         ) : section === "learned" ? (
           <PreferencesPage />
+        ) : section === "system" ? (
+          <SystemPage />
         ) : section === "pipeline" ? (
           <PipelinePage />
         ) : section === "matches" ? (

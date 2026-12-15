@@ -122,13 +122,16 @@ class JobOut(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    priority: int = 0
+    cancel_requested: bool = False
 
     @classmethod
     def of(cls, j: Job) -> JobOut:
         return cls(
             id=j.id, type=j.type, status=j.status, project_id=j.project_id, payload=j.payload,
             result=j.result, progress=j.progress, stage=j.stage, error=j.error,
-            attempts=j.attempts, created_at=as_utc(j.created_at),
+            attempts=j.attempts, created_at=as_utc(j.created_at), priority=j.priority or 0,
+            cancel_requested=bool(j.cancel_requested),
             started_at=as_utc(j.started_at), finished_at=as_utc(j.finished_at),
         )
 

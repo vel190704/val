@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from studio.api.schemas import JobOut
 from studio.db.models import Job, JobStatus
 from studio.db.session import get_session
+from studio.worker import queue
 
 router = APIRouter(tags=["jobs"])
 
@@ -37,7 +39,7 @@ def retry_job(job_id: str, s: Session = Depends(get_session)) -> JobOut:
     if j.status not in (JobStatus.failed, JobStatus.cancelled):
         raise HTTPException(409, f"job is {j.status}; only failed/cancelled jobs can be retried")
     j.status, j.error, j.progress, j.stage, j.finished_at = JobStatus.queued, None, 0.0, None, None
-    j.max_attempts = j.attempts + 1
+    j.max_attempts, j.cancel_requested = j.attempts + 1, None
     s.add(j)
     s.commit()
     return JobOut.of(j)
@@ -45,13 +47,31 @@ def retry_job(job_id: str, s: Session = Depends(get_session)) -> JobOut:
 
 @router.post("/jobs/{job_id}/cancel", response_model=JobOut)
 def cancel_job(job_id: str, s: Session = Depends(get_session)) -> JobOut:
-    """Cancels queued jobs. Running jobs can't be interrupted yet (single worker, M0)."""
+    """Queued jobs are cancelled at once. A running job stops at its next progress report (its
+    FFmpeg / renderer process is stopped); one that reports no progress finishes first."""
+    j = s.get(Job, job_id)
+    if j is None:
+        raise HTTPException(404, "job not found")
+    try:
+        queue.request_cancel(s, j)
+    except ValueError as e:
+        raise HTTPException(409, f"{e}; only queued or running jobs can be cancelled") from e
+    return JobOut.of(j)
+
+
+class PriorityIn(BaseModel):
+    priority: int = Field(ge=-20, le=20)
+
+
+@router.post("/jobs/{job_id}/priority", response_model=JobOut)
+def set_priority(job_id: str, body: PriorityIn, s: Session = Depends(get_session)) -> JobOut:
+    """Higher runs first among queued jobs (one job runs at a time)."""
     j = s.get(Job, job_id)
     if j is None:
         raise HTTPException(404, "job not found")
     if j.status != JobStatus.queued:
-        raise HTTPException(409, f"job is {j.status}; only queued jobs can be cancelled")
-    j.status = JobStatus.cancelled
+        raise HTTPException(409, f"job is {j.status}; only queued jobs can be reordered")
+    j.priority = body.priority
     s.add(j)
     s.commit()
     return JobOut.of(j)

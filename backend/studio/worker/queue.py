@@ -110,3 +110,54 @@ def recover_orphans(s: Session, stale_after: timedelta | None = None) -> int:
         n += 1
     s.commit()
     return n
+
+
+def cancel_requested(s: Session, job_id: str) -> bool:
+    return bool(s.exec(select(Job.cancel_requested).where(Job.id == job_id)).first())
+
+
+def request_cancel(s: Session, job: Job) -> Job:
+    """J4: queued → cancelled now; running → flagged, stops at its next progress report."""
+    if job.status == JobStatus.queued:
+        job.status, job.finished_at = JobStatus.cancelled, utcnow()
+        _cancel_outputs(s, job.id)
+    elif job.status == JobStatus.running:
+        job.cancel_requested = True
+    else:
+        raise ValueError(f"job is {job.status}")
+    s.add(job)
+    s.commit()
+    return job
+
+
+def mark_cancelled(s: Session, job_id: str) -> None:
+    s.execute(update(Job).where(Job.id == job_id).values(
+        status=JobStatus.cancelled, finished_at=utcnow(), stage="cancelled",
+        error="cancelled by you while running"))
+    _cancel_outputs(s, job_id)
+    s.commit()
+
+
+def _cancel_outputs(s: Session, job_id: str) -> None:
+    """What a cancelled job was making shows as cancelled, not stuck in queued / running."""
+    from studio.db.models import AssetStatus, Export, MediaAsset, Render, YoutubeUpload
+
+    for model in (Render, Export):
+        s.execute(update(model).where(model.job_id == job_id,
+                                      model.status.in_([JobStatus.queued, JobStatus.running]))
+                  .values(status=JobStatus.cancelled, finished_at=utcnow()))
+    # a started upload keeps its session and shows as failed, so H2's Retry resumes it; one
+    # that never started is cancelled and gives its quota back
+    s.execute(update(YoutubeUpload).where(YoutubeUpload.job_id == job_id,
+                                          YoutubeUpload.status == "uploading")
+              .values(status="failed", error="cancelled by you while uploading",
+                      finished_at=utcnow()))
+    s.execute(update(YoutubeUpload).where(YoutubeUpload.job_id == job_id,
+                                          YoutubeUpload.status == "queued")
+              .values(status="cancelled", quota_units=0, finished_at=utcnow()))
+    job = s.get(Job, job_id)
+    if job is not None and job.type == JobType.ingest:
+        a = s.get(MediaAsset, (job.payload or {}).get("asset_id"))
+        if a is not None and a.status in (AssetStatus.pending, AssetStatus.ingesting):
+            a.status, a.error = AssetStatus.error, "ingest cancelled: retry its job"
+            s.add(a)
