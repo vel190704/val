@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import Field, ValidationError, model_validator
 
-from studio.schema.audio import AudioMix, Music
+from studio.schema.audio import AudioMix, Ducking, Music
 from studio.schema.base import AudioLabel, Id, Ms, Strict
 from studio.schema.captions import Captions
 from studio.schema.hooks import Hooks, Transition
@@ -105,6 +105,8 @@ class HookVariant(Strict):
     music: Music | None = Field(None, description="F7: the music when music_mode is set")
     memes: list[Meme] | None = Field(
         None, description="F7: None = the Short's memes; a list replaces them ([] = no memes)")
+    ducking: Ducking | None = Field(
+        None, description="D-068: None = the Short's music levels / ducking; set = these instead")
 
     @model_validator(mode="after")
     def _music(self) -> HookVariant:
@@ -122,6 +124,8 @@ class HookVariant(Strict):
             out.append("music" if self.music_mode == "set" else "no music")
         if self.memes is not None:
             out.append(f"{len(self.memes)} meme(s)" if self.memes else "no memes")
+        if self.ducking is not None:
+            out.append("music levels")
         return out
 
 
@@ -312,8 +316,13 @@ class Composition(Strict):
         upd: dict = {"hooks": v.hooks, "title_bar": tb, "variants": []}
         if v.layout is not None:
             upd["layout"] = v.layout
+        aud: dict = {}
         if v.music_mode != "keep":
-            upd["audio"] = self.audio.model_copy(update={"music": v.music})
+            aud["music"] = v.music
+        if v.ducking is not None:
+            aud["ducking"] = v.ducking
+        if aud:
+            upd["audio"] = self.audio.model_copy(update=aud)
         if v.memes is not None:  # the Short's memes are replaced (where the first one was);
             # other overlays stay as they are
             at = next((i for i, o in enumerate(self.overlays) if o.type == "meme"),
@@ -339,7 +348,8 @@ class Composition(Strict):
                 id=pid, name="Previous main", hooks=self.hooks,
                 title_text=self.title_bar.text or "", layout=self.layout,
                 music_mode="set" if self.audio.music else "off", music=self.audio.music,
-                memes=[o for o in self.overlays if o.type == "meme"])
+                memes=[o for o in self.overlays if o.type == "meme"],
+                ducking=self.audio.ducking)
             rest = [prev, *rest][:6]
         doc["variants"] = [x.model_dump(mode="json") for x in rest]
         return Composition.model_validate(doc)

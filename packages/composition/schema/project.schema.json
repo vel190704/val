@@ -979,6 +979,18 @@
       "additionalProperties": false,
       "description": "An alternative version of the same Short (M6, F7): rendering it swaps in these hooks (and\ntitle text) and, when set, its own POV layout, music and memes. Same clip and captions; every\nother overlay is the Short's. Unset = the Short's own (`with_variant`).",
       "properties": {
+        "ducking": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ducking"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "D-068: None = the Short's music levels / ducking; set = these instead"
+        },
         "hooks": {
           "$ref": "#/$defs/Hooks"
         },
@@ -1062,7 +1074,8 @@
         "layout",
         "music_mode",
         "music",
-        "memes"
+        "memes",
+        "ducking"
       ],
       "title": "HookVariant",
       "type": "object"

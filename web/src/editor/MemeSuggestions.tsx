@@ -3,6 +3,7 @@ import type { Composition, Meme } from "@studio/composition";
 import { useState } from "react";
 import { api, fmtMs } from "../api";
 import { applyMemeSuggestion, isUsed, memeDismissKey, type MemesResponse, type MemeSuggestion, type MomentMemes } from "./memeChoice";
+import { useVariantQuery } from "./variantMode";
 
 type Update = (fn: (c: Composition) => Composition) => void;
 
@@ -10,6 +11,7 @@ export function MemeSuggestions({ comp, update, projectId, flush, seek, place }:
   comp: Composition; update: Update; projectId: string; flush: () => Promise<void>; seek: (clipMs: number) => void;
   place: (c: Composition, m: Meme) => { x: number; y: number } | null;
 }) {
+  const vq = useVariantQuery();
   const [res, setRes] = useState<MemesResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -17,7 +19,7 @@ export function MemeSuggestions({ comp, update, projectId, flush, seek, place }:
   const [, bump] = useState(0);
   const run = async () => {
     setBusy(true); setErr(null);
-    try { await flush(); setRes(await api.post<MemesResponse>(`/projects/${projectId}/memes/recommend`, {})); }
+    try { await flush(); setRes(await api.post<MemesResponse>(`/projects/${projectId}/memes/recommend${vq}`, {})); }
     catch (e) { setErr(String(e)); } finally { setBusy(false); }
   };
   const apply = async (s: MemeSuggestion) => {

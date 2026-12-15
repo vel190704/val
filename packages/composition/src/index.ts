@@ -18,3 +18,4 @@ export { describeNote, rebaseClip, type RebaseNote } from "./rebase.ts";
 export { POV_CUT_MIN_SEGMENT_MS, povCutProblems, povCutSegments, povOutputSpans, type PovPiece } from "./pov.ts";
 export { crosshairs, povName, type OtherSrc } from "./qa.ts";
 export { applyFixes, suggestFixes, type AutoFix } from "./autofix.ts";
+export { withVariant, writeVariantEdit } from "./variant.ts";

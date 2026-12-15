@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, type LibraryItem } from "../api";
 import { useLoad } from "../hooks";
 import { Slider } from "./fields";
+import { useVariantQuery } from "./variantMode";
 
 type Update = (fn: (c: Composition) => Composition) => void;
 const MOODS = ["calm", "medium", "hype"] as const;
@@ -17,6 +18,7 @@ export function MusicSection({ comp, update, projectId, flush, playheadOutMs, ad
   comp: Composition; update: Update; projectId: string; flush: () => Promise<void>;
   playheadOutMs: () => number; addFile: () => void;
 }) {
+  const vq = useVariantQuery();
   const [picking, setPicking] = useState(false);
   const [mood, setMood] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,7 +36,7 @@ export function MusicSection({ comp, update, projectId, flush, playheadOutMs, ad
     update((c) => {
       c.audio.music = {
         asset_id: it.id, path: null, start_ms: 0, source_offset_ms: 0, loop: true, fade_in_ms: 500, fade_out_ms: 1500,
-        licence_note: null, bpm: it.bpm || null, beat_offset_ms: it.bpm ? it.beat_offset_ms ?? 0 : null, drops: c.audio.music?.drops ?? [],
+        licence_note: [it.licence, it.attribution].filter(Boolean).join(" · ") || null, bpm: it.bpm || null, beat_offset_ms: it.bpm ? it.beat_offset_ms ?? 0 : null, drops: c.audio.music?.drops ?? [],
       };
       return c;
     });
@@ -44,7 +46,7 @@ export function MusicSection({ comp, update, projectId, flush, playheadOutMs, ad
     setMsg(null);
     try {
       await flush();
-      const a = await api.post<Analysis>(`/projects/${projectId}/music/analyse`, {});
+      const a = await api.post<Analysis>(`/projects/${projectId}/music/analyse${vq}`, {});
       if (!a.bpm) setMsg("No steady beat found in this music.");
       else setMsg(`≈${Math.round(a.bpm)} BPM, energy ${a.mood}${a.sure ? "" : " — unsure: check by ear"}.`);
       setMusic({ bpm: a.bpm || null, beat_offset_ms: a.bpm ? a.beat_offset_ms : null });

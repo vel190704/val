@@ -1,5 +1,5 @@
 import type { PlayerRef } from "@remotion/player";
-import { beatGridOut, buildEditList, cleanupGeom, compositionQa, mapTime, msToFrame, unmapTime, type AssetSrc, type PreviewMedia, type QaInput, type SrcInfo } from "@studio/composition";
+import { beatGridOut, buildEditList, cleanupGeom, compositionQa, mapTime, msToFrame, unmapTime, withVariant, writeVariantEdit, type AssetSrc, type Composition, type PreviewMedia, type QaInput, type SrcInfo } from "@studio/composition";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Media } from "../api";
 import { AssistantPanel } from "./AssistantPanel";
@@ -17,6 +17,7 @@ import { RenderPanel } from "./RenderPanel";
 import { RosterPanel } from "./RosterPanel";
 import { StylePanel } from "./StylePanel";
 import { useComposition } from "./useComposition";
+import { VariantCtx } from "./variantMode";
 import { VersionsPanel } from "./VersionsPanel";
 
 const STEPS = [
@@ -33,11 +34,26 @@ const STEPS = [
   ["assist", "11 · AI edit"],
   ["render", "12 · Render"],
 ] as const;
+/** D-068: the steps that edit what a variant owns (hooks, title, POV, memes, music + levels) */
+const VARIANT_STEPS = new Set(["layout", "hooks", "memes", "audio"]);
 type Step = (typeof STEPS)[number][0];
 
 /** `videos`: the project's recordings; the clip is the composition's my_pov source (falls back to `fallback`). */
 export function Editor({ projectId, videos, fallback }: { projectId: string; videos: Media[]; fallback: Media }) {
-  const { comp, loaded, state, errors, update, replace, flush, undo, redo, canUndo, canRedo } = useComposition(projectId);
+  const { comp: short, loaded, state, errors, update: updateShort, replace, flush, undo, redo, canUndo, canRedo } = useComposition(projectId);
+  // D-068: "edit this variant": the panels and the preview see the variant as it renders; their
+  // edits are written into that variant only (writeVariantEdit refuses anything else)
+  const [variantId, setVariantId] = useState<string | null>(null);
+  const [variantMsg, setVariantMsg] = useState<string | null>(null);
+  const editing = short && variantId && short.variants.some((v) => v.id === variantId) ? variantId : null;
+  const comp = useMemo(() => (short && editing ? withVariant(short, editing) : short), [short, editing]);
+  const update = (fn: (c: Composition) => Composition) => {
+    if (!editing) return updateShort(fn);
+    try {
+      updateShort((c) => writeVariantEdit(c, editing, fn(structuredClone(withVariant(c, editing)))));
+      setVariantMsg(null);
+    } catch (e) { setVariantMsg((e as Error).message); }
+  };
   const [step, setStep] = useState<Step>("clip");
   const [safeZone, setSafeZone] = useState(true);
   const [showOriginal, setShowOriginal] = useState(false);
@@ -51,8 +67,8 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
 
   // the preview payload depends on tracks/gains/music: refresh after each save
   useEffect(() => {
-    if (state === "saved" || (loaded && comp && !preview)) {
-      api.get<{ preview: PreviewMedia | null; assets?: Record<string, AssetSrc>; logoSrc?: string | null; portraits?: Record<string, string>; transitionSfxSrc?: string | null }>(`/projects/${projectId}/preview`)
+    if (state === "saved" || (loaded && comp && !preview) || state === "idle") {
+      api.get<{ preview: PreviewMedia | null; assets?: Record<string, AssetSrc>; logoSrc?: string | null; portraits?: Record<string, string>; transitionSfxSrc?: string | null }>(`/projects/${projectId}/preview${editing ? `?variant_id=${encodeURIComponent(editing)}` : ""}`)
         .then((r) => {
           setPreview(r.preview);
           setAssets(r.assets ?? {});
@@ -62,7 +78,7 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
         }).catch(() => undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, loaded, projectId]);
+  }, [state, loaded, projectId, editing]);
 
   // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (Cmd on macOS). Text fields keep the browser's own undo.
   const keys = useRef({ undo, redo });
@@ -142,7 +158,8 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
   const playheadOutMs = () => Math.round(((player.current?.getCurrentFrame() ?? 0) / fps) * 1000);
 
   return (
-    <div className="editor">
+    <VariantCtx.Provider value={editing}>
+    <div className={`editor${editing ? " editing-variant" : ""}`}>
       <div className="editor-preview">
         <Preview ref={player} comp={comp} media={preview && showOriginal ? { ...preview, showOriginal } : preview} safeZone={safeZone} assets={assets} logoSrc={logoSrc} portraits={portraits} beatGrid={beatGrid} transitionSfxSrc={transitionSfxSrc} />
         <div className="row small">
@@ -155,14 +172,19 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
           <button className="secondary small" onClick={() => setShowVersions((v) => !v)} title="saved versions of this edit">versions</button>
           <span className={`save ${state}`}>{{ idle: "", dirty: "editing…", saving: "saving…", saved: "saved", error: "not saved" }[state]}</span>
         </div>
+        {short && short.variants.length > 0 && (
+          <VariantBar short={short} editing={editing} setEditing={(id) => { setVariantId(id); setVariantMsg(null); if (id && !VARIANT_STEPS.has(step)) setStep("memes"); }}
+            updateShort={updateShort} msg={variantMsg} />
+        )}
         {errors.length > 0 && <ul className="error small">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
         {showVersions && <VersionsPanel projectId={projectId} flush={flush} replace={replace} onClose={() => setShowVersions(false)} />}
       </div>
       <div className="editor-side panel">
         <nav className="steps">
           {STEPS.map(([id, label]) => (
-            <button key={id} className={step === id ? "on" : ""} onClick={() => setStep(id)}
-              title={id === "render" && qa.length ? `${qa.length} thing(s) to check before rendering` : undefined}>
+            <button key={id} className={step === id ? "on" : ""} onClick={() => setStep(id)} disabled={!!editing && !VARIANT_STEPS.has(id)}
+              title={editing && !VARIANT_STEPS.has(id) ? "this step edits the whole Short: go back to the Short to use it"
+                : id === "render" && qa.length ? `${qa.length} thing(s) to check before rendering` : undefined}>
               {label}{id === "render" && qa.length > 0 && <span className="warn"> ⚠{qa.length}</span>}
             </button>
           ))}
@@ -174,7 +196,8 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
         {step === "captions" && (
           <CaptionsPanel comp={comp} projectId={projectId} update={update} seek={seek} playheadMs={playheadMs} />
         )}
-        {step === "hooks" && <HooksPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} projectId={projectId} flush={flush} replace={replace} />}
+        {step === "hooks" && <HooksPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} projectId={projectId} flush={flush} replace={replace}
+          variants={editing ? null : { editVariant: (id) => { setVariantId(id); setVariantMsg(null); } }} />}
         {step === "memes" && <MemesPanel comp={comp} update={update} playheadMs={playheadMs} seek={seek} hud={hud} projectId={projectId} flush={flush} />}
         {step === "narration" && <NarrationPanel comp={comp} projectId={projectId} update={update} />}
         {step === "audio" && <AudioPanel comp={comp} media={media} projectId={projectId} update={update} playheadOutMs={playheadOutMs} flush={flush} seek={seek} seekOut={seekOut} />}
@@ -183,5 +206,42 @@ export function Editor({ projectId, videos, fallback }: { projectId: string; vid
         {step === "render" && <RenderPanel projectId={projectId} flush={flush} comp={comp} qa={qa} qaInput={qaInput ?? {}} onSeek={seekOut} update={update} />}
       </div>
     </div>
+    </VariantCtx.Provider>
   );
 }
+
+/** D-068: which version the editor edits, and "use the Short's …" for what the variant overrides. */
+function VariantBar({ short, editing, setEditing, updateShort, msg }: {
+  short: Composition; editing: string | null; setEditing: (id: string | null) => void;
+  updateShort: (fn: (c: Composition) => Composition) => void; msg: string | null;
+}) {
+  const v = short.variants.find((x) => x.id === editing);
+  const reset = (patch: Partial<Composition["variants"][number]>) =>
+    updateShort((c) => ((c.variants = c.variants.map((x) => (x.id === editing ? { ...x, ...patch } : x))), c));
+  return (
+    <div className={`variant-bar small${v ? " on" : ""}`}>
+      <label>Editing{" "}
+        <select value={editing ?? ""} onChange={(e) => setEditing(e.target.value || null)}>
+          <option value="">the Short</option>
+          {short.variants.map((x) => <option key={x.id} value={x.id}>variant: {x.name}</option>)}
+        </select>
+      </label>
+      {v && (
+        <>
+          <span className="muted"> Preview, Hooks, Layout, Memes and Audio show and change this variant only; the Short and the other variants stay as they are.</span>
+          <div className="row wrap">
+            <span className="muted">Use the Short's:</span>
+            <button className="link small" disabled={v.memes == null} onClick={() => reset({ memes: null })}>memes</button>
+            <button className="link small" disabled={v.music_mode === "keep"} onClick={() => reset({ music_mode: "keep", music: null })}>music</button>
+            <button className="link small" disabled={v.ducking == null} onClick={() => reset({ ducking: null })}>music levels</button>
+            <button className="link small" disabled={v.layout == null} onClick={() => reset({ layout: null })}>POV</button>
+            <button className="link small" disabled={v.title_text == null} onClick={() => reset({ title_text: null })}>title</button>
+            <button className="secondary small" onClick={() => setEditing(null)}>back to the Short</button>
+          </div>
+        </>
+      )}
+      {msg && <p className="error small">{msg}</p>}
+    </div>
+  );
+}
+

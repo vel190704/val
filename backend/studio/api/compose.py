@@ -40,6 +40,13 @@ def _invalid(e: compose.CompositionInvalid) -> HTTPException:
     return HTTPException(422, detail=e.errors)
 
 
+def _for(p, variant_id: str | None):  # noqa: ANN001, ANN202 - D-068: the Short or a variant
+    try:
+        return compose.composition_for(p, variant_id)
+    except KeyError as e:
+        raise HTTPException(404, f"no variant {variant_id!r}") from e
+
+
 @router.get("/projects/{project_id}/composition")
 def get_composition(project_id: str, s: Session = Depends(get_session)) -> dict:
     c = compose.get_composition(services.get_project(s, project_id))
@@ -120,7 +127,8 @@ def publish_ai_titles(project_id: str, s: Session = Depends(get_session)) -> dic
 
 
 @router.post("/projects/{project_id}/music/analyse")
-def analyse_music(project_id: str, s: Session = Depends(get_session)) -> dict:
+def analyse_music(project_id: str, variant_id: str | None = None,
+                  s: Session = Depends(get_session)) -> dict:
     """Tempo, first beat and energy of the project's music (library item or project file).
     Returns the analysis; the editor stores bpm + beat_offset_ms in audio.music (its own
     state wins, so nothing is saved here). Library items keep a copy for the picker."""
@@ -128,7 +136,7 @@ def analyse_music(project_id: str, s: Session = Depends(get_session)) -> dict:
     from studio.db.models import LibraryItem
     from studio.media.ffmpeg import FFmpegError
 
-    c = compose.get_composition(services.get_project(s, project_id))
+    c = _for(services.get_project(s, project_id), variant_id)
     m = c.audio.music if c else None
     if m is None or not m.asset_id:
         raise HTTPException(404, "no music in this project")
@@ -171,8 +179,10 @@ def init_composition(project_id: str, body: InitIn, s: Session = Depends(get_ses
 
 
 @router.get("/projects/{project_id}/preview")
-def preview(project_id: str, s: Session = Depends(get_session)) -> dict:
-    c = compose.get_composition(services.get_project(s, project_id))
+def preview(project_id: str, variant_id: str | None = None,
+            s: Session = Depends(get_session)) -> dict:
+    """The preview payload; with `variant_id` for that variant (its music, memes, POV)."""
+    c = _for(services.get_project(s, project_id), variant_id)
     if c is None:
         raise HTTPException(404, "no composition yet")
     return compose.preview_payload(s, c)

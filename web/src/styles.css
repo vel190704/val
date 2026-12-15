@@ -137,3 +137,7 @@ label.button.disabled { opacity: 0.5; cursor: not-allowed; }
 .version-list li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-bottom: 1px solid var(--line); }
 .version-list .grow, .row .grow { flex: 1; }
 .strike { text-decoration: line-through; }
+/* D-068: which version the editor edits */
+.variant-bar { margin: 6px 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.variant-bar.on { border-color: var(--accent); background: rgba(255, 70, 85, 0.08); }
+.editing-variant .editor-preview { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }

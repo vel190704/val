@@ -15,8 +15,10 @@ interface Suggested { variants: HookVariant[]; payoff: string; basis: "evidence"
  * each with its reasons), or fixed presets when nothing was detected there. F7: a variant can
  * also have its own POV, music and memes; promote makes one the main edit (the edit before is
  * kept as the variant "Previous main" and in Versions). */
-export function VariantsSection({ comp, update, projectId, flush, replace }: {
+export function VariantsSection({ comp, update, projectId, flush, replace, editVariant }: {
   comp: Composition; update: Update; projectId: string; flush: () => Promise<void>; replace: (c: Composition) => void;
+  /** D-068: edit the variant itself (preview + Hooks / Layout / Memes / Audio steps) */
+  editVariant: (id: string) => void;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [why, setWhy] = useState<Record<string, Why>>({});
@@ -46,7 +48,8 @@ export function VariantsSection({ comp, update, projectId, flush, replace }: {
       <h4>Variants</h4>
       <p className="muted small">
         Alternative versions of the same Short (render them all in <i>Render</i> and see which works on the channel).
-        The hooks above are the main version; <b>edit</b> loads a variant's hooks there so you can tweak them, then <b>save from above</b>.
+        The hooks above are the main version. <b>edit variant</b> previews a variant and lets the Hooks, Layout, Memes and Audio steps change it alone;
+        <b>load hooks</b> / <b>save from above</b> copy hooks between a variant and the Short.
         A variant can also bring its own POV, music and memes (<b>POV &amp; music</b> sets them); <b>promote</b> makes it the main edit.
       </p>
       {vs.map((v) => (<div key={v.id}>
@@ -58,8 +61,10 @@ export function VariantsSection({ comp, update, projectId, flush, replace }: {
             {why[v.id] && ` · ${(why[v.id]!.duration_ms / 1000).toFixed(1)} s · ${why[v.id]!.effects} effect${why[v.id]!.effects === 1 ? "" : "s"}`}
             {why[v.id] && <><br />{why[v.id]!.reasons[0]}</>}
           </span>
+          <button className="link small" title="preview and edit this variant (its hooks, POV, memes, music and levels); the Short stays as it is"
+            onClick={() => editVariant(v.id)}><b>edit variant</b></button>
           <button className="link small" title="replace the hooks above with this variant's"
-            onClick={() => update((c) => ((c.hooks = clone(v.hooks)), c))}>edit</button>
+            onClick={() => update((c) => ((c.hooks = clone(v.hooks)), c))}>load hooks</button>
           <button className="link small" title="store the hooks above in this variant"
             onClick={() => setV(v.id, { hooks: clone(comp.hooks) })}>save from above</button>
           <button className="link small" title="this variant's own POV and music"

@@ -32,6 +32,7 @@ export function describeExtras(v: HookVariant, c: Composition, name?: (sid: stri
   else if (v.music_mode === "set" && v.music && !same(v.music, c.audio.music))
     out.push(v.music.asset_id && v.music.asset_id === c.audio.music?.asset_id ? "music: same track, own timing" : "own music");
   const mine = c.overlays.filter((o) => o.type === "meme");
+  if (v.ducking && !same(v.ducking, c.audio.ducking)) out.push(`music level ${Math.round(v.ducking.music_gain_normal * 100)} %${v.ducking.enabled ? "" : ", no ducking"}`);
   if (v.memes && !same(v.memes, mine)) out.push(v.memes.length ? `memes: ${v.memes.length} (instead of ${mine.length})` : "no memes");
   return out;
 }
@@ -40,7 +41,7 @@ export function describeExtras(v: HookVariant, c: Composition, name?: (sid: stri
 export function variantFromHooks(c: Composition, id: string): HookVariant {
   return {
     id, name: `Variant ${c.variants.length + 1}`, hooks: structuredClone(c.hooks), title_text: null,
-    layout: null, music_mode: "keep", music: null, memes: null,
+    layout: null, music_mode: "keep", music: null, memes: null, ducking: null,
   };
 }
 

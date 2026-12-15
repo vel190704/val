@@ -113,3 +113,25 @@ test("a variant's music is set directly: keep, copy, off or a library track", ()
   assert.ok(musicOptions(v, c, lib).find((o) => o.value === "above")!.disabled);
   assert.throws(() => setVariantMusic(v, c, "above", lib));
 });
+
+test("D-068: a variant edit is one undo step and undo/redo never touch the Short", async () => {
+  const { withVariant, writeVariantEdit } = await import("../../../packages/composition/src/variant.ts");
+  const { empty, record, undo, redo } = await import("./history.ts");
+  const c = comp();
+  c.variants = [variantFromHooks(c, "v1")];
+  const edit = (x: typeof c, fn: (a: typeof c) => void) => { const a = structuredClone(withVariant(x, "v1")); fn(a); return writeVariantEdit(x, "v1", a); };
+  let h = empty<typeof c>();
+  h = record(h, c, 1000);
+  const c1 = edit(c, (a) => { a.audio.ducking.music_gain_normal = 0.1; });
+  h = record(h, c1, 5000);
+  const c2 = edit(c1, (a) => { a.overlays = a.overlays.filter((o) => o.type !== "meme"); });
+  for (const x of [c1, c2]) {
+    assert.deepEqual({ ...x, variants: [] }, { ...c, variants: [] }); // the Short never changes
+  }
+  assert.equal(c2.variants[0]!.ducking!.music_gain_normal, 0.1);
+  const u = undo(h, c2)!;
+  assert.deepEqual(u.state, c1);
+  const u2 = undo(u.h, u.state)!;
+  assert.deepEqual(u2.state, c);
+  assert.deepEqual(redo(u2.h, u2.state)!.state, c1);
+});

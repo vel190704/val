@@ -178,6 +178,16 @@ def get_composition(project: Project) -> Composition | None:
     return Composition.model_validate(project.composition) if project.composition else None
 
 
+def composition_for(project: Project, variant_id: str | None) -> Composition | None:
+    """D-068: the Short as edited, or as one of its variants renders (KeyError if unknown)."""
+    c = get_composition(project)
+    if c is None or variant_id is None:
+        return c
+    if variant_id not in {v.id for v in c.variants}:
+        raise KeyError(variant_id)
+    return c.with_variant(variant_id)
+
+
 def preview_payload(s: Session, c: Composition) -> dict:  # noqa: C901
     """PreviewMedia for the web <Player> (see packages/composition/src/props.ts)."""
     from studio.db.models import LibraryItem

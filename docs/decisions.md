@@ -1423,3 +1423,43 @@ D-066 left a variant's POV and music editable only by promoting it. Each variant
 - Tags and the promote dialog use the editor's POV names (`povName`).
 
 Still promote-only: a variant's memes.
+
+## D-068 — Variants edited on their own: memes, music, levels, and a music end time (2026-12-15)
+
+D-067 let a variant pick a POV and a track from its row. D-068 makes a variant a complete version: everything it owns can be edited, previewed and rendered without promoting it, and the Short never changes.
+
+**What a variant owns.**
+- Hooks, title text, `layout` (POV), `music_mode` / `music`, `memes`.
+- New: `ducking`, the music level / ducking settings. `None` inherits the Short's settings; set, it replaces them as a whole.
+- Everything else (captions, roster, chat cards, zooms, callouts, blur, SFX, source tracks, loudness, branding, intro / outro, transition) is the Short's.
+
+**One definition in two languages.**
+- `packages/composition/src/variant.ts::withVariant` = `Composition.with_variant`.
+- `variant.cases.json`, written by `tests/test_variant_parity.py`, pins both on variants with nothing / a title / everything / music off / levels only, and on a Short without memes.
+
+**Edit this variant** (web).
+- *edit variant* in the Variants list, or the *Editing* selector under the preview, puts the editor on a variant:
+  - the preview shows the variant as it renders (`withVariant`); the preview payload is fetched with `?variant_id=`, so music, levels and assets only that variant uses are loaded;
+  - Hooks, Layout, Memes and Audio are the existing panels, unchanged;
+  - their `update` goes through `writeVariantEdit(short, id, edited)`, which writes what changed into that variant only (memes as a list, music as `set` / `off`, levels, POV, hooks, title).
+- It refuses, with a message, any change to something the variant doesn't own (a source track's gain, a chat card, loudness…). The Short and the other variants stay as they are.
+- Each edit is one `update()`, so undo / redo work as everywhere else.
+- Steps that only edit the Short are disabled while a variant is being edited.
+- Server-side helpers answer for the variant with `?variant_id=`: meme suggestions (spacing against the variant's memes), audio suggestions (the beat on the payoff through the variant's own edit list, F6's ranking and `align_offset`, no second beat detector), and music analysis (the variant's track).
+- *Use the Short's: memes / music / music levels / POV / title* sets that part back to inherited.
+- Licence notes are kept on copy, and the Music step now fills `licence_note` from the library item (licence · attribution) when a track is picked.
+
+**Promote** carries `ducking` both ways. "Previous main" now holds the Short's levels too, so promoting it back restores hooks, POV, music (licence included), levels and title exactly. The renderer draws one layer per overlay type, so the overlay order that matters (within each type) is kept exactly. Memes that were interleaved with other overlays in the list come back grouped where the first one was, which renders the same (tested).
+
+**Verified on renders.** `test_variant_music_renders_as_set_and_never_leaks` renders the Short and three variants through the worker and measures them with ffmpeg band-pass RMS:
+- the variant's track starts at its source offset: the file's first 2 s, a 3000 Hz tone, isn't heard; 1500 Hz is;
+- its drop is silent, at least 25 dB under the music, the AAC floor;
+- the music returns after the drop;
+- 0.9 vs 0.3 music level differ by 9.5 ± 2 dB, measured against the game tone in the same file;
+- the Short and a hooks-only variant have no trace of the track.
+
+It also checks that the variant's preview payload has its music, level and meme asset and the Short's doesn't.
+
+**Limits.**
+- In variant mode the Audio step still shows the source-track gains; changing one is refused with the message above rather than hidden.
+- The preview does not play music fades (as before D-068); the render does.
