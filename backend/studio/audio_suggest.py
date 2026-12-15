@@ -135,6 +135,31 @@ def beat_phase_out(m, el) -> float | None:  # noqa: ANN001
     return (el.map(m.start_ms) + (m.beat_offset_ms or 0) - m.source_offset_ms) % period
 
 
+def rank_music(music_lib: list[MusicInfo], mood: str, why0: str,
+               used_recently: dict[str, int]) -> list[tuple[float, MusicInfo, list[str]]]:
+    """Licensed tracks that fit a mood, best first: (score, track, why)."""
+    pick = []
+    for x in music_lib:
+        if not x.usable:
+            continue
+        fit_mood = MUSIC_FOR[mood].get(x.mood or "", 0.0)
+        feels = set(x.emotions or emotions_from_tags(x.tags))
+        fit_em = 1.0 if feels & {k for k, v in MOOD_OF.items() if v == mood} else 0.0
+        sc = max(fit_mood, fit_em)
+        if sc <= 0:
+            continue
+        why = [why0]
+        why.append(f"its energy is {x.mood}" if fit_mood else
+                   "its emotions / tags fit" if x.emotions else "its tags fit")
+        rep = used_recently.get(x.id, 0)
+        if rep:
+            sc *= 1 - min(0.3, 0.1 * rep)
+            why.append(f"used in {rep} recent Short(s): ranked lower")
+        pick.append((round(sc, 3), x, why))
+    pick.sort(key=lambda p: (-p[0], p[1].name))
+    return pick
+
+
 def align_offset(source_offset_ms: int, phase: float, period: float, target_out: int
                  ) -> tuple[int, int]:
     """(new source_offset_ms, beat error before) so that a beat lands on `target_out`.
@@ -202,25 +227,8 @@ def suggest(contexts: list[MomentContext], c: Composition, music_lib: list[Music
 
     # music
     if mood:
-        pick = []
-        for x in music_lib:
-            if not x.usable:
-                continue
-            fit_mood = MUSIC_FOR[mood].get(x.mood or "", 0.0)
-            feels = set(x.emotions or emotions_from_tags(x.tags))
-            fit_em = 1.0 if feels & {k for k, v in MOOD_OF.items() if v == mood} else 0.0
-            sc = max(fit_mood, fit_em)
-            if sc <= 0:
-                continue
-            why = [f"the Short reads as {mood}: {mood_why[0]}"]
-            why.append(f"its energy is {x.mood}" if fit_mood else
-                       "its emotions / tags fit" if x.emotions else "its tags fit")
-            rep = used_recently.get(x.id, 0)
-            if rep:
-                sc *= 1 - min(0.3, 0.1 * rep)
-                why.append(f"used in {rep} recent Short(s): ranked lower")
-            pick.append((round(sc, 3), x, why))
-        pick.sort(key=lambda p: (-p[0], p[1].name))
+        pick = rank_music(music_lib, mood, f"the Short reads as {mood}: {mood_why[0]}",
+                          used_recently)
         skipped = [x.name for x in music_lib if not x.usable]
         if skipped:
             notes.append("music with an unknown licence is never suggested: " + ", ".join(skipped))

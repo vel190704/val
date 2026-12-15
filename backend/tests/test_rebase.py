@@ -39,7 +39,14 @@ def doc() -> dict:
                   "replays": [{"id": "r1", "from_ms": 3000, "to_ms": 4000}],
                   "speed_ramps": [{"id": "s1", "from_ms": 100, "to_ms": 1200, "speed": 0.5}]},
         "variants": [{"id": "v1", "name": "Freeze", "hooks": {
-            "freeze_frames": [{"id": "vf", "at_ms": 8000}]}}],
+            "freeze_frames": [{"id": "vf", "at_ms": 8000}]}},
+            {"id": "v2", "name": "Teammate", "hooks": {},  # F7: own POV cuts, memes, music
+             "layout": {"pov_cuts": [{"id": "vc", "at_ms": 4000, "source_id": "t"},
+                                     {"id": "vd", "at_ms": 7000, "source_id": "s"}]},
+             "memes": [{"type": "meme", "id": "vm", "start_ms": 200, "end_ms": 1200,
+                        "path": "v.png"}],
+             "music_mode": "set", "music": {"path": "v.m4a", "start_ms": 100,
+                                            "drops": [{"start_ms": 8000, "end_ms": 9900}]}}],
         "audio": {"tracks": [
             {"id": "a1", "source_id": "s", "stream_index": 1},
             {"id": "n1", "kind": "narration", "path": "n.wav", "start_ms": 200},

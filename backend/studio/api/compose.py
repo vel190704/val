@@ -252,6 +252,44 @@ def suggest_variants(project_id: str, s: Session = Depends(get_session)) -> dict
                 + why]}
 
 
+class PromoteIn(BaseModel):
+    keep_previous: bool = Field(True, description="keep the edit it replaces as a variant")
+    base_hash: str | None = Field(None, description="409 if the edit changed since")
+
+
+@router.post("/projects/{project_id}/variants/{variant_id}/promote")
+def promote_variant(project_id: str, variant_id: str, body: PromoteIn | None = None,
+                    s: Session = Depends(get_session)) -> dict:
+    """F7: make a variant the main edit (its hooks, title, POV, music, memes). The edit before is
+    saved as a version first and, by default, kept as the variant "Previous main"."""
+    from studio import assistant
+
+    body = body or PromoteIn()
+    p = services.get_project(s, project_id)
+    c = compose.get_composition(p)
+    if c is None:
+        raise HTTPException(409, "no composition yet")
+    v = next((x for x in c.variants if x.id == variant_id), None)
+    if v is None:
+        raise HTTPException(404, f"no variant {variant_id!r}")
+    if body.base_hash and body.base_hash != assistant.doc_hash(p.composition):
+        raise HTTPException(409, "the edit changed since you looked: reload and try again")
+    try:
+        out = c.promote(variant_id, keep_previous=body.keep_previous)
+        out = compose.validate_for_project(s, project_id, out.model_dump(mode="json"))
+    except compose.CompositionInvalid as e:
+        raise _invalid(e) from e
+    except ValueError as e:
+        raise HTTPException(422, f"can't promote {v.name!r}: {str(e).splitlines()[0]}") from e
+    compose.save_composition(s, p, out, snapshot=f"before promoting variant “{v.name}”")
+    return {"composition": out.model_dump(mode="json"), "promoted": v.name,
+            "changes": ["hooks", *(["title"] if v.title_text is not None else []),
+                        *v.changes()],
+            "previous_variant_id": next((x.id for x in out.variants if x.name == "Previous main"
+                                         and x.id.startswith("v_prev")), None)
+            if body.keep_previous else None}
+
+
 def _evidence_variants(s: Session, project_id: str, c) -> dict | None:  # noqa: ANN001
     """G5: variants from the strongest moment candidate inside the clip (None if there's none)."""
     from studio.analysis import context as cx
@@ -273,15 +311,21 @@ def _evidence_variants(s: Session, project_id: str, c) -> dict | None:  # noqa: 
     fam = m["families"]
     ctx = cx.describe(cand, m["incs"], fam)
     srcs = store.pov_sources(s, project_id, c, m["g"])
-    alt, alt_why = None, ""
+    alt, alt_why, rec = None, "", None
     if len(srcs) > 1:  # G2: replay from the other angle only when it adds evidence + is synced
         rec = pov.recommend(srcs, m["g"]["obs"], c.clip.in_ms, c.clip.out_ms, []).to_dict()
         alt, alt_why = alt_angle(rec, ctx.payoff_ms)
-    from studio import preferences
+    from studio import audio_suggest as au
+    from studio import memes, preferences
+    from studio.api.analysis import recent_usage
 
+    recent, music_recent = recent_usage(s, project_id)
     vs, why, notes = from_evidence(c, cand, ctx, comms_scanned=fam["comms"] == "scanned",
                                    transcript=bool(fam["transcript"]), alt=alt, alt_why=alt_why,
-                                   prefer=preferences.current(s).get("variant_approach"))
+                                   prefer=preferences.current(s).get("variant_approach"),
+                                   pov_rec=rec, music_lib=au.music_infos(s),
+                                   meme_lib=memes.library_infos(s), used_recently=recent,
+                                   music_recent=music_recent)
     return {"variants": [v.model_dump(mode="json") for v in vs],
             "payoff": f"“{cand.get('title') or 'the moment'}”"
                       + (f" ({ctx.payoff})" if ctx.payoff else ""),

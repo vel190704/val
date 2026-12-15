@@ -122,6 +122,37 @@ def _pov_cuts(cuts: list[dict], main: str, d: int, length: int, notes: list) -> 
     return out
 
 
+def _overlays(items: list[dict], d: int, length: int, notes: list) -> list[dict]:
+    ovs = []
+    for o in items:
+        s = _span(o["start_ms"], o["end_ms"], d, length)
+        # a sound effect has no "start partway" (it would play from its start, shifted)
+        if not s or (o["type"] == "sfx" and o["start_ms"] + d < 0):
+            _note(notes, "overlay", o["id"], "dropped")
+            continue
+        if s[2]:
+            _note(notes, "overlay", o["id"], "trimmed")
+        ovs.append({**o, "start_ms": s[0], "end_ms": s[1]})
+    return ovs
+
+
+def _music(m: dict, d: int, length: int, notes: list) -> dict:
+    st = m["start_ms"] + d
+    out = ({**m, "start_ms": st} if st >= 0 else
+           {**m, "start_ms": 0, "source_offset_ms": m["source_offset_ms"] - st})
+    drops = []
+    for i, dr in enumerate(m.get("drops") or []):
+        sp = _span(dr["start_ms"], dr["end_ms"], d, length, 100)
+        if not sp:
+            _note(notes, "music", f"drop{i}", "dropped")
+            continue
+        if sp[2]:
+            _note(notes, "music", f"drop{i}", "trimmed")
+        drops.append({"start_ms": sp[0], "end_ms": sp[1]})
+    out["drops"] = drops
+    return out
+
+
 def rebase_clip(doc: dict, in_ms: int, out_ms: int) -> tuple[dict, list[dict]]:
     """(doc with the clip set to [in_ms, out_ms] and every clip-timeline item rebased, notes)."""
     c = Composition.model_validate(doc)
@@ -151,17 +182,7 @@ def rebase_clip(doc: dict, in_ms: int, out_ms: int) -> tuple[dict, list[dict]]:
                      "text": " ".join(w["w"] for w in words) if lost else seg["text"]})
     n["captions"]["segments"] = segs
 
-    ovs = []
-    for o in src["overlays"]:
-        s = _span(o["start_ms"], o["end_ms"], d, length)
-        # a sound effect has no "start partway" (it would play from its start, shifted)
-        if not s or (o["type"] == "sfx" and o["start_ms"] + d < 0):
-            _note(notes, "overlay", o["id"], "dropped")
-            continue
-        if s[2]:
-            _note(notes, "overlay", o["id"], "trimmed")
-        ovs.append({**o, "start_ms": s[0], "end_ms": s[1]})
-    n["overlays"] = ovs
+    n["overlays"] = _overlays(src["overlays"], d, length, notes)
 
     n["hooks"] = _hooks(src["hooks"], d, length, notes)
     n["variants"] = [{**v, "hooks": _hooks(v["hooks"], d, length, notes, v["id"])}
@@ -180,27 +201,26 @@ def rebase_clip(doc: dict, in_ms: int, out_ms: int) -> tuple[dict, list[dict]]:
         tracks.append({**t, "start_ms": max(0, st)})
     n["audio"]["tracks"] = tracks
 
-    m = src["audio"]["music"]
-    if m:
-        st = m["start_ms"] + d
-        n["audio"]["music"] = ({**m, "start_ms": st} if st >= 0 else
-                               {**m, "start_ms": 0,
-                                "source_offset_ms": m["source_offset_ms"] - st})
-        drops = []
-        for i, dr in enumerate(m.get("drops") or []):
-            sp = _span(dr["start_ms"], dr["end_ms"], d, length, 100)
-            if not sp:
-                _note(notes, "music", f"drop{i}", "dropped")
-                continue
-            if sp[2]:
-                _note(notes, "music", f"drop{i}", "trimmed")
-            drops.append({"start_ms": sp[0], "end_ms": sp[1]})
-        n["audio"]["music"]["drops"] = drops
+    if src["audio"]["music"]:
+        n["audio"]["music"] = _music(src["audio"]["music"], d, length, notes)
 
     lay = src["layout"]
     if lay.get("pov_cuts"):
         n["layout"] = {**lay, "pov_cuts": _pov_cuts(lay["pov_cuts"], src["clip"]["source_id"],
                                                     d, length, notes)}
+
+    # F7: a variant's own POV cuts, memes and music move like the Short's
+    for i, v in enumerate(src["variants"]):
+        vn: list[dict] = []
+        nv = n["variants"][i]
+        if (v.get("layout") or {}).get("pov_cuts"):
+            nv["layout"] = {**v["layout"], "pov_cuts": _pov_cuts(
+                v["layout"]["pov_cuts"], src["clip"]["source_id"], d, length, vn)}
+        if v.get("memes"):
+            nv["memes"] = _overlays(v["memes"], d, length, vn)
+        if v.get("music"):
+            nv["music"] = _music(v["music"], d, length, vn)
+        notes += [{**x, "variant": v["id"]} for x in vn]
 
     cover = src["publish"]["cover_ms"]
     if cover is not None:

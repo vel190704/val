@@ -566,8 +566,12 @@ def _start_variants(s: Session, run: PipelineRun, st: dict) -> Out:
         return Out("skipped", ["no edit yet"])
     out = _api(suggest_variants, run.project_id, s=s)
     vs = out["variants"]
+
+    def name(v: dict) -> str:  # F7: what it changes besides the hooks
+        ch = (out["why"].get(v.get("id")) or {}).get("changes")
+        return v.get("name", "") + (f" ({', '.join(ch)})" if ch else "")
     return Out(summary=[f"{len(vs)} variant(s) ({out['basis']}): add the ones you want in "
-                        "the Hooks step", *[v.get("name", "") for v in vs[:4]]])
+                        "the Hooks step", *[name(v) for v in vs[:4]]])
 
 
 def _start_render(s: Session, run: PipelineRun, st: dict) -> Out:

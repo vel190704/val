@@ -879,8 +879,9 @@ export interface Transition {
   style: "cut" | "flash" | "dip" | "zoom" | "whip";
 }
 /**
- * An alternative opening/hook treatment of the same Short (M6): rendering it swaps in these
- * hooks (and title text). Same clip, captions and overlays.
+ * An alternative version of the same Short (M6, F7): rendering it swaps in these hooks (and
+ * title text) and, when set, its own POV layout, music and memes. Same clip and captions; every
+ * other overlay is the Short's. Unset = the Short's own (`with_variant`).
  *
  * This interface was referenced by `Composition`'s JSON-Schema
  * via the `definition` "HookVariant".
@@ -888,6 +889,22 @@ export interface Transition {
 export interface HookVariant {
   hooks: Hooks1;
   id: string;
+  /**
+   * F7: None = the Short's layout (POV, cuts)
+   */
+  layout: Layout1 | null;
+  /**
+   * F7: None = the Short's memes; a list replaces them ([] = no memes)
+   */
+  memes: Meme[] | null;
+  /**
+   * F7: the music when music_mode is set
+   */
+  music: Music | null;
+  /**
+   * F7: keep = the Short's music, set = `music`, off = no music
+   */
+  music_mode: "keep" | "set" | "off";
   name: string;
   /**
    * None = keep the Short's title bar text
@@ -908,6 +925,21 @@ export interface Hooks1 {
   loop_ending: LoopEnding;
   replays: Replay[];
   speed_ramps: SpeedRamp[];
+}
+/**
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "Layout".
+ */
+export interface Layout1 {
+  blur_fill: BlurFillParams;
+  crop: CropParams;
+  dual: DualPov;
+  hud: HudRemix;
+  /**
+   * mid-clip POV switches for single-POV layouts
+   */
+  pov_cuts: PovCut[];
+  type: "center_crop" | "blurred_fill" | "hud_remix" | "dual_pov";
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema
@@ -1075,21 +1107,6 @@ export interface Intro1 {
   duration_ms: number;
   style: "none" | "player_cards" | "title_slam";
   text: string | null;
-}
-/**
- * This interface was referenced by `Composition`'s JSON-Schema
- * via the `definition` "Layout".
- */
-export interface Layout1 {
-  blur_fill: BlurFillParams;
-  crop: CropParams;
-  dual: DualPov;
-  hud: HudRemix;
-  /**
-   * mid-clip POV switches for single-POV layouts
-   */
-  pov_cuts: PovCut[];
-  type: "center_crop" | "blurred_fill" | "hud_remix" | "dual_pov";
 }
 /**
  * Cross-fade the last moment into the first frame so the Short loops seamlessly.

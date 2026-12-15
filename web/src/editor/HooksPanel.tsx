@@ -11,7 +11,7 @@ const uid = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;
 
 /** Hook tools: cold open, freeze frames, replays, speed ramps, zoom punches, loop ending.
  * All times are clip times; "at playhead" converts from the preview's output time. */
-export function HooksPanel({ comp, update, playheadMs, seek, projectId, flush }: { comp: Composition; update: Update; playheadMs: () => number; seek: (clipMs: number) => void; projectId: string; flush: () => Promise<void> }) {
+export function HooksPanel({ comp, update, playheadMs, seek, projectId, flush, replace }: { comp: Composition; update: Update; playheadMs: () => number; seek: (clipMs: number) => void; projectId: string; flush: () => Promise<void>; replace: (c: Composition) => void }) {
   const h = comp.hooks;
   const clip = comp.clip.out_ms - comp.clip.in_ms;
   const at = () => Math.max(0, Math.min(clip - 1, playheadMs()));
@@ -165,7 +165,7 @@ export function HooksPanel({ comp, update, playheadMs, seek, projectId, flush }:
           onChange={(v) => update((c) => ((c.hooks.loop_ending.crossfade_ms = v), c))} fmt={(v) => `${v} ms`} />
       )}
       <TransitionsSection comp={comp} update={update} />
-      <VariantsSection comp={comp} update={update} projectId={projectId} />
+      <VariantsSection comp={comp} update={update} projectId={projectId} flush={flush} replace={replace} />
     </div>
   );
 }

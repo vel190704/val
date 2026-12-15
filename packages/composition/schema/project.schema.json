@@ -977,7 +977,7 @@
     },
     "HookVariant": {
       "additionalProperties": false,
-      "description": "An alternative opening/hook treatment of the same Short (M6): rendering it swaps in these\nhooks (and title text). Same clip, captions and overlays.",
+      "description": "An alternative version of the same Short (M6, F7): rendering it swaps in these hooks (and\ntitle text) and, when set, its own POV layout, music and memes. Same clip and captions; every\nother overlay is the Short's. Unset = the Short's own (`with_variant`).",
       "properties": {
         "hooks": {
           "$ref": "#/$defs/Hooks"
@@ -985,6 +985,55 @@
         "id": {
           "maxLength": 128,
           "minLength": 1,
+          "type": "string"
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Layout"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "F7: None = the Short's layout (POV, cuts)"
+        },
+        "memes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Meme"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "F7: None = the Short's memes; a list replaces them ([] = no memes)"
+        },
+        "music": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Music"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "F7: the music when music_mode is set"
+        },
+        "music_mode": {
+          "default": "keep",
+          "description": "F7: keep = the Short's music, set = `music`, off = no music",
+          "enum": [
+            "keep",
+            "set",
+            "off"
+          ],
           "type": "string"
         },
         "name": {
@@ -1009,7 +1058,11 @@
         "id",
         "name",
         "hooks",
-        "title_text"
+        "title_text",
+        "layout",
+        "music_mode",
+        "music",
+        "memes"
       ],
       "title": "HookVariant",
       "type": "object"

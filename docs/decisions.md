@@ -1373,3 +1373,39 @@ Proxies, renders, exports, copied sources, the library, models and referenced or
 - worker heartbeat notes;
 - render health;
 - the overview / report / cleanup API without leaking a set API key or a token in an error.
+
+## D-066 — F7 finished: variants with their own POV, music and memes; promote (2026-12-15)
+
+Until now a variant (M6, G5) changed only the hooks and the title. F7 asked for variants that differ in POV, music and memes too, and for a way to make one of them the main edit.
+
+**Schema.** `HookVariant` gets four optional fields. Unset means "the Short's own", so existing project.json files are unchanged.
+- `layout`: a whole `Layout` (POV cuts, dual POV, crops). `None` = the Short's layout.
+- `music_mode`: `keep` | `set` | `off`, with `music` set only for `set`. Three states because "no music" and "the Short's music" are both real choices.
+- `memes`: `None` = the Short's memes; a list (`[]` included) replaces the Short's meme overlays only. Every other overlay (chat cards, zooms, callouts, blur, SFX) stays. The new memes go where the first old one was, so a round trip keeps the order.
+- `Composition.with_variant` applies them. That is the render path, so render = what the variant says.
+- A variant that changes any of these is validated as rendered: the applied composition goes through the full `Composition` validation (sources, POV cut rules, dual second POV, unique overlay ids). `validate_for_project` also checks that its music / meme assets exist.
+
+**Rebase.** A variant's own POV cuts, memes and music (start + drops) move with the clip exactly like the Short's. This is `rebase.py` ↔ `rebase.ts`, both refactored to shared `_overlays` / `_music` helpers. Notes carry `variant`, and `rebase.cases.json` has a variant with all three.
+
+**Suggestions** (`variants.dress`, called from `from_evidence`). Only from what exists:
+- *POV*: the F4 recommendation for this clip. The story's hooks are told from the recommended layout: "Both POVs" for dual, "<name> POV" for a teammate throughout, "POV switches" for F4b's suggested cuts on a single-POV layout. There is a variant only when the recommendation differs from the current layout. It is validated first (a suggestion that would break the 2.5 s piece rule is left out with a note). Its reasons are the recommendation's, and its evidence ids are the personal / unique evidence it rests on. It goes right after the story.
+- *Music*:
+  - cinematic gets a track for the mood the evidence supports (`audio_suggest.short_mood`);
+  - comedy gets a comedic one;
+  - the ranking is F6's (`rank_music`, factored out): licensed tracks only, repeats across Shorts ranked lower, never the track already on the Short;
+  - an analysed track starts so a beat lands on the payoff, measured through the variant's own edit list;
+  - minimal turns the music off when the Short has some.
+- *Memes*: comedy gets the best F5 meme for the moment (licence gate, repeats, spacing, never over an existing meme), added to the Short's own memes. Cinematic and minimal have none when the Short has some.
+- No library or no evidence → hooks-only variants, as before.
+- Duplicates are now judged on hooks + POV + music + memes, so a POV variant with the story's hooks is not "the same as the story".
+- `why[id].changes` lists what each variant changes. The pipeline's variants step shows it.
+
+**Promote** (`Composition.promote`, `POST /projects/{id}/variants/{vid}/promote`).
+- The variant's hooks, title, POV, music and memes become the main edit. The other variants stay.
+- The edit before is saved as a version labelled "before promoting variant “X”". By default (`keep_previous`) it is also kept as the variant "Previous main", with its layout, music (or off) and memes spelled out, so promoting that one restores the edit exactly. Tested as a round trip.
+- With 6 variants, "Previous main" takes the promoted one's slot.
+- `base_hash` guards against promoting over an edit that changed since.
+- The result is validated for the project before saving.
+- Web: *promote* asks first and says what will change and how to go back. Variants show what they change ("POV: both (picture-in-picture …)", "own music", "no memes"); `variantChoice.ts` is pure and tested.
+
+**Not done.** The Variants list still edits only a variant's hooks in place (*edit* / *save from above*). To change a variant's POV or music by hand: promote it, edit, and promote "Previous main" back (or keep both).
