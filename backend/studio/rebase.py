@@ -140,6 +140,12 @@ def _music(m: dict, d: int, length: int, notes: list) -> dict:
     st = m["start_ms"] + d
     out = ({**m, "start_ms": st} if st >= 0 else
            {**m, "start_ms": 0, "source_offset_ms": m["source_offset_ms"] - st})
+    if m.get("end_ms") is not None:  # D-068: the end stays on its moment of the gameplay;
+        end = m["end_ms"] + d  # one at or before the (new) start would silence it: it goes
+        if end <= out["start_ms"]:
+            _note(notes, "music", "end", "dropped")
+            end = None
+        out["end_ms"] = end
     drops = []
     for i, dr in enumerate(m.get("drops") or []):
         sp = _span(dr["start_ms"], dr["end_ms"], d, length, 100)

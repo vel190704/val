@@ -93,6 +93,13 @@ function rebaseMusic(m: Music, d: number, len: number, notes: RebaseNote[]): Mus
   const st = m.start_ms + d;
   // before the clip: skip that much of the file instead, so the music stays on the same moment
   const out: Music = st >= 0 ? { ...m, start_ms: st } : { ...m, start_ms: 0, source_offset_ms: m.source_offset_ms - st };
+  if (m.end_ms != null) {
+    // D-068: the end stays on its moment of the gameplay; one at or before the (new) start would
+    // silence the music: it goes (the music plays to the end), with a note
+    let end: number | null = m.end_ms + d;
+    if (end <= out.start_ms) { notes.push({ what: "music", id: "end", action: "dropped" }); end = null; }
+    out.end_ms = end;
+  }
   // F6 drops are clip time (like overlays): shifted, trimmed to the clip, gone under 100 ms
   const drops: { start_ms: number; end_ms: number }[] = [];
   (m.drops ?? []).forEach((dr, i) => {

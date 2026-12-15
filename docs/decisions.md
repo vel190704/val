@@ -1460,6 +1460,22 @@ D-067 let a variant pick a POV and a track from its row. D-068 makes a variant a
 
 It also checks that the variant's preview payload has its music, level and meme asset and the Short's doesn't.
 
+**Music end time** (`audio.music.end_ms`, separate commit; for the Short and for a variant's own track). The Music step names every clock it shows:
+
+| Field | Clock | Meaning |
+|---|---|---|
+| `start_ms` — *Starts in the Short at* | clip time | where the music comes in |
+| `source_offset_ms` — *Start into the music file* | file time | how far into the file it starts playing |
+| `end_ms` — *Stops* | clip time | where it stops; `null` = *end of the Short* |
+| `fade_in_ms` / `fade_out_ms` | lengths | the fade-in starts at `start_ms`; the fade-out **ends** at `end_ms` (or at the Short's end) |
+| `drops[]` | clip time | silences inside the music |
+
+- `end_ms` must be after `start_ms` (schema). Like an sfx's end it goes through the edit list with `mapTime(end, "end")` (`timeline.music_span` ↔ `musicSpan`, pinned in `timeline.cases.json`): a freeze or replay before it pushes it later.
+- Absent = exactly the old behaviour: the mix graph is byte-identical (`test_without_an_end_the_mix_is_exactly_as_before`), and the fade-out still ends with the Short.
+- Render: the music `MixTrack` gets `length_ms = end − start` (output time) and `fade_out_end_ms`, so `afade=out` sits on its last `fade_out_ms` and then it is padded silent. Preview: the payload's `endMs` bounds the music `<Audio>` the same way as an sfx's end.
+- Rebase moves `end_ms` with the clip; an end at or before the new start becomes `null` with a "dropped" note (`rebase.cases.json`, both languages).
+- Measured with ffmpeg on the rendered mix: silent before the start, playing, fading in the last second, silent (< −80 dB) from the end to the Short's end.
+
 **Limits.**
 - In variant mode the Audio step still shows the source-track gains; changing one is refused with the message above rather than hidden.
 - The preview does not play music fades (as before D-068); the render does.

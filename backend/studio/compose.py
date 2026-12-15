@@ -221,7 +221,7 @@ def preview_payload(s: Session, c: Composition) -> dict:  # noqa: C901
         vol = c.audio.ducking.music_gain_normal if c.audio.ducking.enabled else 1.0
         audio.append({"id": "music", "src": asset_url(s, m.asset_id), "volume": vol,
                       "seekMs": m.source_offset_ms, "startMs": m.start_ms, "source": False,
-                      "loop": m.loop})
+                      "loop": m.loop, "endMs": m.end_ms})  # D-068: clip time, like an sfx end
     assets: dict[str, dict] = {}
     for o in c.overlays:
         if o.type in ("meme", "sfx") and o.asset_id:

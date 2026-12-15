@@ -79,6 +79,10 @@ export interface Music {
    */
   drops: MusicDrop[];
   /**
+   * D-068: clip time where the music stops (its fade-out ends here); None = it plays to the end of the Short
+   */
+  end_ms: number | null;
+  /**
    * integer milliseconds
    */
   fade_in_ms: number;

@@ -9,7 +9,13 @@ import pytest
 from pydantic import ValidationError
 
 from studio.schema.project import Composition
-from studio.timeline import build_edit_list, mapped_composition, switch_times, transition_sfx
+from studio.timeline import (
+    build_edit_list,
+    mapped_composition,
+    music_span,
+    switch_times,
+    transition_sfx,
+)
 
 CASES = Path(__file__).resolve().parents[2] / "packages/composition/src/timeline.cases.json"
 MAP_POINTS = [0, 500, 1000, 2000, 2500, 3000, 4000, 6000, 9999, 10000]
@@ -36,6 +42,12 @@ def comp(hooks: dict) -> Composition:
         "clip": {"source_id": "s", "in_ms": 1000, "out_ms": 11000}, "hooks": hooks})
 
 
+def music_comp(hooks: dict) -> Composition:
+    d = comp(hooks).model_dump(mode="json")
+    d["audio"]["music"] = {"path": "m.m4a", "start_ms": 1500, "end_ms": 7200}
+    return Composition.model_validate(d)
+
+
 def compute() -> list[dict]:
     out = []
     for name, hooks in HOOKS.items():
@@ -45,7 +57,9 @@ def compute() -> list[dict]:
             "map": [[t, side, el.map(t, side)] for t in MAP_POINTS for side in ("start", "end")],
             # E1: transition switch points + whoosh (start, length) for an odd 261 ms transition
             "switches": switch_times(el),
-            "whoosh_261": [list(x) for x in transition_sfx(switch_times(el), 261)]})
+            "whoosh_261": [list(x) for x in transition_sfx(switch_times(el), 261)],
+            # D-068: music from 1500 to 7200 ms (clip time) in output time
+            "music_span": list(music_span(music_comp(hooks), el))})
     return out
 
 

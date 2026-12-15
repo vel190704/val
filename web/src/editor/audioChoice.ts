@@ -46,7 +46,7 @@ export function applyAudio(c: Composition, s: AudioSuggestion, confirmed = false
       out.audio.music = {
         asset_id: d.asset_id as string, path: null, start_ms: 0, source_offset_ms: (d.source_offset_ms as number) ?? 0, loop: true,
         fade_in_ms: 500, fade_out_ms: 1500, licence_note: s.licence, bpm: (d.bpm as number | null) ?? null,
-        beat_offset_ms: d.bpm ? ((d.beat_offset_ms as number | null) ?? 0) : null, drops: m?.drops ?? [],
+        beat_offset_ms: d.bpm ? ((d.beat_offset_ms as number | null) ?? 0) : null, drops: m?.drops ?? [], end_ms: m?.end_ms ?? null,
       };
       break;
     case "align":

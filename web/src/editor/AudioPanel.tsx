@@ -46,7 +46,7 @@ export function AudioPanel({
       update((c) => {
         c.audio.music = {
           asset_id: id, path: null, start_ms: 0, source_offset_ms: 0, loop: true,
-          fade_in_ms: 500, fade_out_ms: 1500, licence_note: null, bpm: null, beat_offset_ms: null, drops: c.audio.music?.drops ?? [],
+          fade_in_ms: 500, fade_out_ms: 1500, licence_note: null, bpm: null, beat_offset_ms: null, drops: c.audio.music?.drops ?? [], end_ms: c.audio.music?.end_ms ?? null,
         };
         return c;
       });

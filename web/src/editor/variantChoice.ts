@@ -149,7 +149,7 @@ export function setVariantMusic(v: HookVariant, c: Composition, value: string, l
   const m: Music = {
     asset_id: it.id, path: null, start_ms: 0, source_offset_ms: 0, loop: true, fade_in_ms: 500, fade_out_ms: 1500,
     licence_note: [it.licence, it.attribution].filter(Boolean).join(" · ") || null,
-    bpm: it.bpm || null, beat_offset_ms: it.bpm ? it.beat_offset_ms ?? 0 : null, drops: [],
+    bpm: it.bpm || null, beat_offset_ms: it.bpm ? it.beat_offset_ms ?? 0 : null, drops: [], end_ms: null,
   };
   return { ...v, music_mode: "set", music: m };
 }

@@ -141,7 +141,8 @@
        "start_ms": 4000,
        "end_ms": 4500
       }
-     ]
+     ],
+     "end_ms": null
     },
     "ducking": {
      "enabled": true,
@@ -416,7 +417,8 @@
         "start_ms": 7000,
         "end_ms": 7600
        }
-      ]
+      ],
+      "end_ms": null
      },
      "memes": [
       {
@@ -686,7 +688,8 @@
        "start_ms": 4000,
        "end_ms": 4500
       }
-     ]
+     ],
+     "end_ms": null
     },
     "ducking": {
      "enabled": true,
@@ -992,7 +995,8 @@
        "start_ms": 4000,
        "end_ms": 4500
       }
-     ]
+     ],
+     "end_ms": null
     },
     "ducking": {
      "enabled": true,
@@ -1267,7 +1271,8 @@
         "start_ms": 7000,
         "end_ms": 7600
        }
-      ]
+      ],
+      "end_ms": null
      },
      "memes": [
       {
@@ -1537,7 +1542,8 @@
        "start_ms": 4000,
        "end_ms": 4500
       }
-     ]
+     ],
+     "end_ms": null
     },
     "ducking": {
      "enabled": true,
@@ -1843,7 +1849,8 @@
        "start_ms": 4000,
        "end_ms": 4500
       }
-     ]
+     ],
+     "end_ms": null
     },
     "ducking": {
      "enabled": true,
@@ -2118,7 +2125,8 @@
         "start_ms": 7000,
         "end_ms": 7600
        }
-      ]
+      ],
+      "end_ms": null
      },
      "memes": [
       {
@@ -2388,7 +2396,8 @@
        "start_ms": 7000,
        "end_ms": 7600
       }
-     ]
+     ],
+     "end_ms": null
     },
     "ducking": {
      "enabled": false,
@@ -2688,7 +2697,8 @@
        "start_ms": 4000,
        "end_ms": 4500
       }
-     ]
+     ],
+     "end_ms": null
     },
     "ducking": {
      "enabled": true,
@@ -2963,7 +2973,8 @@
         "start_ms": 7000,
         "end_ms": 7600
        }
-      ]
+      ],
+      "end_ms": null
      },
      "memes": [
       {
@@ -3492,7 +3503,8 @@
        "start_ms": 4000,
        "end_ms": 4500
       }
-     ]
+     ],
+     "end_ms": null
     },
     "ducking": {
      "enabled": true,
@@ -3767,7 +3779,8 @@
         "start_ms": 7000,
         "end_ms": 7600
        }
-      ]
+      ],
+      "end_ms": null
      },
      "memes": [
       {
@@ -4037,7 +4050,8 @@
        "start_ms": 4000,
        "end_ms": 4500
       }
-     ]
+     ],
+     "end_ms": null
     },
     "ducking": {
      "enabled": false,
@@ -4343,7 +4357,8 @@
        "start_ms": 4000,
        "end_ms": 4500
       }
-     ]
+     ],
+     "end_ms": null
     },
     "ducking": {
      "enabled": true,
@@ -4588,7 +4603,8 @@
         "start_ms": 7000,
         "end_ms": 7600
        }
-      ]
+      ],
+      "end_ms": null
      },
      "memes": [
       {
@@ -4858,7 +4874,8 @@
        "start_ms": 7000,
        "end_ms": 7600
       }
-     ]
+     ],
+     "end_ms": null
     },
     "ducking": {
      "enabled": false,

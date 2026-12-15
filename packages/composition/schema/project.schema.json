@@ -1692,6 +1692,20 @@
           },
           "type": "array"
         },
+        "end_ms": {
+          "anyOf": [
+            {
+              "description": "integer milliseconds",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "D-068: clip time where the music stops (its fade-out ends here); None = it plays to the end of the Short"
+        },
         "fade_in_ms": {
           "default": 500,
           "description": "integer milliseconds",
@@ -1754,7 +1768,8 @@
         "licence_note",
         "bpm",
         "beat_offset_ms",
-        "drops"
+        "drops",
+        "end_ms"
       ],
       "title": "Music",
       "type": "object"

@@ -28,6 +28,16 @@ test("unmapTime inverts mapTime on main pieces", async () => {
   }
 });
 
+test("D-068: the music's start / end map like timeline.py::music_span", async () => {
+  const { musicSpan } = await import("./timeline.ts");
+  for (const c of cases) {
+    const el = buildEditList(c.hooks, c.clip_ms);
+    const m = (end: number | null) => ({ audio: { music: { start_ms: 1500, end_ms: end } } }) as never;
+    assert.deepEqual(musicSpan(m(7200), el), c.music_span, c.name);
+    assert.deepEqual(musicSpan(m(null), el), [c.music_span[0], null], c.name);
+  }
+});
+
 test("music drops map through the main pass like timeline.py::music_drop_ranges", async () => {
   const { SAMPLE } = await import("./sample.ts");
   const { musicDropRanges } = await import("./timeline.ts");

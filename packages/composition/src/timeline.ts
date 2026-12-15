@@ -88,6 +88,16 @@ export const replayKey = (p: Pick<Piece, "source_id" | "src_start_ms" | "src_end
 /** G2: a replay piece shown from another recording than the clip's */
 export const isAltReplay = (p: Piece, clipSourceId: string) => p.kind === "replay" && !!p.source_id && p.source_id !== clipSourceId;
 
+/** D-068: output [start, end] of the music; end null = to the end of the Short. Both are clip
+ * times mapped like an overlay's (mirrors timeline.py::music_span; the preview gets the same
+ * through the payload's startMs / endMs). */
+export function musicSpan(c: Pick<Composition, "audio">, el: EditList): [number, number | null] {
+  const m = c.audio.music;
+  if (!m) return [0, null];
+  const a = mapTime(el, m.start_ms);
+  return [a, m.end_ms == null ? null : Math.max(a + 1, mapTime(el, m.end_ms, "end"))];
+}
+
 /** F6: output ranges where the music is silent (mirrors timeline.py::music_drop_ranges). */
 export function musicDropRanges(c: Composition, el: EditList): [number, number][] {
   return (c.audio.music?.drops ?? [])
