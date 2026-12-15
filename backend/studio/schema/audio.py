@@ -69,11 +69,17 @@ class Music(Strict):
     bpm: float | None = Field(None, ge=0, le=400, description="from the beat analysis (C)")
     beat_offset_ms: Ms | None = Field(None, description="file time of the first beat")
     drops: list[MusicDrop] = Field(default_factory=list, description="F6: music silent here")
+    end_ms: Ms | None = Field(
+        None, description="D-068: clip time where the music stops (its fade-out ends here); "
+        "None = it plays to the end of the Short")
 
     @model_validator(mode="after")
     def _ref(self) -> Music:
         if self.asset_id is None and self.path is None:
             raise ValueError("music needs asset_id or path")
+        if self.end_ms is not None and self.end_ms <= self.start_ms:
+            raise ValueError(f"music end ({self.end_ms} ms) must be after its start "
+                             f"({self.start_ms} ms)")
         return self
 
 

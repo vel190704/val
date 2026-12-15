@@ -1408,4 +1408,77 @@ Until now a variant (M6, G5) changed only the hooks and the title. F7 asked for 
 - The result is validated for the project before saving.
 - Web: *promote* asks first and says what will change and how to go back. Variants show what they change ("POV: both (picture-in-picture …)", "own music", "no memes"); `variantChoice.ts` is pure and tested.
 
-**Not done.** The Variants list still edits only a variant's hooks in place (*edit* / *save from above*). To change a variant's POV or music by hand: promote it, edit, and promote "Previous main" back (or keep both).
+**Not done here** (done in D-067 for POV and music): the Variants list edited only a variant's hooks in place.
+
+## D-067 — Variants: POV and music edited directly (2026-12-15)
+
+D-066 left a variant's POV and music editable only by promoting it. Each variant row now has **POV & music**, which opens two selects. A change is one `update()` (one undo step) on that variant only; the Short is untouched.
+- **POV**: same as the Short · copy the layout above (whatever the Layout step has: switches, dual, crops) · your POV only · a teammate throughout · both POVs stacked / picture-in-picture with a teammate. A variant with its own switches shows them as "its own N switches".
+  - Only the POV part changes: crops, labels and HUD panels come from the variant's layout, or the Short's.
+  - "A teammate throughout" is disabled with the reason when the clip is too short for a POV piece (`povCutProblems`, the schema's own rule).
+- **Music**: same as the Short · copy the music above (track, timing, drops) · no music · any library track (licence shown, carried into `licence_note`).
+  - A library track starts at the file's beginning with its analysed beat grid.
+  - Picking the Short's own track keeps its timing and drops. Beat-aligning a different track stays in the Audio step (promote, align, promote back).
+- Pure and tested: `variantChoice.ts` (`povOptions / povValue / setVariantPov`, `musicOptions / musicValue / setVariantMusic`). The server validates the result as rendered (D-066).
+- Tags and the promote dialog use the editor's POV names (`povName`).
+
+Still promote-only: a variant's memes.
+
+## D-068 — Variants edited on their own: memes, music, levels, and a music end time (2026-12-15)
+
+D-067 let a variant pick a POV and a track from its row. D-068 makes a variant a complete version: everything it owns can be edited, previewed and rendered without promoting it, and the Short never changes.
+
+**What a variant owns.**
+- Hooks, title text, `layout` (POV), `music_mode` / `music`, `memes`.
+- New: `ducking`, the music level / ducking settings. `None` inherits the Short's settings; set, it replaces them as a whole.
+- Everything else (captions, roster, chat cards, zooms, callouts, blur, SFX, source tracks, loudness, branding, intro / outro, transition) is the Short's.
+
+**One definition in two languages.**
+- `packages/composition/src/variant.ts::withVariant` = `Composition.with_variant`.
+- `variant.cases.json`, written by `tests/test_variant_parity.py`, pins both on variants with nothing / a title / everything / music off / levels only, and on a Short without memes.
+
+**Edit this variant** (web).
+- *edit variant* in the Variants list, or the *Editing* selector under the preview, puts the editor on a variant:
+  - the preview shows the variant as it renders (`withVariant`); the preview payload is fetched with `?variant_id=`, so music, levels and assets only that variant uses are loaded;
+  - Hooks, Layout, Memes and Audio are the existing panels, unchanged;
+  - their `update` goes through `writeVariantEdit(short, id, edited)`, which writes what changed into that variant only (memes as a list, music as `set` / `off`, levels, POV, hooks, title).
+- It refuses, with a message, any change to something the variant doesn't own (a source track's gain, a chat card, loudness…). The Short and the other variants stay as they are.
+- Each edit is one `update()`, so undo / redo work as everywhere else.
+- Steps that only edit the Short are disabled while a variant is being edited.
+- Server-side helpers answer for the variant with `?variant_id=`: meme suggestions (spacing against the variant's memes), audio suggestions (the beat on the payoff through the variant's own edit list, F6's ranking and `align_offset`, no second beat detector), and music analysis (the variant's track).
+- *Use the Short's: memes / music / music levels / POV / title* sets that part back to inherited.
+- Licence notes are kept on copy, and the Music step now fills `licence_note` from the library item (licence · attribution) when a track is picked.
+
+**Promote** carries `ducking` both ways. "Previous main" now holds the Short's levels too, so promoting it back restores hooks, POV, music (licence included), levels and title exactly. The renderer draws one layer per overlay type, so the overlay order that matters (within each type) is kept exactly. Memes that were interleaved with other overlays in the list come back grouped where the first one was, which renders the same (tested).
+
+**Verified on renders.** `test_variant_music_renders_as_set_and_never_leaks` renders the Short and three variants through the worker and measures them with ffmpeg band-pass RMS:
+- the variant's track starts at its source offset: the file's first 2 s, a 3000 Hz tone, isn't heard; 1500 Hz is;
+- its drop is silent, at least 25 dB under the music, the AAC floor;
+- the music returns after the drop;
+- 0.9 vs 0.3 music level differ by 9.5 ± 2 dB, measured against the game tone in the same file;
+- the Short and a hooks-only variant have no trace of the track.
+
+It also checks that the variant's preview payload has its music, level and meme asset and the Short's doesn't.
+
+**Music end time** (`audio.music.end_ms`, separate commit; for the Short and for a variant's own track). The Music step names every clock it shows:
+
+| Field | Clock | Meaning |
+|---|---|---|
+| `start_ms` — *Starts in the Short at* | clip time | where the music comes in |
+| `source_offset_ms` — *Start into the music file* | file time | how far into the file it starts playing |
+| `end_ms` — *Stops* | clip time | where it stops; `null` = *end of the Short* |
+| `fade_in_ms` / `fade_out_ms` | lengths | the fade-in starts at `start_ms`; the fade-out **ends** at `end_ms` (or at the Short's end) |
+| `drops[]` | clip time | silences inside the music |
+
+- `end_ms` must be after `start_ms` (schema). Like an sfx's end it goes through the edit list with `mapTime(end, "end")` (`timeline.music_span` ↔ `musicSpan`, pinned in `timeline.cases.json`): a freeze or replay before it pushes it later.
+- Absent = exactly the old behaviour: the mix graph is byte-identical (`test_without_an_end_the_mix_is_exactly_as_before`), and the fade-out still ends with the Short.
+- Render: the music `MixTrack` gets `length_ms = end − start` (output time) and `fade_out_end_ms`, so `afade=out` sits on its last `fade_out_ms` and then it is padded silent. Preview: the payload's `endMs` bounds the music `<Audio>` the same way as an sfx's end.
+- Rebase moves `end_ms` with the clip; an end at or before the new start becomes `null` with a "dropped" note (`rebase.cases.json`, both languages).
+- Measured with ffmpeg on the rendered mix: silent before the start, playing, fading in the last second, silent (< −80 dB) from the end to the Short's end.
+
+**Known limitations.**
+- Variant Audio mode still shows the source-track controls (game / voice / mic gains). A variant can't own them, so changing one is refused with the message above. They aren't hidden or disabled.
+- The preview does not play music fades (fade-in, fade-out, the fade to an end time; as before D-068). The render does, so a fade is heard only in a rendered file.
+- Promotion can group interleaved memes. If the Short's overlay list mixes memes with other overlay types, the memes come back together where the first one was, after a promote and its "Previous main" restore. The rendered output is unchanged, because the renderer draws one layer per overlay type and the order within each type is kept (`test_variant_parity.py` promote round trip).
+
+**Test fixture (found while monitoring the PR).** `test_encode_peak_safe_single_pass_when_fine` failed intermittently in CI. `speech_720p30_3a.mkv`'s game track came from an unseeded `anoisesrc`, so every fixture generation made different noise. With the mix limited to exactly −1 dBTP, 6 of 16 realisations measured −0.9 / −0.8 dBTP after AAC. That's over the 0.05 dB tolerance, so `encode_peak_safe` correctly took a second pass (ending at −1.3 dBTP) and the single-pass assertion failed. The noise is now seeded (`speech_fixture.NOISE_SEED`, audio bit-identical across generations). The test asserts the premise (one encode lands within the target) separately from the code under test. The tolerance, ceiling and pass assertions are unchanged.

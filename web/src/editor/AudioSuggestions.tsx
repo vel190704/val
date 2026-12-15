@@ -3,6 +3,7 @@ import type { Composition } from "@studio/composition";
 import { useState } from "react";
 import { api, fmtMs } from "../api";
 import { applyAudio, canApply, isApplied, removeDrop, type AudioResponse, type AudioSuggestion } from "./audioChoice";
+import { useVariantQuery } from "./variantMode";
 
 type Update = (fn: (c: Composition) => Composition) => void;
 const KIND: Record<AudioSuggestion["kind"], string> = {
@@ -13,12 +14,13 @@ export function AudioSuggestions({ comp, update, projectId, flush, seek, seekOut
   comp: Composition; update: Update; projectId: string; flush: () => Promise<void>;
   seek: (clipMs: number) => void; seekOut: (outMs: number) => void;
 }) {
+  const vq = useVariantQuery();
   const [res, setRes] = useState<AudioResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const run = async () => {
     setBusy(true); setErr(null);
-    try { await flush(); setRes(await api.post<AudioResponse>(`/projects/${projectId}/audio/recommend`, {})); }
+    try { await flush(); setRes(await api.post<AudioResponse>(`/projects/${projectId}/audio/recommend${vq}`, {})); }
     catch (e) { setErr(String(e)); } finally { setBusy(false); }
   };
   const apply = async (s: AudioSuggestion) => {

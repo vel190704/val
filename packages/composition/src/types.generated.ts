@@ -79,6 +79,10 @@ export interface Music {
    */
   drops: MusicDrop[];
   /**
+   * D-068: clip time where the music stops (its fade-out ends here); None = it plays to the end of the Short
+   */
+  end_ms: number | null;
+  /**
    * integer milliseconds
    */
   fade_in_ms: number;
@@ -887,6 +891,10 @@ export interface Transition {
  * via the `definition` "HookVariant".
  */
 export interface HookVariant {
+  /**
+   * D-068: None = the Short's music levels / ducking; set = these instead
+   */
+  ducking: Ducking1 | null;
   hooks: Hooks1;
   id: string;
   /**
@@ -910,6 +918,21 @@ export interface HookVariant {
    * None = keep the Short's title bar text
    */
   title_text: string | null;
+}
+/**
+ * This interface was referenced by `Composition`'s JSON-Schema
+ * via the `definition` "Ducking".
+ */
+export interface Ducking1 {
+  attack_ms: number;
+  /**
+   * track kinds or labels whose signal ducks the music
+   */
+  duck_under: string[];
+  enabled: boolean;
+  music_gain_ducked: number;
+  music_gain_normal: number;
+  release_ms: number;
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema
@@ -1058,21 +1081,6 @@ export interface DualPov1 {
    * top_bottom: teammate on top; pip: teammate full
    */
   swap: boolean;
-}
-/**
- * This interface was referenced by `Composition`'s JSON-Schema
- * via the `definition` "Ducking".
- */
-export interface Ducking1 {
-  attack_ms: number;
-  /**
-   * track kinds or labels whose signal ducks the music
-   */
-  duck_under: string[];
-  enabled: boolean;
-  music_gain_ducked: number;
-  music_gain_normal: number;
-  release_ms: number;
 }
 /**
  * This interface was referenced by `Composition`'s JSON-Schema

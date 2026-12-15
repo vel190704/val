@@ -193,7 +193,8 @@
        "start_ms": 5000,
        "end_ms": 6000
       }
-     ]
+     ],
+     "end_ms": 9600
     },
     "ducking": {
      "enabled": true,
@@ -457,7 +458,8 @@
      "layout": null,
      "music_mode": "keep",
      "music": null,
-     "memes": null
+     "memes": null,
+     "ducking": null
     },
     {
      "id": "v2",
@@ -569,7 +571,8 @@
         "start_ms": 8000,
         "end_ms": 9900
        }
-      ]
+      ],
+      "end_ms": 1400
      },
      "memes": [
       {
@@ -587,7 +590,8 @@
        "motion": "none",
        "muted": true
       }
-     ]
+     ],
+     "ducking": null
     }
    ],
    "title_bar": {
@@ -825,7 +829,8 @@
        "start_ms": 4633,
        "end_ms": 5633
       }
-     ]
+     ],
+     "end_ms": 9233
     },
     "ducking": {
      "enabled": true,
@@ -1060,7 +1065,8 @@
      "layout": null,
      "music_mode": "keep",
      "music": null,
-     "memes": null
+     "memes": null,
+     "ducking": null
     },
     {
      "id": "v2",
@@ -1172,7 +1178,8 @@
         "start_ms": 7633,
         "end_ms": 9533
        }
-      ]
+      ],
+      "end_ms": 1033
      },
      "memes": [
       {
@@ -1190,7 +1197,8 @@
        "motion": "none",
        "muted": true
       }
-     ]
+     ],
+     "ducking": null
     }
    ],
    "title_bar": {
@@ -1481,7 +1489,8 @@
        "start_ms": 5000,
        "end_ms": 6000
       }
-     ]
+     ],
+     "end_ms": 9600
     },
     "ducking": {
      "enabled": true,
@@ -1745,7 +1754,8 @@
      "layout": null,
      "music_mode": "keep",
      "music": null,
-     "memes": null
+     "memes": null,
+     "ducking": null
     },
     {
      "id": "v2",
@@ -1857,7 +1867,8 @@
         "start_ms": 8000,
         "end_ms": 9900
        }
-      ]
+      ],
+      "end_ms": 1400
      },
      "memes": [
       {
@@ -1875,7 +1886,8 @@
        "motion": "none",
        "muted": true
       }
-     ]
+     ],
+     "ducking": null
     }
    ],
    "title_bar": {
@@ -2113,7 +2125,8 @@
        "start_ms": 5500,
        "end_ms": 6500
       }
-     ]
+     ],
+     "end_ms": 10100
     },
     "ducking": {
      "enabled": true,
@@ -2377,7 +2390,8 @@
      "layout": null,
      "music_mode": "keep",
      "music": null,
-     "memes": null
+     "memes": null,
+     "ducking": null
     },
     {
      "id": "v2",
@@ -2489,7 +2503,8 @@
         "start_ms": 8500,
         "end_ms": 10400
        }
-      ]
+      ],
+      "end_ms": 1900
      },
      "memes": [
       {
@@ -2507,7 +2522,8 @@
        "motion": "none",
        "muted": true
       }
-     ]
+     ],
+     "ducking": null
     }
    ],
    "title_bar": {
@@ -2751,7 +2767,8 @@
        "start_ms": 5000,
        "end_ms": 6000
       }
-     ]
+     ],
+     "end_ms": 9600
     },
     "ducking": {
      "enabled": true,
@@ -3015,7 +3032,8 @@
      "layout": null,
      "music_mode": "keep",
      "music": null,
-     "memes": null
+     "memes": null,
+     "ducking": null
     },
     {
      "id": "v2",
@@ -3127,7 +3145,8 @@
         "start_ms": 8000,
         "end_ms": 9900
        }
-      ]
+      ],
+      "end_ms": 1400
      },
      "memes": [
       {
@@ -3145,7 +3164,8 @@
        "motion": "none",
        "muted": true
       }
-     ]
+     ],
+     "ducking": null
     }
    ],
    "title_bar": {
@@ -3383,7 +3403,8 @@
        "start_ms": 5000,
        "end_ms": 6000
       }
-     ]
+     ],
+     "end_ms": 9600
     },
     "ducking": {
      "enabled": true,
@@ -3623,7 +3644,8 @@
      "layout": null,
      "music_mode": "keep",
      "music": null,
-     "memes": null
+     "memes": null,
+     "ducking": null
     },
     {
      "id": "v2",
@@ -3725,7 +3747,8 @@
       "licence_note": null,
       "bpm": null,
       "beat_offset_ms": null,
-      "drops": []
+      "drops": [],
+      "end_ms": 1400
      },
      "memes": [
       {
@@ -3743,7 +3766,8 @@
        "motion": "none",
        "muted": true
       }
-     ]
+     ],
+     "ducking": null
     }
    ],
    "title_bar": {
@@ -4026,7 +4050,8 @@
        "start_ms": 5000,
        "end_ms": 6000
       }
-     ]
+     ],
+     "end_ms": 9600
     },
     "ducking": {
      "enabled": true,
@@ -4290,7 +4315,8 @@
      "layout": null,
      "music_mode": "keep",
      "music": null,
-     "memes": null
+     "memes": null,
+     "ducking": null
     },
     {
      "id": "v2",
@@ -4402,7 +4428,8 @@
         "start_ms": 8000,
         "end_ms": 9900
        }
-      ]
+      ],
+      "end_ms": 1400
      },
      "memes": [
       {
@@ -4420,7 +4447,8 @@
        "motion": "none",
        "muted": true
       }
-     ]
+     ],
+     "ducking": null
     }
    ],
    "title_bar": {
@@ -4654,7 +4682,8 @@
        "start_ms": 4000,
        "end_ms": 5000
       }
-     ]
+     ],
+     "end_ms": 8600
     },
     "ducking": {
      "enabled": true,
@@ -4848,7 +4877,8 @@
      "layout": null,
      "music_mode": "keep",
      "music": null,
-     "memes": null
+     "memes": null,
+     "ducking": null
     },
     {
      "id": "v2",
@@ -4955,7 +4985,8 @@
         "start_ms": 7000,
         "end_ms": 7500
        }
-      ]
+      ],
+      "end_ms": 400
      },
      "memes": [
       {
@@ -4973,7 +5004,8 @@
        "motion": "none",
        "muted": true
       }
-     ]
+     ],
+     "ducking": null
     }
    ],
    "title_bar": {
@@ -5286,7 +5318,8 @@
        "start_ms": 5000,
        "end_ms": 6000
       }
-     ]
+     ],
+     "end_ms": 9600
     },
     "ducking": {
      "enabled": true,
@@ -5550,7 +5583,8 @@
      "layout": null,
      "music_mode": "keep",
      "music": null,
-     "memes": null
+     "memes": null,
+     "ducking": null
     },
     {
      "id": "v2",
@@ -5662,7 +5696,8 @@
         "start_ms": 8000,
         "end_ms": 9900
        }
-      ]
+      ],
+      "end_ms": 1400
      },
      "memes": [
       {
@@ -5680,7 +5715,8 @@
        "motion": "none",
        "muted": true
       }
-     ]
+     ],
+     "ducking": null
     }
    ],
    "title_bar": {
@@ -5909,7 +5945,8 @@
      "licence_note": null,
      "bpm": 120.0,
      "beat_offset_ms": 250,
-     "drops": []
+     "drops": [],
+     "end_ms": 100
     },
     "ducking": {
      "enabled": true,
@@ -6037,7 +6074,8 @@
      "layout": null,
      "music_mode": "keep",
      "music": null,
-     "memes": null
+     "memes": null,
+     "ducking": null
     },
     {
      "id": "v2",
@@ -6138,9 +6176,11 @@
         "start_ms": 0,
         "end_ms": 400
        }
-      ]
+      ],
+      "end_ms": null
      },
-     "memes": []
+     "memes": [],
+     "ducking": null
     }
    ],
    "title_bar": {
@@ -6295,6 +6335,12 @@
    {
     "what": "overlay",
     "id": "vm",
+    "action": "dropped",
+    "variant": "v2"
+   },
+   {
+    "what": "music",
+    "id": "end",
     "action": "dropped",
     "variant": "v2"
    },

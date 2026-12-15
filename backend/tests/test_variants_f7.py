@@ -196,6 +196,12 @@ def test_promote_api_snapshots_first(storage, tmp_path, monkeypatch, fixture_pat
         r = client.put(f"/api/projects/{pid}/composition", json=bad)
         assert r.status_code == 422  # a variant's music must exist too
         assert client.post(f"/api/projects/{pid}/variants/x/promote").status_code == 404
+        # D-068: suggestions / analysis for a variant are made on that variant
+        for path in ("memes/recommend", "audio/recommend"):
+            assert client.post(f"/api/projects/{pid}/{path}?variant_id=v1").status_code == 200
+            assert client.post(f"/api/projects/{pid}/{path}?variant_id=x").status_code == 404
+        r = client.post(f"/api/projects/{pid}/music/analyse?variant_id=v1")
+        assert r.status_code == 404 and "no music" in r.text  # the variant has music off
         r = client.post(f"/api/projects/{pid}/variants/v1/promote",
                         json={"base_hash": "stale"})
         assert r.status_code == 409

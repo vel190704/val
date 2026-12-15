@@ -34,6 +34,7 @@ class MixTrack:
     label: str | None = None
     loop: bool = False
     length_ms: int | None = None  # play at most this much of the file (sfx bounded by end_ms)
+    fade_out_end_ms: int | None = None  # D-068: the fade-out ends here (output), not at the end
     mute_ranges: tuple[tuple[int, int], ...] = ()  # output time: silenced (profanity bleep)
 
 
@@ -141,7 +142,8 @@ def _track_chain(t: MixTrack, dur_ms: int, *, edited: bool = False) -> str:
     if t.fade_in_ms:
         steps.append(f"afade=t=in:st={_s(t.start_ms)}:d={_s(t.fade_in_ms)}")
     if t.fade_out_ms:
-        steps.append(f"afade=t=out:st={_s(max(0, dur_ms - t.fade_out_ms))}:d={_s(t.fade_out_ms)}")
+        end = dur_ms if t.fade_out_end_ms is None else min(dur_ms, t.fade_out_end_ms)
+        steps.append(f"afade=t=out:st={_s(max(0, end - t.fade_out_ms))}:d={_s(t.fade_out_ms)}")
     if t.mute_ranges:
         steps.append(f"volume=0:enable='{ranges_expr(t.mute_ranges)}'")
     return ",".join(steps)

@@ -1,0 +1,5036 @@
+[
+ {
+  "name": "v_hooks",
+  "doc": {
+   "schema_version": 1,
+   "project": {
+    "id": "p",
+    "title": ""
+   },
+   "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "crf_or_cq": 20,
+    "audio_bitrate_kbps": 256
+   },
+   "sources": [
+    {
+     "id": "s",
+     "media_id": null,
+     "path": "a.mkv",
+     "role": "my_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    },
+    {
+     "id": "t",
+     "media_id": null,
+     "path": "b.mkv",
+     "role": "teammate_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    }
+   ],
+   "clip": {
+    "source_id": "s",
+    "in_ms": 1000,
+    "out_ms": 11000
+   },
+   "layout": {
+    "type": "center_crop",
+    "crop": {
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.0
+    },
+    "blur_fill": {
+     "blur": 30.0,
+     "panel_scale": 1.0,
+     "panel_y": 0.5,
+     "dim": 0.25
+    },
+    "hud": {
+     "background": "center_crop",
+     "panels": [
+      {
+       "id": "killfeed",
+       "name": "Killfeed",
+       "src_x": 0.7,
+       "src_y": 0.08,
+       "src_w": 0.29,
+       "src_h": 0.22,
+       "dst_x": 0.5,
+       "dst_y": 0.17,
+       "dst_w": 0.86,
+       "border_px": 4,
+       "border_color": "#FFFFFF",
+       "enabled": true
+      }
+     ]
+    },
+    "dual": {
+     "arrangement": "top_bottom",
+     "second_source_id": null,
+     "swap": false,
+     "split": 0.5,
+     "main_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "second_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "pip": {
+      "x": 0.72,
+      "y": 0.24,
+      "w": 0.42,
+      "border_px": 6,
+      "border_color": "#FFFFFF",
+      "radius_px": 0
+     },
+     "separator_px": 0,
+     "separator_color": "#FFFFFF",
+     "labels": {
+      "enabled": false,
+      "main_player_id": null,
+      "second_player_id": null,
+      "main_text": null,
+      "second_text": null
+     }
+    },
+    "pov_cuts": []
+   },
+   "audio": {
+    "tracks": [],
+    "music": {
+     "asset_id": "short_track",
+     "path": null,
+     "start_ms": 500,
+     "source_offset_ms": 300,
+     "loop": true,
+     "fade_in_ms": 500,
+     "fade_out_ms": 1500,
+     "licence_note": "CC0 · someone",
+     "bpm": null,
+     "beat_offset_ms": null,
+     "drops": [
+      {
+       "start_ms": 4000,
+       "end_ms": 4500
+      }
+     ],
+     "end_ms": null
+    },
+    "ducking": {
+     "enabled": true,
+     "duck_under": [
+      "narration",
+      "voice_chat"
+     ],
+     "music_gain_ducked": 0.15,
+     "music_gain_normal": 0.45,
+     "attack_ms": 20,
+     "release_ms": 400
+    },
+    "loudness": {
+     "enabled": true,
+     "target_lufs": -14.0,
+     "true_peak_db": -1.0
+    },
+    "master_fade_in_ms": 0,
+    "master_fade_out_ms": 250
+   },
+   "captions": {
+    "enabled": true,
+    "source": "transcript",
+    "style_preset": "gold_omen_clean",
+    "style_overrides": {
+     "size": null,
+     "font_px": null,
+     "fill": null,
+     "outline": null,
+     "outline_px": null,
+     "shadow": null,
+     "position": null,
+     "y_offset_px": null,
+     "animation": null,
+     "highlight_color": null,
+     "uppercase": null
+    },
+    "segments": [],
+    "transcript_track_ids": [],
+    "language": null,
+    "speaker_labels": true
+   },
+   "narration": null,
+   "roster": {
+    "match_id": null,
+    "players": []
+   },
+   "privacy": {
+    "hide_non_friends": false,
+    "mode": "rename"
+   },
+   "overlays": [
+    {
+     "id": "z",
+     "start_ms": 0,
+     "end_ms": 300,
+     "type": "zoom_punch",
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.4,
+     "ease_ms": 120
+    },
+    {
+     "id": "m1",
+     "start_ms": 1000,
+     "end_ms": 2000,
+     "asset_id": "lol",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    },
+    {
+     "id": "k",
+     "start_ms": 2000,
+     "end_ms": 4000,
+     "type": "chat_card",
+     "sender_username": "Jett",
+     "sender_player_id": null,
+     "message": "nice",
+     "channel": "team",
+     "highlight": true,
+     "position": "middle"
+    },
+    {
+     "id": "m2",
+     "start_ms": 5000,
+     "end_ms": 6000,
+     "asset_id": "wow",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    }
+   ],
+   "hooks": {
+    "cold_open": null,
+    "freeze_frames": [
+     {
+      "id": "f",
+      "at_ms": 5000,
+      "hold_ms": 1200,
+      "label": "wait for it…"
+     }
+    ],
+    "replays": [],
+    "speed_ramps": [],
+    "loop_ending": {
+     "enabled": false,
+     "crossfade_ms": 400
+    },
+    "flash_ms": 120
+   },
+   "variants": [
+    {
+     "id": "v_hooks",
+     "name": "Hooks only",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": null
+    },
+    {
+     "id": "v_untitled",
+     "name": "No title",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": "",
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": null
+    },
+    {
+     "id": "v_full",
+     "name": "Everything",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [
+       {
+        "id": "r",
+        "from_ms": 2000,
+        "to_ms": 3000,
+        "speed": 0.5,
+        "label": "REPLAY",
+        "source_id": null
+       }
+      ],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": "CLUTCH",
+     "layout": {
+      "type": "dual_pov",
+      "crop": {
+       "center_x": 0.5,
+       "center_y": 0.5,
+       "zoom": 1.0
+      },
+      "blur_fill": {
+       "blur": 30.0,
+       "panel_scale": 1.0,
+       "panel_y": 0.5,
+       "dim": 0.25
+      },
+      "hud": {
+       "background": "center_crop",
+       "panels": [
+        {
+         "id": "killfeed",
+         "name": "Killfeed",
+         "src_x": 0.7,
+         "src_y": 0.08,
+         "src_w": 0.29,
+         "src_h": 0.22,
+         "dst_x": 0.5,
+         "dst_y": 0.17,
+         "dst_w": 0.86,
+         "border_px": 4,
+         "border_color": "#FFFFFF",
+         "enabled": true
+        }
+       ]
+      },
+      "dual": {
+       "arrangement": "pip",
+       "second_source_id": "t",
+       "swap": false,
+       "split": 0.5,
+       "main_crop": {
+        "center_x": 0.5,
+        "center_y": 0.5,
+        "zoom": 1.0
+       },
+       "second_crop": {
+        "center_x": 0.5,
+        "center_y": 0.5,
+        "zoom": 1.0
+       },
+       "pip": {
+        "x": 0.72,
+        "y": 0.24,
+        "w": 0.42,
+        "border_px": 6,
+        "border_color": "#FFFFFF",
+        "radius_px": 0
+       },
+       "separator_px": 0,
+       "separator_color": "#FFFFFF",
+       "labels": {
+        "enabled": false,
+        "main_player_id": null,
+        "second_player_id": null,
+        "main_text": null,
+        "second_text": null
+       }
+      },
+      "pov_cuts": []
+     },
+     "music_mode": "set",
+     "music": {
+      "asset_id": "hype",
+      "path": null,
+      "start_ms": 0,
+      "source_offset_ms": 1250,
+      "loop": true,
+      "fade_in_ms": 0,
+      "fade_out_ms": 1500,
+      "licence_note": "CC-BY · x",
+      "bpm": null,
+      "beat_offset_ms": null,
+      "drops": [
+       {
+        "start_ms": 7000,
+        "end_ms": 7600
+       }
+      ],
+      "end_ms": null
+     },
+     "memes": [
+      {
+       "id": "vm",
+       "start_ms": 3000,
+       "end_ms": 3500,
+       "asset_id": "bruh",
+       "path": null,
+       "type": "meme",
+       "x": 0.3,
+       "y": 0.35,
+       "scale": 0.4,
+       "rotation_deg": 0.0,
+       "enter": "bounce",
+       "motion": "shake",
+       "muted": true
+      }
+     ],
+     "ducking": {
+      "enabled": false,
+      "duck_under": [
+       "narration",
+       "voice_chat"
+      ],
+      "music_gain_ducked": 0.3,
+      "music_gain_normal": 0.8,
+      "attack_ms": 20,
+      "release_ms": 400
+     }
+    },
+    {
+     "id": "v_off",
+     "name": "Bare",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "off",
+     "music": null,
+     "memes": [],
+     "ducking": null
+    },
+    {
+     "id": "v_levels",
+     "name": "Louder",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": {
+      "enabled": false,
+      "duck_under": [
+       "narration",
+       "voice_chat"
+      ],
+      "music_gain_ducked": 0.3,
+      "music_gain_normal": 0.8,
+      "attack_ms": 20,
+      "release_ms": 400
+     }
+    }
+   ],
+   "title_bar": {
+    "text": "main title",
+    "style": "default"
+   },
+   "branding": {
+    "logo_asset_id": null,
+    "logo_path": null,
+    "position": "top_right",
+    "opacity": 0.8,
+    "size_px": 140,
+    "handle": null
+   },
+   "profanity": {
+    "mask_text": false,
+    "bleep": "off",
+    "extra_words": []
+   },
+   "publish": {
+    "title": null,
+    "description": null,
+    "tags": null,
+    "cover_ms": null
+   },
+   "transition": {
+    "style": "cut",
+    "duration_ms": 260,
+    "sfx_asset_id": null,
+    "sfx_gain_db": -6.0
+   },
+   "meme_defaults": {
+    "enter": "pop",
+    "motion": "none",
+    "scale": 0.6
+   },
+   "intro": {
+    "style": "none",
+    "duration_ms": 1800,
+    "text": null
+   },
+   "outro": {
+    "style": "none",
+    "duration_ms": 2000,
+    "text": "Follow for more"
+   }
+  },
+  "variant_id": "v_hooks",
+  "expect": {
+   "schema_version": 1,
+   "project": {
+    "id": "p",
+    "title": ""
+   },
+   "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "crf_or_cq": 20,
+    "audio_bitrate_kbps": 256
+   },
+   "sources": [
+    {
+     "id": "s",
+     "media_id": null,
+     "path": "a.mkv",
+     "role": "my_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    },
+    {
+     "id": "t",
+     "media_id": null,
+     "path": "b.mkv",
+     "role": "teammate_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    }
+   ],
+   "clip": {
+    "source_id": "s",
+    "in_ms": 1000,
+    "out_ms": 11000
+   },
+   "layout": {
+    "type": "center_crop",
+    "crop": {
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.0
+    },
+    "blur_fill": {
+     "blur": 30.0,
+     "panel_scale": 1.0,
+     "panel_y": 0.5,
+     "dim": 0.25
+    },
+    "hud": {
+     "background": "center_crop",
+     "panels": [
+      {
+       "id": "killfeed",
+       "name": "Killfeed",
+       "src_x": 0.7,
+       "src_y": 0.08,
+       "src_w": 0.29,
+       "src_h": 0.22,
+       "dst_x": 0.5,
+       "dst_y": 0.17,
+       "dst_w": 0.86,
+       "border_px": 4,
+       "border_color": "#FFFFFF",
+       "enabled": true
+      }
+     ]
+    },
+    "dual": {
+     "arrangement": "top_bottom",
+     "second_source_id": null,
+     "swap": false,
+     "split": 0.5,
+     "main_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "second_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "pip": {
+      "x": 0.72,
+      "y": 0.24,
+      "w": 0.42,
+      "border_px": 6,
+      "border_color": "#FFFFFF",
+      "radius_px": 0
+     },
+     "separator_px": 0,
+     "separator_color": "#FFFFFF",
+     "labels": {
+      "enabled": false,
+      "main_player_id": null,
+      "second_player_id": null,
+      "main_text": null,
+      "second_text": null
+     }
+    },
+    "pov_cuts": []
+   },
+   "audio": {
+    "tracks": [],
+    "music": {
+     "asset_id": "short_track",
+     "path": null,
+     "start_ms": 500,
+     "source_offset_ms": 300,
+     "loop": true,
+     "fade_in_ms": 500,
+     "fade_out_ms": 1500,
+     "licence_note": "CC0 · someone",
+     "bpm": null,
+     "beat_offset_ms": null,
+     "drops": [
+      {
+       "start_ms": 4000,
+       "end_ms": 4500
+      }
+     ],
+     "end_ms": null
+    },
+    "ducking": {
+     "enabled": true,
+     "duck_under": [
+      "narration",
+      "voice_chat"
+     ],
+     "music_gain_ducked": 0.15,
+     "music_gain_normal": 0.45,
+     "attack_ms": 20,
+     "release_ms": 400
+    },
+    "loudness": {
+     "enabled": true,
+     "target_lufs": -14.0,
+     "true_peak_db": -1.0
+    },
+    "master_fade_in_ms": 0,
+    "master_fade_out_ms": 250
+   },
+   "captions": {
+    "enabled": true,
+    "source": "transcript",
+    "style_preset": "gold_omen_clean",
+    "style_overrides": {
+     "size": null,
+     "font_px": null,
+     "fill": null,
+     "outline": null,
+     "outline_px": null,
+     "shadow": null,
+     "position": null,
+     "y_offset_px": null,
+     "animation": null,
+     "highlight_color": null,
+     "uppercase": null
+    },
+    "segments": [],
+    "transcript_track_ids": [],
+    "language": null,
+    "speaker_labels": true
+   },
+   "narration": null,
+   "roster": {
+    "match_id": null,
+    "players": []
+   },
+   "privacy": {
+    "hide_non_friends": false,
+    "mode": "rename"
+   },
+   "overlays": [
+    {
+     "id": "z",
+     "start_ms": 0,
+     "end_ms": 300,
+     "type": "zoom_punch",
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.4,
+     "ease_ms": 120
+    },
+    {
+     "id": "m1",
+     "start_ms": 1000,
+     "end_ms": 2000,
+     "asset_id": "lol",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    },
+    {
+     "id": "k",
+     "start_ms": 2000,
+     "end_ms": 4000,
+     "type": "chat_card",
+     "sender_username": "Jett",
+     "sender_player_id": null,
+     "message": "nice",
+     "channel": "team",
+     "highlight": true,
+     "position": "middle"
+    },
+    {
+     "id": "m2",
+     "start_ms": 5000,
+     "end_ms": 6000,
+     "asset_id": "wow",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    }
+   ],
+   "hooks": {
+    "cold_open": null,
+    "freeze_frames": [],
+    "replays": [],
+    "speed_ramps": [],
+    "loop_ending": {
+     "enabled": false,
+     "crossfade_ms": 400
+    },
+    "flash_ms": 120
+   },
+   "variants": [],
+   "title_bar": {
+    "text": "main title",
+    "style": "default"
+   },
+   "branding": {
+    "logo_asset_id": null,
+    "logo_path": null,
+    "position": "top_right",
+    "opacity": 0.8,
+    "size_px": 140,
+    "handle": null
+   },
+   "profanity": {
+    "mask_text": false,
+    "bleep": "off",
+    "extra_words": []
+   },
+   "publish": {
+    "title": null,
+    "description": null,
+    "tags": null,
+    "cover_ms": null
+   },
+   "transition": {
+    "style": "cut",
+    "duration_ms": 260,
+    "sfx_asset_id": null,
+    "sfx_gain_db": -6.0
+   },
+   "meme_defaults": {
+    "enter": "pop",
+    "motion": "none",
+    "scale": 0.6
+   },
+   "intro": {
+    "style": "none",
+    "duration_ms": 1800,
+    "text": null
+   },
+   "outro": {
+    "style": "none",
+    "duration_ms": 2000,
+    "text": "Follow for more"
+   }
+  }
+ },
+ {
+  "name": "v_untitled",
+  "doc": {
+   "schema_version": 1,
+   "project": {
+    "id": "p",
+    "title": ""
+   },
+   "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "crf_or_cq": 20,
+    "audio_bitrate_kbps": 256
+   },
+   "sources": [
+    {
+     "id": "s",
+     "media_id": null,
+     "path": "a.mkv",
+     "role": "my_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    },
+    {
+     "id": "t",
+     "media_id": null,
+     "path": "b.mkv",
+     "role": "teammate_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    }
+   ],
+   "clip": {
+    "source_id": "s",
+    "in_ms": 1000,
+    "out_ms": 11000
+   },
+   "layout": {
+    "type": "center_crop",
+    "crop": {
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.0
+    },
+    "blur_fill": {
+     "blur": 30.0,
+     "panel_scale": 1.0,
+     "panel_y": 0.5,
+     "dim": 0.25
+    },
+    "hud": {
+     "background": "center_crop",
+     "panels": [
+      {
+       "id": "killfeed",
+       "name": "Killfeed",
+       "src_x": 0.7,
+       "src_y": 0.08,
+       "src_w": 0.29,
+       "src_h": 0.22,
+       "dst_x": 0.5,
+       "dst_y": 0.17,
+       "dst_w": 0.86,
+       "border_px": 4,
+       "border_color": "#FFFFFF",
+       "enabled": true
+      }
+     ]
+    },
+    "dual": {
+     "arrangement": "top_bottom",
+     "second_source_id": null,
+     "swap": false,
+     "split": 0.5,
+     "main_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "second_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "pip": {
+      "x": 0.72,
+      "y": 0.24,
+      "w": 0.42,
+      "border_px": 6,
+      "border_color": "#FFFFFF",
+      "radius_px": 0
+     },
+     "separator_px": 0,
+     "separator_color": "#FFFFFF",
+     "labels": {
+      "enabled": false,
+      "main_player_id": null,
+      "second_player_id": null,
+      "main_text": null,
+      "second_text": null
+     }
+    },
+    "pov_cuts": []
+   },
+   "audio": {
+    "tracks": [],
+    "music": {
+     "asset_id": "short_track",
+     "path": null,
+     "start_ms": 500,
+     "source_offset_ms": 300,
+     "loop": true,
+     "fade_in_ms": 500,
+     "fade_out_ms": 1500,
+     "licence_note": "CC0 · someone",
+     "bpm": null,
+     "beat_offset_ms": null,
+     "drops": [
+      {
+       "start_ms": 4000,
+       "end_ms": 4500
+      }
+     ],
+     "end_ms": null
+    },
+    "ducking": {
+     "enabled": true,
+     "duck_under": [
+      "narration",
+      "voice_chat"
+     ],
+     "music_gain_ducked": 0.15,
+     "music_gain_normal": 0.45,
+     "attack_ms": 20,
+     "release_ms": 400
+    },
+    "loudness": {
+     "enabled": true,
+     "target_lufs": -14.0,
+     "true_peak_db": -1.0
+    },
+    "master_fade_in_ms": 0,
+    "master_fade_out_ms": 250
+   },
+   "captions": {
+    "enabled": true,
+    "source": "transcript",
+    "style_preset": "gold_omen_clean",
+    "style_overrides": {
+     "size": null,
+     "font_px": null,
+     "fill": null,
+     "outline": null,
+     "outline_px": null,
+     "shadow": null,
+     "position": null,
+     "y_offset_px": null,
+     "animation": null,
+     "highlight_color": null,
+     "uppercase": null
+    },
+    "segments": [],
+    "transcript_track_ids": [],
+    "language": null,
+    "speaker_labels": true
+   },
+   "narration": null,
+   "roster": {
+    "match_id": null,
+    "players": []
+   },
+   "privacy": {
+    "hide_non_friends": false,
+    "mode": "rename"
+   },
+   "overlays": [
+    {
+     "id": "z",
+     "start_ms": 0,
+     "end_ms": 300,
+     "type": "zoom_punch",
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.4,
+     "ease_ms": 120
+    },
+    {
+     "id": "m1",
+     "start_ms": 1000,
+     "end_ms": 2000,
+     "asset_id": "lol",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    },
+    {
+     "id": "k",
+     "start_ms": 2000,
+     "end_ms": 4000,
+     "type": "chat_card",
+     "sender_username": "Jett",
+     "sender_player_id": null,
+     "message": "nice",
+     "channel": "team",
+     "highlight": true,
+     "position": "middle"
+    },
+    {
+     "id": "m2",
+     "start_ms": 5000,
+     "end_ms": 6000,
+     "asset_id": "wow",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    }
+   ],
+   "hooks": {
+    "cold_open": null,
+    "freeze_frames": [
+     {
+      "id": "f",
+      "at_ms": 5000,
+      "hold_ms": 1200,
+      "label": "wait for it…"
+     }
+    ],
+    "replays": [],
+    "speed_ramps": [],
+    "loop_ending": {
+     "enabled": false,
+     "crossfade_ms": 400
+    },
+    "flash_ms": 120
+   },
+   "variants": [
+    {
+     "id": "v_hooks",
+     "name": "Hooks only",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": null
+    },
+    {
+     "id": "v_untitled",
+     "name": "No title",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": "",
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": null
+    },
+    {
+     "id": "v_full",
+     "name": "Everything",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [
+       {
+        "id": "r",
+        "from_ms": 2000,
+        "to_ms": 3000,
+        "speed": 0.5,
+        "label": "REPLAY",
+        "source_id": null
+       }
+      ],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": "CLUTCH",
+     "layout": {
+      "type": "dual_pov",
+      "crop": {
+       "center_x": 0.5,
+       "center_y": 0.5,
+       "zoom": 1.0
+      },
+      "blur_fill": {
+       "blur": 30.0,
+       "panel_scale": 1.0,
+       "panel_y": 0.5,
+       "dim": 0.25
+      },
+      "hud": {
+       "background": "center_crop",
+       "panels": [
+        {
+         "id": "killfeed",
+         "name": "Killfeed",
+         "src_x": 0.7,
+         "src_y": 0.08,
+         "src_w": 0.29,
+         "src_h": 0.22,
+         "dst_x": 0.5,
+         "dst_y": 0.17,
+         "dst_w": 0.86,
+         "border_px": 4,
+         "border_color": "#FFFFFF",
+         "enabled": true
+        }
+       ]
+      },
+      "dual": {
+       "arrangement": "pip",
+       "second_source_id": "t",
+       "swap": false,
+       "split": 0.5,
+       "main_crop": {
+        "center_x": 0.5,
+        "center_y": 0.5,
+        "zoom": 1.0
+       },
+       "second_crop": {
+        "center_x": 0.5,
+        "center_y": 0.5,
+        "zoom": 1.0
+       },
+       "pip": {
+        "x": 0.72,
+        "y": 0.24,
+        "w": 0.42,
+        "border_px": 6,
+        "border_color": "#FFFFFF",
+        "radius_px": 0
+       },
+       "separator_px": 0,
+       "separator_color": "#FFFFFF",
+       "labels": {
+        "enabled": false,
+        "main_player_id": null,
+        "second_player_id": null,
+        "main_text": null,
+        "second_text": null
+       }
+      },
+      "pov_cuts": []
+     },
+     "music_mode": "set",
+     "music": {
+      "asset_id": "hype",
+      "path": null,
+      "start_ms": 0,
+      "source_offset_ms": 1250,
+      "loop": true,
+      "fade_in_ms": 0,
+      "fade_out_ms": 1500,
+      "licence_note": "CC-BY · x",
+      "bpm": null,
+      "beat_offset_ms": null,
+      "drops": [
+       {
+        "start_ms": 7000,
+        "end_ms": 7600
+       }
+      ],
+      "end_ms": null
+     },
+     "memes": [
+      {
+       "id": "vm",
+       "start_ms": 3000,
+       "end_ms": 3500,
+       "asset_id": "bruh",
+       "path": null,
+       "type": "meme",
+       "x": 0.3,
+       "y": 0.35,
+       "scale": 0.4,
+       "rotation_deg": 0.0,
+       "enter": "bounce",
+       "motion": "shake",
+       "muted": true
+      }
+     ],
+     "ducking": {
+      "enabled": false,
+      "duck_under": [
+       "narration",
+       "voice_chat"
+      ],
+      "music_gain_ducked": 0.3,
+      "music_gain_normal": 0.8,
+      "attack_ms": 20,
+      "release_ms": 400
+     }
+    },
+    {
+     "id": "v_off",
+     "name": "Bare",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "off",
+     "music": null,
+     "memes": [],
+     "ducking": null
+    },
+    {
+     "id": "v_levels",
+     "name": "Louder",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": {
+      "enabled": false,
+      "duck_under": [
+       "narration",
+       "voice_chat"
+      ],
+      "music_gain_ducked": 0.3,
+      "music_gain_normal": 0.8,
+      "attack_ms": 20,
+      "release_ms": 400
+     }
+    }
+   ],
+   "title_bar": {
+    "text": "main title",
+    "style": "default"
+   },
+   "branding": {
+    "logo_asset_id": null,
+    "logo_path": null,
+    "position": "top_right",
+    "opacity": 0.8,
+    "size_px": 140,
+    "handle": null
+   },
+   "profanity": {
+    "mask_text": false,
+    "bleep": "off",
+    "extra_words": []
+   },
+   "publish": {
+    "title": null,
+    "description": null,
+    "tags": null,
+    "cover_ms": null
+   },
+   "transition": {
+    "style": "cut",
+    "duration_ms": 260,
+    "sfx_asset_id": null,
+    "sfx_gain_db": -6.0
+   },
+   "meme_defaults": {
+    "enter": "pop",
+    "motion": "none",
+    "scale": 0.6
+   },
+   "intro": {
+    "style": "none",
+    "duration_ms": 1800,
+    "text": null
+   },
+   "outro": {
+    "style": "none",
+    "duration_ms": 2000,
+    "text": "Follow for more"
+   }
+  },
+  "variant_id": "v_untitled",
+  "expect": {
+   "schema_version": 1,
+   "project": {
+    "id": "p",
+    "title": ""
+   },
+   "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "crf_or_cq": 20,
+    "audio_bitrate_kbps": 256
+   },
+   "sources": [
+    {
+     "id": "s",
+     "media_id": null,
+     "path": "a.mkv",
+     "role": "my_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    },
+    {
+     "id": "t",
+     "media_id": null,
+     "path": "b.mkv",
+     "role": "teammate_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    }
+   ],
+   "clip": {
+    "source_id": "s",
+    "in_ms": 1000,
+    "out_ms": 11000
+   },
+   "layout": {
+    "type": "center_crop",
+    "crop": {
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.0
+    },
+    "blur_fill": {
+     "blur": 30.0,
+     "panel_scale": 1.0,
+     "panel_y": 0.5,
+     "dim": 0.25
+    },
+    "hud": {
+     "background": "center_crop",
+     "panels": [
+      {
+       "id": "killfeed",
+       "name": "Killfeed",
+       "src_x": 0.7,
+       "src_y": 0.08,
+       "src_w": 0.29,
+       "src_h": 0.22,
+       "dst_x": 0.5,
+       "dst_y": 0.17,
+       "dst_w": 0.86,
+       "border_px": 4,
+       "border_color": "#FFFFFF",
+       "enabled": true
+      }
+     ]
+    },
+    "dual": {
+     "arrangement": "top_bottom",
+     "second_source_id": null,
+     "swap": false,
+     "split": 0.5,
+     "main_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "second_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "pip": {
+      "x": 0.72,
+      "y": 0.24,
+      "w": 0.42,
+      "border_px": 6,
+      "border_color": "#FFFFFF",
+      "radius_px": 0
+     },
+     "separator_px": 0,
+     "separator_color": "#FFFFFF",
+     "labels": {
+      "enabled": false,
+      "main_player_id": null,
+      "second_player_id": null,
+      "main_text": null,
+      "second_text": null
+     }
+    },
+    "pov_cuts": []
+   },
+   "audio": {
+    "tracks": [],
+    "music": {
+     "asset_id": "short_track",
+     "path": null,
+     "start_ms": 500,
+     "source_offset_ms": 300,
+     "loop": true,
+     "fade_in_ms": 500,
+     "fade_out_ms": 1500,
+     "licence_note": "CC0 · someone",
+     "bpm": null,
+     "beat_offset_ms": null,
+     "drops": [
+      {
+       "start_ms": 4000,
+       "end_ms": 4500
+      }
+     ],
+     "end_ms": null
+    },
+    "ducking": {
+     "enabled": true,
+     "duck_under": [
+      "narration",
+      "voice_chat"
+     ],
+     "music_gain_ducked": 0.15,
+     "music_gain_normal": 0.45,
+     "attack_ms": 20,
+     "release_ms": 400
+    },
+    "loudness": {
+     "enabled": true,
+     "target_lufs": -14.0,
+     "true_peak_db": -1.0
+    },
+    "master_fade_in_ms": 0,
+    "master_fade_out_ms": 250
+   },
+   "captions": {
+    "enabled": true,
+    "source": "transcript",
+    "style_preset": "gold_omen_clean",
+    "style_overrides": {
+     "size": null,
+     "font_px": null,
+     "fill": null,
+     "outline": null,
+     "outline_px": null,
+     "shadow": null,
+     "position": null,
+     "y_offset_px": null,
+     "animation": null,
+     "highlight_color": null,
+     "uppercase": null
+    },
+    "segments": [],
+    "transcript_track_ids": [],
+    "language": null,
+    "speaker_labels": true
+   },
+   "narration": null,
+   "roster": {
+    "match_id": null,
+    "players": []
+   },
+   "privacy": {
+    "hide_non_friends": false,
+    "mode": "rename"
+   },
+   "overlays": [
+    {
+     "id": "z",
+     "start_ms": 0,
+     "end_ms": 300,
+     "type": "zoom_punch",
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.4,
+     "ease_ms": 120
+    },
+    {
+     "id": "m1",
+     "start_ms": 1000,
+     "end_ms": 2000,
+     "asset_id": "lol",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    },
+    {
+     "id": "k",
+     "start_ms": 2000,
+     "end_ms": 4000,
+     "type": "chat_card",
+     "sender_username": "Jett",
+     "sender_player_id": null,
+     "message": "nice",
+     "channel": "team",
+     "highlight": true,
+     "position": "middle"
+    },
+    {
+     "id": "m2",
+     "start_ms": 5000,
+     "end_ms": 6000,
+     "asset_id": "wow",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    }
+   ],
+   "hooks": {
+    "cold_open": null,
+    "freeze_frames": [],
+    "replays": [],
+    "speed_ramps": [],
+    "loop_ending": {
+     "enabled": false,
+     "crossfade_ms": 400
+    },
+    "flash_ms": 120
+   },
+   "variants": [],
+   "title_bar": {
+    "text": null,
+    "style": "default"
+   },
+   "branding": {
+    "logo_asset_id": null,
+    "logo_path": null,
+    "position": "top_right",
+    "opacity": 0.8,
+    "size_px": 140,
+    "handle": null
+   },
+   "profanity": {
+    "mask_text": false,
+    "bleep": "off",
+    "extra_words": []
+   },
+   "publish": {
+    "title": null,
+    "description": null,
+    "tags": null,
+    "cover_ms": null
+   },
+   "transition": {
+    "style": "cut",
+    "duration_ms": 260,
+    "sfx_asset_id": null,
+    "sfx_gain_db": -6.0
+   },
+   "meme_defaults": {
+    "enter": "pop",
+    "motion": "none",
+    "scale": 0.6
+   },
+   "intro": {
+    "style": "none",
+    "duration_ms": 1800,
+    "text": null
+   },
+   "outro": {
+    "style": "none",
+    "duration_ms": 2000,
+    "text": "Follow for more"
+   }
+  }
+ },
+ {
+  "name": "v_full",
+  "doc": {
+   "schema_version": 1,
+   "project": {
+    "id": "p",
+    "title": ""
+   },
+   "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "crf_or_cq": 20,
+    "audio_bitrate_kbps": 256
+   },
+   "sources": [
+    {
+     "id": "s",
+     "media_id": null,
+     "path": "a.mkv",
+     "role": "my_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    },
+    {
+     "id": "t",
+     "media_id": null,
+     "path": "b.mkv",
+     "role": "teammate_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    }
+   ],
+   "clip": {
+    "source_id": "s",
+    "in_ms": 1000,
+    "out_ms": 11000
+   },
+   "layout": {
+    "type": "center_crop",
+    "crop": {
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.0
+    },
+    "blur_fill": {
+     "blur": 30.0,
+     "panel_scale": 1.0,
+     "panel_y": 0.5,
+     "dim": 0.25
+    },
+    "hud": {
+     "background": "center_crop",
+     "panels": [
+      {
+       "id": "killfeed",
+       "name": "Killfeed",
+       "src_x": 0.7,
+       "src_y": 0.08,
+       "src_w": 0.29,
+       "src_h": 0.22,
+       "dst_x": 0.5,
+       "dst_y": 0.17,
+       "dst_w": 0.86,
+       "border_px": 4,
+       "border_color": "#FFFFFF",
+       "enabled": true
+      }
+     ]
+    },
+    "dual": {
+     "arrangement": "top_bottom",
+     "second_source_id": null,
+     "swap": false,
+     "split": 0.5,
+     "main_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "second_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "pip": {
+      "x": 0.72,
+      "y": 0.24,
+      "w": 0.42,
+      "border_px": 6,
+      "border_color": "#FFFFFF",
+      "radius_px": 0
+     },
+     "separator_px": 0,
+     "separator_color": "#FFFFFF",
+     "labels": {
+      "enabled": false,
+      "main_player_id": null,
+      "second_player_id": null,
+      "main_text": null,
+      "second_text": null
+     }
+    },
+    "pov_cuts": []
+   },
+   "audio": {
+    "tracks": [],
+    "music": {
+     "asset_id": "short_track",
+     "path": null,
+     "start_ms": 500,
+     "source_offset_ms": 300,
+     "loop": true,
+     "fade_in_ms": 500,
+     "fade_out_ms": 1500,
+     "licence_note": "CC0 · someone",
+     "bpm": null,
+     "beat_offset_ms": null,
+     "drops": [
+      {
+       "start_ms": 4000,
+       "end_ms": 4500
+      }
+     ],
+     "end_ms": null
+    },
+    "ducking": {
+     "enabled": true,
+     "duck_under": [
+      "narration",
+      "voice_chat"
+     ],
+     "music_gain_ducked": 0.15,
+     "music_gain_normal": 0.45,
+     "attack_ms": 20,
+     "release_ms": 400
+    },
+    "loudness": {
+     "enabled": true,
+     "target_lufs": -14.0,
+     "true_peak_db": -1.0
+    },
+    "master_fade_in_ms": 0,
+    "master_fade_out_ms": 250
+   },
+   "captions": {
+    "enabled": true,
+    "source": "transcript",
+    "style_preset": "gold_omen_clean",
+    "style_overrides": {
+     "size": null,
+     "font_px": null,
+     "fill": null,
+     "outline": null,
+     "outline_px": null,
+     "shadow": null,
+     "position": null,
+     "y_offset_px": null,
+     "animation": null,
+     "highlight_color": null,
+     "uppercase": null
+    },
+    "segments": [],
+    "transcript_track_ids": [],
+    "language": null,
+    "speaker_labels": true
+   },
+   "narration": null,
+   "roster": {
+    "match_id": null,
+    "players": []
+   },
+   "privacy": {
+    "hide_non_friends": false,
+    "mode": "rename"
+   },
+   "overlays": [
+    {
+     "id": "z",
+     "start_ms": 0,
+     "end_ms": 300,
+     "type": "zoom_punch",
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.4,
+     "ease_ms": 120
+    },
+    {
+     "id": "m1",
+     "start_ms": 1000,
+     "end_ms": 2000,
+     "asset_id": "lol",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    },
+    {
+     "id": "k",
+     "start_ms": 2000,
+     "end_ms": 4000,
+     "type": "chat_card",
+     "sender_username": "Jett",
+     "sender_player_id": null,
+     "message": "nice",
+     "channel": "team",
+     "highlight": true,
+     "position": "middle"
+    },
+    {
+     "id": "m2",
+     "start_ms": 5000,
+     "end_ms": 6000,
+     "asset_id": "wow",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    }
+   ],
+   "hooks": {
+    "cold_open": null,
+    "freeze_frames": [
+     {
+      "id": "f",
+      "at_ms": 5000,
+      "hold_ms": 1200,
+      "label": "wait for it…"
+     }
+    ],
+    "replays": [],
+    "speed_ramps": [],
+    "loop_ending": {
+     "enabled": false,
+     "crossfade_ms": 400
+    },
+    "flash_ms": 120
+   },
+   "variants": [
+    {
+     "id": "v_hooks",
+     "name": "Hooks only",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": null
+    },
+    {
+     "id": "v_untitled",
+     "name": "No title",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": "",
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": null
+    },
+    {
+     "id": "v_full",
+     "name": "Everything",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [
+       {
+        "id": "r",
+        "from_ms": 2000,
+        "to_ms": 3000,
+        "speed": 0.5,
+        "label": "REPLAY",
+        "source_id": null
+       }
+      ],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": "CLUTCH",
+     "layout": {
+      "type": "dual_pov",
+      "crop": {
+       "center_x": 0.5,
+       "center_y": 0.5,
+       "zoom": 1.0
+      },
+      "blur_fill": {
+       "blur": 30.0,
+       "panel_scale": 1.0,
+       "panel_y": 0.5,
+       "dim": 0.25
+      },
+      "hud": {
+       "background": "center_crop",
+       "panels": [
+        {
+         "id": "killfeed",
+         "name": "Killfeed",
+         "src_x": 0.7,
+         "src_y": 0.08,
+         "src_w": 0.29,
+         "src_h": 0.22,
+         "dst_x": 0.5,
+         "dst_y": 0.17,
+         "dst_w": 0.86,
+         "border_px": 4,
+         "border_color": "#FFFFFF",
+         "enabled": true
+        }
+       ]
+      },
+      "dual": {
+       "arrangement": "pip",
+       "second_source_id": "t",
+       "swap": false,
+       "split": 0.5,
+       "main_crop": {
+        "center_x": 0.5,
+        "center_y": 0.5,
+        "zoom": 1.0
+       },
+       "second_crop": {
+        "center_x": 0.5,
+        "center_y": 0.5,
+        "zoom": 1.0
+       },
+       "pip": {
+        "x": 0.72,
+        "y": 0.24,
+        "w": 0.42,
+        "border_px": 6,
+        "border_color": "#FFFFFF",
+        "radius_px": 0
+       },
+       "separator_px": 0,
+       "separator_color": "#FFFFFF",
+       "labels": {
+        "enabled": false,
+        "main_player_id": null,
+        "second_player_id": null,
+        "main_text": null,
+        "second_text": null
+       }
+      },
+      "pov_cuts": []
+     },
+     "music_mode": "set",
+     "music": {
+      "asset_id": "hype",
+      "path": null,
+      "start_ms": 0,
+      "source_offset_ms": 1250,
+      "loop": true,
+      "fade_in_ms": 0,
+      "fade_out_ms": 1500,
+      "licence_note": "CC-BY · x",
+      "bpm": null,
+      "beat_offset_ms": null,
+      "drops": [
+       {
+        "start_ms": 7000,
+        "end_ms": 7600
+       }
+      ],
+      "end_ms": null
+     },
+     "memes": [
+      {
+       "id": "vm",
+       "start_ms": 3000,
+       "end_ms": 3500,
+       "asset_id": "bruh",
+       "path": null,
+       "type": "meme",
+       "x": 0.3,
+       "y": 0.35,
+       "scale": 0.4,
+       "rotation_deg": 0.0,
+       "enter": "bounce",
+       "motion": "shake",
+       "muted": true
+      }
+     ],
+     "ducking": {
+      "enabled": false,
+      "duck_under": [
+       "narration",
+       "voice_chat"
+      ],
+      "music_gain_ducked": 0.3,
+      "music_gain_normal": 0.8,
+      "attack_ms": 20,
+      "release_ms": 400
+     }
+    },
+    {
+     "id": "v_off",
+     "name": "Bare",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "off",
+     "music": null,
+     "memes": [],
+     "ducking": null
+    },
+    {
+     "id": "v_levels",
+     "name": "Louder",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": {
+      "enabled": false,
+      "duck_under": [
+       "narration",
+       "voice_chat"
+      ],
+      "music_gain_ducked": 0.3,
+      "music_gain_normal": 0.8,
+      "attack_ms": 20,
+      "release_ms": 400
+     }
+    }
+   ],
+   "title_bar": {
+    "text": "main title",
+    "style": "default"
+   },
+   "branding": {
+    "logo_asset_id": null,
+    "logo_path": null,
+    "position": "top_right",
+    "opacity": 0.8,
+    "size_px": 140,
+    "handle": null
+   },
+   "profanity": {
+    "mask_text": false,
+    "bleep": "off",
+    "extra_words": []
+   },
+   "publish": {
+    "title": null,
+    "description": null,
+    "tags": null,
+    "cover_ms": null
+   },
+   "transition": {
+    "style": "cut",
+    "duration_ms": 260,
+    "sfx_asset_id": null,
+    "sfx_gain_db": -6.0
+   },
+   "meme_defaults": {
+    "enter": "pop",
+    "motion": "none",
+    "scale": 0.6
+   },
+   "intro": {
+    "style": "none",
+    "duration_ms": 1800,
+    "text": null
+   },
+   "outro": {
+    "style": "none",
+    "duration_ms": 2000,
+    "text": "Follow for more"
+   }
+  },
+  "variant_id": "v_full",
+  "expect": {
+   "schema_version": 1,
+   "project": {
+    "id": "p",
+    "title": ""
+   },
+   "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "crf_or_cq": 20,
+    "audio_bitrate_kbps": 256
+   },
+   "sources": [
+    {
+     "id": "s",
+     "media_id": null,
+     "path": "a.mkv",
+     "role": "my_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    },
+    {
+     "id": "t",
+     "media_id": null,
+     "path": "b.mkv",
+     "role": "teammate_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    }
+   ],
+   "clip": {
+    "source_id": "s",
+    "in_ms": 1000,
+    "out_ms": 11000
+   },
+   "layout": {
+    "type": "dual_pov",
+    "crop": {
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.0
+    },
+    "blur_fill": {
+     "blur": 30.0,
+     "panel_scale": 1.0,
+     "panel_y": 0.5,
+     "dim": 0.25
+    },
+    "hud": {
+     "background": "center_crop",
+     "panels": [
+      {
+       "id": "killfeed",
+       "name": "Killfeed",
+       "src_x": 0.7,
+       "src_y": 0.08,
+       "src_w": 0.29,
+       "src_h": 0.22,
+       "dst_x": 0.5,
+       "dst_y": 0.17,
+       "dst_w": 0.86,
+       "border_px": 4,
+       "border_color": "#FFFFFF",
+       "enabled": true
+      }
+     ]
+    },
+    "dual": {
+     "arrangement": "pip",
+     "second_source_id": "t",
+     "swap": false,
+     "split": 0.5,
+     "main_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "second_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "pip": {
+      "x": 0.72,
+      "y": 0.24,
+      "w": 0.42,
+      "border_px": 6,
+      "border_color": "#FFFFFF",
+      "radius_px": 0
+     },
+     "separator_px": 0,
+     "separator_color": "#FFFFFF",
+     "labels": {
+      "enabled": false,
+      "main_player_id": null,
+      "second_player_id": null,
+      "main_text": null,
+      "second_text": null
+     }
+    },
+    "pov_cuts": []
+   },
+   "audio": {
+    "tracks": [],
+    "music": {
+     "asset_id": "hype",
+     "path": null,
+     "start_ms": 0,
+     "source_offset_ms": 1250,
+     "loop": true,
+     "fade_in_ms": 0,
+     "fade_out_ms": 1500,
+     "licence_note": "CC-BY · x",
+     "bpm": null,
+     "beat_offset_ms": null,
+     "drops": [
+      {
+       "start_ms": 7000,
+       "end_ms": 7600
+      }
+     ],
+     "end_ms": null
+    },
+    "ducking": {
+     "enabled": false,
+     "duck_under": [
+      "narration",
+      "voice_chat"
+     ],
+     "music_gain_ducked": 0.3,
+     "music_gain_normal": 0.8,
+     "attack_ms": 20,
+     "release_ms": 400
+    },
+    "loudness": {
+     "enabled": true,
+     "target_lufs": -14.0,
+     "true_peak_db": -1.0
+    },
+    "master_fade_in_ms": 0,
+    "master_fade_out_ms": 250
+   },
+   "captions": {
+    "enabled": true,
+    "source": "transcript",
+    "style_preset": "gold_omen_clean",
+    "style_overrides": {
+     "size": null,
+     "font_px": null,
+     "fill": null,
+     "outline": null,
+     "outline_px": null,
+     "shadow": null,
+     "position": null,
+     "y_offset_px": null,
+     "animation": null,
+     "highlight_color": null,
+     "uppercase": null
+    },
+    "segments": [],
+    "transcript_track_ids": [],
+    "language": null,
+    "speaker_labels": true
+   },
+   "narration": null,
+   "roster": {
+    "match_id": null,
+    "players": []
+   },
+   "privacy": {
+    "hide_non_friends": false,
+    "mode": "rename"
+   },
+   "overlays": [
+    {
+     "id": "z",
+     "start_ms": 0,
+     "end_ms": 300,
+     "type": "zoom_punch",
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.4,
+     "ease_ms": 120
+    },
+    {
+     "id": "vm",
+     "start_ms": 3000,
+     "end_ms": 3500,
+     "asset_id": "bruh",
+     "path": null,
+     "type": "meme",
+     "x": 0.3,
+     "y": 0.35,
+     "scale": 0.4,
+     "rotation_deg": 0.0,
+     "enter": "bounce",
+     "motion": "shake",
+     "muted": true
+    },
+    {
+     "id": "k",
+     "start_ms": 2000,
+     "end_ms": 4000,
+     "type": "chat_card",
+     "sender_username": "Jett",
+     "sender_player_id": null,
+     "message": "nice",
+     "channel": "team",
+     "highlight": true,
+     "position": "middle"
+    }
+   ],
+   "hooks": {
+    "cold_open": null,
+    "freeze_frames": [],
+    "replays": [
+     {
+      "id": "r",
+      "from_ms": 2000,
+      "to_ms": 3000,
+      "speed": 0.5,
+      "label": "REPLAY",
+      "source_id": null
+     }
+    ],
+    "speed_ramps": [],
+    "loop_ending": {
+     "enabled": false,
+     "crossfade_ms": 400
+    },
+    "flash_ms": 120
+   },
+   "variants": [],
+   "title_bar": {
+    "text": "CLUTCH",
+    "style": "default"
+   },
+   "branding": {
+    "logo_asset_id": null,
+    "logo_path": null,
+    "position": "top_right",
+    "opacity": 0.8,
+    "size_px": 140,
+    "handle": null
+   },
+   "profanity": {
+    "mask_text": false,
+    "bleep": "off",
+    "extra_words": []
+   },
+   "publish": {
+    "title": null,
+    "description": null,
+    "tags": null,
+    "cover_ms": null
+   },
+   "transition": {
+    "style": "cut",
+    "duration_ms": 260,
+    "sfx_asset_id": null,
+    "sfx_gain_db": -6.0
+   },
+   "meme_defaults": {
+    "enter": "pop",
+    "motion": "none",
+    "scale": 0.6
+   },
+   "intro": {
+    "style": "none",
+    "duration_ms": 1800,
+    "text": null
+   },
+   "outro": {
+    "style": "none",
+    "duration_ms": 2000,
+    "text": "Follow for more"
+   }
+  }
+ },
+ {
+  "name": "v_off",
+  "doc": {
+   "schema_version": 1,
+   "project": {
+    "id": "p",
+    "title": ""
+   },
+   "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "crf_or_cq": 20,
+    "audio_bitrate_kbps": 256
+   },
+   "sources": [
+    {
+     "id": "s",
+     "media_id": null,
+     "path": "a.mkv",
+     "role": "my_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    },
+    {
+     "id": "t",
+     "media_id": null,
+     "path": "b.mkv",
+     "role": "teammate_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    }
+   ],
+   "clip": {
+    "source_id": "s",
+    "in_ms": 1000,
+    "out_ms": 11000
+   },
+   "layout": {
+    "type": "center_crop",
+    "crop": {
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.0
+    },
+    "blur_fill": {
+     "blur": 30.0,
+     "panel_scale": 1.0,
+     "panel_y": 0.5,
+     "dim": 0.25
+    },
+    "hud": {
+     "background": "center_crop",
+     "panels": [
+      {
+       "id": "killfeed",
+       "name": "Killfeed",
+       "src_x": 0.7,
+       "src_y": 0.08,
+       "src_w": 0.29,
+       "src_h": 0.22,
+       "dst_x": 0.5,
+       "dst_y": 0.17,
+       "dst_w": 0.86,
+       "border_px": 4,
+       "border_color": "#FFFFFF",
+       "enabled": true
+      }
+     ]
+    },
+    "dual": {
+     "arrangement": "top_bottom",
+     "second_source_id": null,
+     "swap": false,
+     "split": 0.5,
+     "main_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "second_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "pip": {
+      "x": 0.72,
+      "y": 0.24,
+      "w": 0.42,
+      "border_px": 6,
+      "border_color": "#FFFFFF",
+      "radius_px": 0
+     },
+     "separator_px": 0,
+     "separator_color": "#FFFFFF",
+     "labels": {
+      "enabled": false,
+      "main_player_id": null,
+      "second_player_id": null,
+      "main_text": null,
+      "second_text": null
+     }
+    },
+    "pov_cuts": []
+   },
+   "audio": {
+    "tracks": [],
+    "music": {
+     "asset_id": "short_track",
+     "path": null,
+     "start_ms": 500,
+     "source_offset_ms": 300,
+     "loop": true,
+     "fade_in_ms": 500,
+     "fade_out_ms": 1500,
+     "licence_note": "CC0 · someone",
+     "bpm": null,
+     "beat_offset_ms": null,
+     "drops": [
+      {
+       "start_ms": 4000,
+       "end_ms": 4500
+      }
+     ],
+     "end_ms": null
+    },
+    "ducking": {
+     "enabled": true,
+     "duck_under": [
+      "narration",
+      "voice_chat"
+     ],
+     "music_gain_ducked": 0.15,
+     "music_gain_normal": 0.45,
+     "attack_ms": 20,
+     "release_ms": 400
+    },
+    "loudness": {
+     "enabled": true,
+     "target_lufs": -14.0,
+     "true_peak_db": -1.0
+    },
+    "master_fade_in_ms": 0,
+    "master_fade_out_ms": 250
+   },
+   "captions": {
+    "enabled": true,
+    "source": "transcript",
+    "style_preset": "gold_omen_clean",
+    "style_overrides": {
+     "size": null,
+     "font_px": null,
+     "fill": null,
+     "outline": null,
+     "outline_px": null,
+     "shadow": null,
+     "position": null,
+     "y_offset_px": null,
+     "animation": null,
+     "highlight_color": null,
+     "uppercase": null
+    },
+    "segments": [],
+    "transcript_track_ids": [],
+    "language": null,
+    "speaker_labels": true
+   },
+   "narration": null,
+   "roster": {
+    "match_id": null,
+    "players": []
+   },
+   "privacy": {
+    "hide_non_friends": false,
+    "mode": "rename"
+   },
+   "overlays": [
+    {
+     "id": "z",
+     "start_ms": 0,
+     "end_ms": 300,
+     "type": "zoom_punch",
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.4,
+     "ease_ms": 120
+    },
+    {
+     "id": "m1",
+     "start_ms": 1000,
+     "end_ms": 2000,
+     "asset_id": "lol",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    },
+    {
+     "id": "k",
+     "start_ms": 2000,
+     "end_ms": 4000,
+     "type": "chat_card",
+     "sender_username": "Jett",
+     "sender_player_id": null,
+     "message": "nice",
+     "channel": "team",
+     "highlight": true,
+     "position": "middle"
+    },
+    {
+     "id": "m2",
+     "start_ms": 5000,
+     "end_ms": 6000,
+     "asset_id": "wow",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    }
+   ],
+   "hooks": {
+    "cold_open": null,
+    "freeze_frames": [
+     {
+      "id": "f",
+      "at_ms": 5000,
+      "hold_ms": 1200,
+      "label": "wait for it…"
+     }
+    ],
+    "replays": [],
+    "speed_ramps": [],
+    "loop_ending": {
+     "enabled": false,
+     "crossfade_ms": 400
+    },
+    "flash_ms": 120
+   },
+   "variants": [
+    {
+     "id": "v_hooks",
+     "name": "Hooks only",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": null
+    },
+    {
+     "id": "v_untitled",
+     "name": "No title",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": "",
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": null
+    },
+    {
+     "id": "v_full",
+     "name": "Everything",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [
+       {
+        "id": "r",
+        "from_ms": 2000,
+        "to_ms": 3000,
+        "speed": 0.5,
+        "label": "REPLAY",
+        "source_id": null
+       }
+      ],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": "CLUTCH",
+     "layout": {
+      "type": "dual_pov",
+      "crop": {
+       "center_x": 0.5,
+       "center_y": 0.5,
+       "zoom": 1.0
+      },
+      "blur_fill": {
+       "blur": 30.0,
+       "panel_scale": 1.0,
+       "panel_y": 0.5,
+       "dim": 0.25
+      },
+      "hud": {
+       "background": "center_crop",
+       "panels": [
+        {
+         "id": "killfeed",
+         "name": "Killfeed",
+         "src_x": 0.7,
+         "src_y": 0.08,
+         "src_w": 0.29,
+         "src_h": 0.22,
+         "dst_x": 0.5,
+         "dst_y": 0.17,
+         "dst_w": 0.86,
+         "border_px": 4,
+         "border_color": "#FFFFFF",
+         "enabled": true
+        }
+       ]
+      },
+      "dual": {
+       "arrangement": "pip",
+       "second_source_id": "t",
+       "swap": false,
+       "split": 0.5,
+       "main_crop": {
+        "center_x": 0.5,
+        "center_y": 0.5,
+        "zoom": 1.0
+       },
+       "second_crop": {
+        "center_x": 0.5,
+        "center_y": 0.5,
+        "zoom": 1.0
+       },
+       "pip": {
+        "x": 0.72,
+        "y": 0.24,
+        "w": 0.42,
+        "border_px": 6,
+        "border_color": "#FFFFFF",
+        "radius_px": 0
+       },
+       "separator_px": 0,
+       "separator_color": "#FFFFFF",
+       "labels": {
+        "enabled": false,
+        "main_player_id": null,
+        "second_player_id": null,
+        "main_text": null,
+        "second_text": null
+       }
+      },
+      "pov_cuts": []
+     },
+     "music_mode": "set",
+     "music": {
+      "asset_id": "hype",
+      "path": null,
+      "start_ms": 0,
+      "source_offset_ms": 1250,
+      "loop": true,
+      "fade_in_ms": 0,
+      "fade_out_ms": 1500,
+      "licence_note": "CC-BY · x",
+      "bpm": null,
+      "beat_offset_ms": null,
+      "drops": [
+       {
+        "start_ms": 7000,
+        "end_ms": 7600
+       }
+      ],
+      "end_ms": null
+     },
+     "memes": [
+      {
+       "id": "vm",
+       "start_ms": 3000,
+       "end_ms": 3500,
+       "asset_id": "bruh",
+       "path": null,
+       "type": "meme",
+       "x": 0.3,
+       "y": 0.35,
+       "scale": 0.4,
+       "rotation_deg": 0.0,
+       "enter": "bounce",
+       "motion": "shake",
+       "muted": true
+      }
+     ],
+     "ducking": {
+      "enabled": false,
+      "duck_under": [
+       "narration",
+       "voice_chat"
+      ],
+      "music_gain_ducked": 0.3,
+      "music_gain_normal": 0.8,
+      "attack_ms": 20,
+      "release_ms": 400
+     }
+    },
+    {
+     "id": "v_off",
+     "name": "Bare",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "off",
+     "music": null,
+     "memes": [],
+     "ducking": null
+    },
+    {
+     "id": "v_levels",
+     "name": "Louder",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": {
+      "enabled": false,
+      "duck_under": [
+       "narration",
+       "voice_chat"
+      ],
+      "music_gain_ducked": 0.3,
+      "music_gain_normal": 0.8,
+      "attack_ms": 20,
+      "release_ms": 400
+     }
+    }
+   ],
+   "title_bar": {
+    "text": "main title",
+    "style": "default"
+   },
+   "branding": {
+    "logo_asset_id": null,
+    "logo_path": null,
+    "position": "top_right",
+    "opacity": 0.8,
+    "size_px": 140,
+    "handle": null
+   },
+   "profanity": {
+    "mask_text": false,
+    "bleep": "off",
+    "extra_words": []
+   },
+   "publish": {
+    "title": null,
+    "description": null,
+    "tags": null,
+    "cover_ms": null
+   },
+   "transition": {
+    "style": "cut",
+    "duration_ms": 260,
+    "sfx_asset_id": null,
+    "sfx_gain_db": -6.0
+   },
+   "meme_defaults": {
+    "enter": "pop",
+    "motion": "none",
+    "scale": 0.6
+   },
+   "intro": {
+    "style": "none",
+    "duration_ms": 1800,
+    "text": null
+   },
+   "outro": {
+    "style": "none",
+    "duration_ms": 2000,
+    "text": "Follow for more"
+   }
+  },
+  "variant_id": "v_off",
+  "expect": {
+   "schema_version": 1,
+   "project": {
+    "id": "p",
+    "title": ""
+   },
+   "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "crf_or_cq": 20,
+    "audio_bitrate_kbps": 256
+   },
+   "sources": [
+    {
+     "id": "s",
+     "media_id": null,
+     "path": "a.mkv",
+     "role": "my_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    },
+    {
+     "id": "t",
+     "media_id": null,
+     "path": "b.mkv",
+     "role": "teammate_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    }
+   ],
+   "clip": {
+    "source_id": "s",
+    "in_ms": 1000,
+    "out_ms": 11000
+   },
+   "layout": {
+    "type": "center_crop",
+    "crop": {
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.0
+    },
+    "blur_fill": {
+     "blur": 30.0,
+     "panel_scale": 1.0,
+     "panel_y": 0.5,
+     "dim": 0.25
+    },
+    "hud": {
+     "background": "center_crop",
+     "panels": [
+      {
+       "id": "killfeed",
+       "name": "Killfeed",
+       "src_x": 0.7,
+       "src_y": 0.08,
+       "src_w": 0.29,
+       "src_h": 0.22,
+       "dst_x": 0.5,
+       "dst_y": 0.17,
+       "dst_w": 0.86,
+       "border_px": 4,
+       "border_color": "#FFFFFF",
+       "enabled": true
+      }
+     ]
+    },
+    "dual": {
+     "arrangement": "top_bottom",
+     "second_source_id": null,
+     "swap": false,
+     "split": 0.5,
+     "main_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "second_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "pip": {
+      "x": 0.72,
+      "y": 0.24,
+      "w": 0.42,
+      "border_px": 6,
+      "border_color": "#FFFFFF",
+      "radius_px": 0
+     },
+     "separator_px": 0,
+     "separator_color": "#FFFFFF",
+     "labels": {
+      "enabled": false,
+      "main_player_id": null,
+      "second_player_id": null,
+      "main_text": null,
+      "second_text": null
+     }
+    },
+    "pov_cuts": []
+   },
+   "audio": {
+    "tracks": [],
+    "music": null,
+    "ducking": {
+     "enabled": true,
+     "duck_under": [
+      "narration",
+      "voice_chat"
+     ],
+     "music_gain_ducked": 0.15,
+     "music_gain_normal": 0.45,
+     "attack_ms": 20,
+     "release_ms": 400
+    },
+    "loudness": {
+     "enabled": true,
+     "target_lufs": -14.0,
+     "true_peak_db": -1.0
+    },
+    "master_fade_in_ms": 0,
+    "master_fade_out_ms": 250
+   },
+   "captions": {
+    "enabled": true,
+    "source": "transcript",
+    "style_preset": "gold_omen_clean",
+    "style_overrides": {
+     "size": null,
+     "font_px": null,
+     "fill": null,
+     "outline": null,
+     "outline_px": null,
+     "shadow": null,
+     "position": null,
+     "y_offset_px": null,
+     "animation": null,
+     "highlight_color": null,
+     "uppercase": null
+    },
+    "segments": [],
+    "transcript_track_ids": [],
+    "language": null,
+    "speaker_labels": true
+   },
+   "narration": null,
+   "roster": {
+    "match_id": null,
+    "players": []
+   },
+   "privacy": {
+    "hide_non_friends": false,
+    "mode": "rename"
+   },
+   "overlays": [
+    {
+     "id": "z",
+     "start_ms": 0,
+     "end_ms": 300,
+     "type": "zoom_punch",
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.4,
+     "ease_ms": 120
+    },
+    {
+     "id": "k",
+     "start_ms": 2000,
+     "end_ms": 4000,
+     "type": "chat_card",
+     "sender_username": "Jett",
+     "sender_player_id": null,
+     "message": "nice",
+     "channel": "team",
+     "highlight": true,
+     "position": "middle"
+    }
+   ],
+   "hooks": {
+    "cold_open": null,
+    "freeze_frames": [],
+    "replays": [],
+    "speed_ramps": [],
+    "loop_ending": {
+     "enabled": false,
+     "crossfade_ms": 400
+    },
+    "flash_ms": 120
+   },
+   "variants": [],
+   "title_bar": {
+    "text": "main title",
+    "style": "default"
+   },
+   "branding": {
+    "logo_asset_id": null,
+    "logo_path": null,
+    "position": "top_right",
+    "opacity": 0.8,
+    "size_px": 140,
+    "handle": null
+   },
+   "profanity": {
+    "mask_text": false,
+    "bleep": "off",
+    "extra_words": []
+   },
+   "publish": {
+    "title": null,
+    "description": null,
+    "tags": null,
+    "cover_ms": null
+   },
+   "transition": {
+    "style": "cut",
+    "duration_ms": 260,
+    "sfx_asset_id": null,
+    "sfx_gain_db": -6.0
+   },
+   "meme_defaults": {
+    "enter": "pop",
+    "motion": "none",
+    "scale": 0.6
+   },
+   "intro": {
+    "style": "none",
+    "duration_ms": 1800,
+    "text": null
+   },
+   "outro": {
+    "style": "none",
+    "duration_ms": 2000,
+    "text": "Follow for more"
+   }
+  }
+ },
+ {
+  "name": "v_levels",
+  "doc": {
+   "schema_version": 1,
+   "project": {
+    "id": "p",
+    "title": ""
+   },
+   "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "crf_or_cq": 20,
+    "audio_bitrate_kbps": 256
+   },
+   "sources": [
+    {
+     "id": "s",
+     "media_id": null,
+     "path": "a.mkv",
+     "role": "my_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    },
+    {
+     "id": "t",
+     "media_id": null,
+     "path": "b.mkv",
+     "role": "teammate_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    }
+   ],
+   "clip": {
+    "source_id": "s",
+    "in_ms": 1000,
+    "out_ms": 11000
+   },
+   "layout": {
+    "type": "center_crop",
+    "crop": {
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.0
+    },
+    "blur_fill": {
+     "blur": 30.0,
+     "panel_scale": 1.0,
+     "panel_y": 0.5,
+     "dim": 0.25
+    },
+    "hud": {
+     "background": "center_crop",
+     "panels": [
+      {
+       "id": "killfeed",
+       "name": "Killfeed",
+       "src_x": 0.7,
+       "src_y": 0.08,
+       "src_w": 0.29,
+       "src_h": 0.22,
+       "dst_x": 0.5,
+       "dst_y": 0.17,
+       "dst_w": 0.86,
+       "border_px": 4,
+       "border_color": "#FFFFFF",
+       "enabled": true
+      }
+     ]
+    },
+    "dual": {
+     "arrangement": "top_bottom",
+     "second_source_id": null,
+     "swap": false,
+     "split": 0.5,
+     "main_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "second_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "pip": {
+      "x": 0.72,
+      "y": 0.24,
+      "w": 0.42,
+      "border_px": 6,
+      "border_color": "#FFFFFF",
+      "radius_px": 0
+     },
+     "separator_px": 0,
+     "separator_color": "#FFFFFF",
+     "labels": {
+      "enabled": false,
+      "main_player_id": null,
+      "second_player_id": null,
+      "main_text": null,
+      "second_text": null
+     }
+    },
+    "pov_cuts": []
+   },
+   "audio": {
+    "tracks": [],
+    "music": {
+     "asset_id": "short_track",
+     "path": null,
+     "start_ms": 500,
+     "source_offset_ms": 300,
+     "loop": true,
+     "fade_in_ms": 500,
+     "fade_out_ms": 1500,
+     "licence_note": "CC0 · someone",
+     "bpm": null,
+     "beat_offset_ms": null,
+     "drops": [
+      {
+       "start_ms": 4000,
+       "end_ms": 4500
+      }
+     ],
+     "end_ms": null
+    },
+    "ducking": {
+     "enabled": true,
+     "duck_under": [
+      "narration",
+      "voice_chat"
+     ],
+     "music_gain_ducked": 0.15,
+     "music_gain_normal": 0.45,
+     "attack_ms": 20,
+     "release_ms": 400
+    },
+    "loudness": {
+     "enabled": true,
+     "target_lufs": -14.0,
+     "true_peak_db": -1.0
+    },
+    "master_fade_in_ms": 0,
+    "master_fade_out_ms": 250
+   },
+   "captions": {
+    "enabled": true,
+    "source": "transcript",
+    "style_preset": "gold_omen_clean",
+    "style_overrides": {
+     "size": null,
+     "font_px": null,
+     "fill": null,
+     "outline": null,
+     "outline_px": null,
+     "shadow": null,
+     "position": null,
+     "y_offset_px": null,
+     "animation": null,
+     "highlight_color": null,
+     "uppercase": null
+    },
+    "segments": [],
+    "transcript_track_ids": [],
+    "language": null,
+    "speaker_labels": true
+   },
+   "narration": null,
+   "roster": {
+    "match_id": null,
+    "players": []
+   },
+   "privacy": {
+    "hide_non_friends": false,
+    "mode": "rename"
+   },
+   "overlays": [
+    {
+     "id": "z",
+     "start_ms": 0,
+     "end_ms": 300,
+     "type": "zoom_punch",
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.4,
+     "ease_ms": 120
+    },
+    {
+     "id": "m1",
+     "start_ms": 1000,
+     "end_ms": 2000,
+     "asset_id": "lol",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    },
+    {
+     "id": "k",
+     "start_ms": 2000,
+     "end_ms": 4000,
+     "type": "chat_card",
+     "sender_username": "Jett",
+     "sender_player_id": null,
+     "message": "nice",
+     "channel": "team",
+     "highlight": true,
+     "position": "middle"
+    },
+    {
+     "id": "m2",
+     "start_ms": 5000,
+     "end_ms": 6000,
+     "asset_id": "wow",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    }
+   ],
+   "hooks": {
+    "cold_open": null,
+    "freeze_frames": [
+     {
+      "id": "f",
+      "at_ms": 5000,
+      "hold_ms": 1200,
+      "label": "wait for it…"
+     }
+    ],
+    "replays": [],
+    "speed_ramps": [],
+    "loop_ending": {
+     "enabled": false,
+     "crossfade_ms": 400
+    },
+    "flash_ms": 120
+   },
+   "variants": [
+    {
+     "id": "v_hooks",
+     "name": "Hooks only",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": null
+    },
+    {
+     "id": "v_untitled",
+     "name": "No title",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": "",
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": null
+    },
+    {
+     "id": "v_full",
+     "name": "Everything",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [
+       {
+        "id": "r",
+        "from_ms": 2000,
+        "to_ms": 3000,
+        "speed": 0.5,
+        "label": "REPLAY",
+        "source_id": null
+       }
+      ],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": "CLUTCH",
+     "layout": {
+      "type": "dual_pov",
+      "crop": {
+       "center_x": 0.5,
+       "center_y": 0.5,
+       "zoom": 1.0
+      },
+      "blur_fill": {
+       "blur": 30.0,
+       "panel_scale": 1.0,
+       "panel_y": 0.5,
+       "dim": 0.25
+      },
+      "hud": {
+       "background": "center_crop",
+       "panels": [
+        {
+         "id": "killfeed",
+         "name": "Killfeed",
+         "src_x": 0.7,
+         "src_y": 0.08,
+         "src_w": 0.29,
+         "src_h": 0.22,
+         "dst_x": 0.5,
+         "dst_y": 0.17,
+         "dst_w": 0.86,
+         "border_px": 4,
+         "border_color": "#FFFFFF",
+         "enabled": true
+        }
+       ]
+      },
+      "dual": {
+       "arrangement": "pip",
+       "second_source_id": "t",
+       "swap": false,
+       "split": 0.5,
+       "main_crop": {
+        "center_x": 0.5,
+        "center_y": 0.5,
+        "zoom": 1.0
+       },
+       "second_crop": {
+        "center_x": 0.5,
+        "center_y": 0.5,
+        "zoom": 1.0
+       },
+       "pip": {
+        "x": 0.72,
+        "y": 0.24,
+        "w": 0.42,
+        "border_px": 6,
+        "border_color": "#FFFFFF",
+        "radius_px": 0
+       },
+       "separator_px": 0,
+       "separator_color": "#FFFFFF",
+       "labels": {
+        "enabled": false,
+        "main_player_id": null,
+        "second_player_id": null,
+        "main_text": null,
+        "second_text": null
+       }
+      },
+      "pov_cuts": []
+     },
+     "music_mode": "set",
+     "music": {
+      "asset_id": "hype",
+      "path": null,
+      "start_ms": 0,
+      "source_offset_ms": 1250,
+      "loop": true,
+      "fade_in_ms": 0,
+      "fade_out_ms": 1500,
+      "licence_note": "CC-BY · x",
+      "bpm": null,
+      "beat_offset_ms": null,
+      "drops": [
+       {
+        "start_ms": 7000,
+        "end_ms": 7600
+       }
+      ],
+      "end_ms": null
+     },
+     "memes": [
+      {
+       "id": "vm",
+       "start_ms": 3000,
+       "end_ms": 3500,
+       "asset_id": "bruh",
+       "path": null,
+       "type": "meme",
+       "x": 0.3,
+       "y": 0.35,
+       "scale": 0.4,
+       "rotation_deg": 0.0,
+       "enter": "bounce",
+       "motion": "shake",
+       "muted": true
+      }
+     ],
+     "ducking": {
+      "enabled": false,
+      "duck_under": [
+       "narration",
+       "voice_chat"
+      ],
+      "music_gain_ducked": 0.3,
+      "music_gain_normal": 0.8,
+      "attack_ms": 20,
+      "release_ms": 400
+     }
+    },
+    {
+     "id": "v_off",
+     "name": "Bare",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "off",
+     "music": null,
+     "memes": [],
+     "ducking": null
+    },
+    {
+     "id": "v_levels",
+     "name": "Louder",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": {
+      "enabled": false,
+      "duck_under": [
+       "narration",
+       "voice_chat"
+      ],
+      "music_gain_ducked": 0.3,
+      "music_gain_normal": 0.8,
+      "attack_ms": 20,
+      "release_ms": 400
+     }
+    }
+   ],
+   "title_bar": {
+    "text": "main title",
+    "style": "default"
+   },
+   "branding": {
+    "logo_asset_id": null,
+    "logo_path": null,
+    "position": "top_right",
+    "opacity": 0.8,
+    "size_px": 140,
+    "handle": null
+   },
+   "profanity": {
+    "mask_text": false,
+    "bleep": "off",
+    "extra_words": []
+   },
+   "publish": {
+    "title": null,
+    "description": null,
+    "tags": null,
+    "cover_ms": null
+   },
+   "transition": {
+    "style": "cut",
+    "duration_ms": 260,
+    "sfx_asset_id": null,
+    "sfx_gain_db": -6.0
+   },
+   "meme_defaults": {
+    "enter": "pop",
+    "motion": "none",
+    "scale": 0.6
+   },
+   "intro": {
+    "style": "none",
+    "duration_ms": 1800,
+    "text": null
+   },
+   "outro": {
+    "style": "none",
+    "duration_ms": 2000,
+    "text": "Follow for more"
+   }
+  },
+  "variant_id": "v_levels",
+  "expect": {
+   "schema_version": 1,
+   "project": {
+    "id": "p",
+    "title": ""
+   },
+   "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "crf_or_cq": 20,
+    "audio_bitrate_kbps": 256
+   },
+   "sources": [
+    {
+     "id": "s",
+     "media_id": null,
+     "path": "a.mkv",
+     "role": "my_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    },
+    {
+     "id": "t",
+     "media_id": null,
+     "path": "b.mkv",
+     "role": "teammate_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    }
+   ],
+   "clip": {
+    "source_id": "s",
+    "in_ms": 1000,
+    "out_ms": 11000
+   },
+   "layout": {
+    "type": "center_crop",
+    "crop": {
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.0
+    },
+    "blur_fill": {
+     "blur": 30.0,
+     "panel_scale": 1.0,
+     "panel_y": 0.5,
+     "dim": 0.25
+    },
+    "hud": {
+     "background": "center_crop",
+     "panels": [
+      {
+       "id": "killfeed",
+       "name": "Killfeed",
+       "src_x": 0.7,
+       "src_y": 0.08,
+       "src_w": 0.29,
+       "src_h": 0.22,
+       "dst_x": 0.5,
+       "dst_y": 0.17,
+       "dst_w": 0.86,
+       "border_px": 4,
+       "border_color": "#FFFFFF",
+       "enabled": true
+      }
+     ]
+    },
+    "dual": {
+     "arrangement": "top_bottom",
+     "second_source_id": null,
+     "swap": false,
+     "split": 0.5,
+     "main_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "second_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "pip": {
+      "x": 0.72,
+      "y": 0.24,
+      "w": 0.42,
+      "border_px": 6,
+      "border_color": "#FFFFFF",
+      "radius_px": 0
+     },
+     "separator_px": 0,
+     "separator_color": "#FFFFFF",
+     "labels": {
+      "enabled": false,
+      "main_player_id": null,
+      "second_player_id": null,
+      "main_text": null,
+      "second_text": null
+     }
+    },
+    "pov_cuts": []
+   },
+   "audio": {
+    "tracks": [],
+    "music": {
+     "asset_id": "short_track",
+     "path": null,
+     "start_ms": 500,
+     "source_offset_ms": 300,
+     "loop": true,
+     "fade_in_ms": 500,
+     "fade_out_ms": 1500,
+     "licence_note": "CC0 · someone",
+     "bpm": null,
+     "beat_offset_ms": null,
+     "drops": [
+      {
+       "start_ms": 4000,
+       "end_ms": 4500
+      }
+     ],
+     "end_ms": null
+    },
+    "ducking": {
+     "enabled": false,
+     "duck_under": [
+      "narration",
+      "voice_chat"
+     ],
+     "music_gain_ducked": 0.3,
+     "music_gain_normal": 0.8,
+     "attack_ms": 20,
+     "release_ms": 400
+    },
+    "loudness": {
+     "enabled": true,
+     "target_lufs": -14.0,
+     "true_peak_db": -1.0
+    },
+    "master_fade_in_ms": 0,
+    "master_fade_out_ms": 250
+   },
+   "captions": {
+    "enabled": true,
+    "source": "transcript",
+    "style_preset": "gold_omen_clean",
+    "style_overrides": {
+     "size": null,
+     "font_px": null,
+     "fill": null,
+     "outline": null,
+     "outline_px": null,
+     "shadow": null,
+     "position": null,
+     "y_offset_px": null,
+     "animation": null,
+     "highlight_color": null,
+     "uppercase": null
+    },
+    "segments": [],
+    "transcript_track_ids": [],
+    "language": null,
+    "speaker_labels": true
+   },
+   "narration": null,
+   "roster": {
+    "match_id": null,
+    "players": []
+   },
+   "privacy": {
+    "hide_non_friends": false,
+    "mode": "rename"
+   },
+   "overlays": [
+    {
+     "id": "z",
+     "start_ms": 0,
+     "end_ms": 300,
+     "type": "zoom_punch",
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.4,
+     "ease_ms": 120
+    },
+    {
+     "id": "m1",
+     "start_ms": 1000,
+     "end_ms": 2000,
+     "asset_id": "lol",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    },
+    {
+     "id": "k",
+     "start_ms": 2000,
+     "end_ms": 4000,
+     "type": "chat_card",
+     "sender_username": "Jett",
+     "sender_player_id": null,
+     "message": "nice",
+     "channel": "team",
+     "highlight": true,
+     "position": "middle"
+    },
+    {
+     "id": "m2",
+     "start_ms": 5000,
+     "end_ms": 6000,
+     "asset_id": "wow",
+     "path": null,
+     "type": "meme",
+     "x": 0.5,
+     "y": 0.35,
+     "scale": 0.6,
+     "rotation_deg": 0.0,
+     "enter": "pop",
+     "motion": "none",
+     "muted": true
+    }
+   ],
+   "hooks": {
+    "cold_open": null,
+    "freeze_frames": [],
+    "replays": [],
+    "speed_ramps": [],
+    "loop_ending": {
+     "enabled": false,
+     "crossfade_ms": 400
+    },
+    "flash_ms": 120
+   },
+   "variants": [],
+   "title_bar": {
+    "text": "main title",
+    "style": "default"
+   },
+   "branding": {
+    "logo_asset_id": null,
+    "logo_path": null,
+    "position": "top_right",
+    "opacity": 0.8,
+    "size_px": 140,
+    "handle": null
+   },
+   "profanity": {
+    "mask_text": false,
+    "bleep": "off",
+    "extra_words": []
+   },
+   "publish": {
+    "title": null,
+    "description": null,
+    "tags": null,
+    "cover_ms": null
+   },
+   "transition": {
+    "style": "cut",
+    "duration_ms": 260,
+    "sfx_asset_id": null,
+    "sfx_gain_db": -6.0
+   },
+   "meme_defaults": {
+    "enter": "pop",
+    "motion": "none",
+    "scale": 0.6
+   },
+   "intro": {
+    "style": "none",
+    "duration_ms": 1800,
+    "text": null
+   },
+   "outro": {
+    "style": "none",
+    "duration_ms": 2000,
+    "text": "Follow for more"
+   }
+  }
+ },
+ {
+  "name": "memes_when_the_short_has_none",
+  "doc": {
+   "schema_version": 1,
+   "project": {
+    "id": "p",
+    "title": ""
+   },
+   "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "crf_or_cq": 20,
+    "audio_bitrate_kbps": 256
+   },
+   "sources": [
+    {
+     "id": "s",
+     "media_id": null,
+     "path": "a.mkv",
+     "role": "my_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    },
+    {
+     "id": "t",
+     "media_id": null,
+     "path": "b.mkv",
+     "role": "teammate_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    }
+   ],
+   "clip": {
+    "source_id": "s",
+    "in_ms": 1000,
+    "out_ms": 11000
+   },
+   "layout": {
+    "type": "center_crop",
+    "crop": {
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.0
+    },
+    "blur_fill": {
+     "blur": 30.0,
+     "panel_scale": 1.0,
+     "panel_y": 0.5,
+     "dim": 0.25
+    },
+    "hud": {
+     "background": "center_crop",
+     "panels": [
+      {
+       "id": "killfeed",
+       "name": "Killfeed",
+       "src_x": 0.7,
+       "src_y": 0.08,
+       "src_w": 0.29,
+       "src_h": 0.22,
+       "dst_x": 0.5,
+       "dst_y": 0.17,
+       "dst_w": 0.86,
+       "border_px": 4,
+       "border_color": "#FFFFFF",
+       "enabled": true
+      }
+     ]
+    },
+    "dual": {
+     "arrangement": "top_bottom",
+     "second_source_id": null,
+     "swap": false,
+     "split": 0.5,
+     "main_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "second_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "pip": {
+      "x": 0.72,
+      "y": 0.24,
+      "w": 0.42,
+      "border_px": 6,
+      "border_color": "#FFFFFF",
+      "radius_px": 0
+     },
+     "separator_px": 0,
+     "separator_color": "#FFFFFF",
+     "labels": {
+      "enabled": false,
+      "main_player_id": null,
+      "second_player_id": null,
+      "main_text": null,
+      "second_text": null
+     }
+    },
+    "pov_cuts": []
+   },
+   "audio": {
+    "tracks": [],
+    "music": {
+     "asset_id": "short_track",
+     "path": null,
+     "start_ms": 500,
+     "source_offset_ms": 300,
+     "loop": true,
+     "fade_in_ms": 500,
+     "fade_out_ms": 1500,
+     "licence_note": "CC0 · someone",
+     "bpm": null,
+     "beat_offset_ms": null,
+     "drops": [
+      {
+       "start_ms": 4000,
+       "end_ms": 4500
+      }
+     ],
+     "end_ms": null
+    },
+    "ducking": {
+     "enabled": true,
+     "duck_under": [
+      "narration",
+      "voice_chat"
+     ],
+     "music_gain_ducked": 0.15,
+     "music_gain_normal": 0.45,
+     "attack_ms": 20,
+     "release_ms": 400
+    },
+    "loudness": {
+     "enabled": true,
+     "target_lufs": -14.0,
+     "true_peak_db": -1.0
+    },
+    "master_fade_in_ms": 0,
+    "master_fade_out_ms": 250
+   },
+   "captions": {
+    "enabled": true,
+    "source": "transcript",
+    "style_preset": "gold_omen_clean",
+    "style_overrides": {
+     "size": null,
+     "font_px": null,
+     "fill": null,
+     "outline": null,
+     "outline_px": null,
+     "shadow": null,
+     "position": null,
+     "y_offset_px": null,
+     "animation": null,
+     "highlight_color": null,
+     "uppercase": null
+    },
+    "segments": [],
+    "transcript_track_ids": [],
+    "language": null,
+    "speaker_labels": true
+   },
+   "narration": null,
+   "roster": {
+    "match_id": null,
+    "players": []
+   },
+   "privacy": {
+    "hide_non_friends": false,
+    "mode": "rename"
+   },
+   "overlays": [
+    {
+     "id": "z",
+     "start_ms": 0,
+     "end_ms": 300,
+     "type": "zoom_punch",
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.4,
+     "ease_ms": 120
+    },
+    {
+     "id": "k",
+     "start_ms": 2000,
+     "end_ms": 4000,
+     "type": "chat_card",
+     "sender_username": "Jett",
+     "sender_player_id": null,
+     "message": "nice",
+     "channel": "team",
+     "highlight": true,
+     "position": "middle"
+    }
+   ],
+   "hooks": {
+    "cold_open": null,
+    "freeze_frames": [
+     {
+      "id": "f",
+      "at_ms": 5000,
+      "hold_ms": 1200,
+      "label": "wait for it…"
+     }
+    ],
+    "replays": [],
+    "speed_ramps": [],
+    "loop_ending": {
+     "enabled": false,
+     "crossfade_ms": 400
+    },
+    "flash_ms": 120
+   },
+   "variants": [
+    {
+     "id": "v_hooks",
+     "name": "Hooks only",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": null
+    },
+    {
+     "id": "v_untitled",
+     "name": "No title",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": "",
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": null
+    },
+    {
+     "id": "v_full",
+     "name": "Everything",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [
+       {
+        "id": "r",
+        "from_ms": 2000,
+        "to_ms": 3000,
+        "speed": 0.5,
+        "label": "REPLAY",
+        "source_id": null
+       }
+      ],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": "CLUTCH",
+     "layout": {
+      "type": "dual_pov",
+      "crop": {
+       "center_x": 0.5,
+       "center_y": 0.5,
+       "zoom": 1.0
+      },
+      "blur_fill": {
+       "blur": 30.0,
+       "panel_scale": 1.0,
+       "panel_y": 0.5,
+       "dim": 0.25
+      },
+      "hud": {
+       "background": "center_crop",
+       "panels": [
+        {
+         "id": "killfeed",
+         "name": "Killfeed",
+         "src_x": 0.7,
+         "src_y": 0.08,
+         "src_w": 0.29,
+         "src_h": 0.22,
+         "dst_x": 0.5,
+         "dst_y": 0.17,
+         "dst_w": 0.86,
+         "border_px": 4,
+         "border_color": "#FFFFFF",
+         "enabled": true
+        }
+       ]
+      },
+      "dual": {
+       "arrangement": "pip",
+       "second_source_id": "t",
+       "swap": false,
+       "split": 0.5,
+       "main_crop": {
+        "center_x": 0.5,
+        "center_y": 0.5,
+        "zoom": 1.0
+       },
+       "second_crop": {
+        "center_x": 0.5,
+        "center_y": 0.5,
+        "zoom": 1.0
+       },
+       "pip": {
+        "x": 0.72,
+        "y": 0.24,
+        "w": 0.42,
+        "border_px": 6,
+        "border_color": "#FFFFFF",
+        "radius_px": 0
+       },
+       "separator_px": 0,
+       "separator_color": "#FFFFFF",
+       "labels": {
+        "enabled": false,
+        "main_player_id": null,
+        "second_player_id": null,
+        "main_text": null,
+        "second_text": null
+       }
+      },
+      "pov_cuts": []
+     },
+     "music_mode": "set",
+     "music": {
+      "asset_id": "hype",
+      "path": null,
+      "start_ms": 0,
+      "source_offset_ms": 1250,
+      "loop": true,
+      "fade_in_ms": 0,
+      "fade_out_ms": 1500,
+      "licence_note": "CC-BY · x",
+      "bpm": null,
+      "beat_offset_ms": null,
+      "drops": [
+       {
+        "start_ms": 7000,
+        "end_ms": 7600
+       }
+      ],
+      "end_ms": null
+     },
+     "memes": [
+      {
+       "id": "vm",
+       "start_ms": 3000,
+       "end_ms": 3500,
+       "asset_id": "bruh",
+       "path": null,
+       "type": "meme",
+       "x": 0.3,
+       "y": 0.35,
+       "scale": 0.4,
+       "rotation_deg": 0.0,
+       "enter": "bounce",
+       "motion": "shake",
+       "muted": true
+      }
+     ],
+     "ducking": {
+      "enabled": false,
+      "duck_under": [
+       "narration",
+       "voice_chat"
+      ],
+      "music_gain_ducked": 0.3,
+      "music_gain_normal": 0.8,
+      "attack_ms": 20,
+      "release_ms": 400
+     }
+    },
+    {
+     "id": "v_off",
+     "name": "Bare",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "off",
+     "music": null,
+     "memes": [],
+     "ducking": null
+    },
+    {
+     "id": "v_levels",
+     "name": "Louder",
+     "hooks": {
+      "cold_open": null,
+      "freeze_frames": [],
+      "replays": [],
+      "speed_ramps": [],
+      "loop_ending": {
+       "enabled": false,
+       "crossfade_ms": 400
+      },
+      "flash_ms": 120
+     },
+     "title_text": null,
+     "layout": null,
+     "music_mode": "keep",
+     "music": null,
+     "memes": null,
+     "ducking": {
+      "enabled": false,
+      "duck_under": [
+       "narration",
+       "voice_chat"
+      ],
+      "music_gain_ducked": 0.3,
+      "music_gain_normal": 0.8,
+      "attack_ms": 20,
+      "release_ms": 400
+     }
+    }
+   ],
+   "title_bar": {
+    "text": "main title",
+    "style": "default"
+   },
+   "branding": {
+    "logo_asset_id": null,
+    "logo_path": null,
+    "position": "top_right",
+    "opacity": 0.8,
+    "size_px": 140,
+    "handle": null
+   },
+   "profanity": {
+    "mask_text": false,
+    "bleep": "off",
+    "extra_words": []
+   },
+   "publish": {
+    "title": null,
+    "description": null,
+    "tags": null,
+    "cover_ms": null
+   },
+   "transition": {
+    "style": "cut",
+    "duration_ms": 260,
+    "sfx_asset_id": null,
+    "sfx_gain_db": -6.0
+   },
+   "meme_defaults": {
+    "enter": "pop",
+    "motion": "none",
+    "scale": 0.6
+   },
+   "intro": {
+    "style": "none",
+    "duration_ms": 1800,
+    "text": null
+   },
+   "outro": {
+    "style": "none",
+    "duration_ms": 2000,
+    "text": "Follow for more"
+   }
+  },
+  "variant_id": "v_full",
+  "expect": {
+   "schema_version": 1,
+   "project": {
+    "id": "p",
+    "title": ""
+   },
+   "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "crf_or_cq": 20,
+    "audio_bitrate_kbps": 256
+   },
+   "sources": [
+    {
+     "id": "s",
+     "media_id": null,
+     "path": "a.mkv",
+     "role": "my_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    },
+    {
+     "id": "t",
+     "media_id": null,
+     "path": "b.mkv",
+     "role": "teammate_pov",
+     "sync_offset_ms": 0,
+     "audio_tracks": [],
+     "cleanup": {
+      "trim": {
+       "left": 0.0,
+       "top": 0.0,
+       "right": 0.0,
+       "bottom": 0.0
+      },
+      "cut_band": null
+     }
+    }
+   ],
+   "clip": {
+    "source_id": "s",
+    "in_ms": 1000,
+    "out_ms": 11000
+   },
+   "layout": {
+    "type": "dual_pov",
+    "crop": {
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.0
+    },
+    "blur_fill": {
+     "blur": 30.0,
+     "panel_scale": 1.0,
+     "panel_y": 0.5,
+     "dim": 0.25
+    },
+    "hud": {
+     "background": "center_crop",
+     "panels": [
+      {
+       "id": "killfeed",
+       "name": "Killfeed",
+       "src_x": 0.7,
+       "src_y": 0.08,
+       "src_w": 0.29,
+       "src_h": 0.22,
+       "dst_x": 0.5,
+       "dst_y": 0.17,
+       "dst_w": 0.86,
+       "border_px": 4,
+       "border_color": "#FFFFFF",
+       "enabled": true
+      }
+     ]
+    },
+    "dual": {
+     "arrangement": "pip",
+     "second_source_id": "t",
+     "swap": false,
+     "split": 0.5,
+     "main_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "second_crop": {
+      "center_x": 0.5,
+      "center_y": 0.5,
+      "zoom": 1.0
+     },
+     "pip": {
+      "x": 0.72,
+      "y": 0.24,
+      "w": 0.42,
+      "border_px": 6,
+      "border_color": "#FFFFFF",
+      "radius_px": 0
+     },
+     "separator_px": 0,
+     "separator_color": "#FFFFFF",
+     "labels": {
+      "enabled": false,
+      "main_player_id": null,
+      "second_player_id": null,
+      "main_text": null,
+      "second_text": null
+     }
+    },
+    "pov_cuts": []
+   },
+   "audio": {
+    "tracks": [],
+    "music": {
+     "asset_id": "hype",
+     "path": null,
+     "start_ms": 0,
+     "source_offset_ms": 1250,
+     "loop": true,
+     "fade_in_ms": 0,
+     "fade_out_ms": 1500,
+     "licence_note": "CC-BY · x",
+     "bpm": null,
+     "beat_offset_ms": null,
+     "drops": [
+      {
+       "start_ms": 7000,
+       "end_ms": 7600
+      }
+     ],
+     "end_ms": null
+    },
+    "ducking": {
+     "enabled": false,
+     "duck_under": [
+      "narration",
+      "voice_chat"
+     ],
+     "music_gain_ducked": 0.3,
+     "music_gain_normal": 0.8,
+     "attack_ms": 20,
+     "release_ms": 400
+    },
+    "loudness": {
+     "enabled": true,
+     "target_lufs": -14.0,
+     "true_peak_db": -1.0
+    },
+    "master_fade_in_ms": 0,
+    "master_fade_out_ms": 250
+   },
+   "captions": {
+    "enabled": true,
+    "source": "transcript",
+    "style_preset": "gold_omen_clean",
+    "style_overrides": {
+     "size": null,
+     "font_px": null,
+     "fill": null,
+     "outline": null,
+     "outline_px": null,
+     "shadow": null,
+     "position": null,
+     "y_offset_px": null,
+     "animation": null,
+     "highlight_color": null,
+     "uppercase": null
+    },
+    "segments": [],
+    "transcript_track_ids": [],
+    "language": null,
+    "speaker_labels": true
+   },
+   "narration": null,
+   "roster": {
+    "match_id": null,
+    "players": []
+   },
+   "privacy": {
+    "hide_non_friends": false,
+    "mode": "rename"
+   },
+   "overlays": [
+    {
+     "id": "z",
+     "start_ms": 0,
+     "end_ms": 300,
+     "type": "zoom_punch",
+     "center_x": 0.5,
+     "center_y": 0.5,
+     "zoom": 1.4,
+     "ease_ms": 120
+    },
+    {
+     "id": "k",
+     "start_ms": 2000,
+     "end_ms": 4000,
+     "type": "chat_card",
+     "sender_username": "Jett",
+     "sender_player_id": null,
+     "message": "nice",
+     "channel": "team",
+     "highlight": true,
+     "position": "middle"
+    },
+    {
+     "id": "vm",
+     "start_ms": 3000,
+     "end_ms": 3500,
+     "asset_id": "bruh",
+     "path": null,
+     "type": "meme",
+     "x": 0.3,
+     "y": 0.35,
+     "scale": 0.4,
+     "rotation_deg": 0.0,
+     "enter": "bounce",
+     "motion": "shake",
+     "muted": true
+    }
+   ],
+   "hooks": {
+    "cold_open": null,
+    "freeze_frames": [],
+    "replays": [
+     {
+      "id": "r",
+      "from_ms": 2000,
+      "to_ms": 3000,
+      "speed": 0.5,
+      "label": "REPLAY",
+      "source_id": null
+     }
+    ],
+    "speed_ramps": [],
+    "loop_ending": {
+     "enabled": false,
+     "crossfade_ms": 400
+    },
+    "flash_ms": 120
+   },
+   "variants": [],
+   "title_bar": {
+    "text": "CLUTCH",
+    "style": "default"
+   },
+   "branding": {
+    "logo_asset_id": null,
+    "logo_path": null,
+    "position": "top_right",
+    "opacity": 0.8,
+    "size_px": 140,
+    "handle": null
+   },
+   "profanity": {
+    "mask_text": false,
+    "bleep": "off",
+    "extra_words": []
+   },
+   "publish": {
+    "title": null,
+    "description": null,
+    "tags": null,
+    "cover_ms": null
+   },
+   "transition": {
+    "style": "cut",
+    "duration_ms": 260,
+    "sfx_asset_id": null,
+    "sfx_gain_db": -6.0
+   },
+   "meme_defaults": {
+    "enter": "pop",
+    "motion": "none",
+    "scale": 0.6
+   },
+   "intro": {
+    "style": "none",
+    "duration_ms": 1800,
+    "text": null
+   },
+   "outro": {
+    "style": "none",
+    "duration_ms": 2000,
+    "text": "Follow for more"
+   }
+  }
+ }
+]

@@ -16,6 +16,9 @@ from studio.media.ffmpeg import run_ffmpeg
 from studio.speech.tts.espeak_provider import EspeakProvider, espeak_available
 
 NAME = "speech_720p30_3a"
+# fixed: an unseeded noise source made a different game track on every generation, and the
+# AAC true peak of the mix (test_encode_peak_safe_single_pass_when_fine) moved with it
+NOISE_SEED = 7
 DURATION_MS = 12000
 LINES = [  # (start_ms, text) — short comms-style lines with clear pauses between them
     (800, "bro what are you doing"),
@@ -57,7 +60,8 @@ def build(out_dir: Path, force: bool = False) -> Path | None:
         run_ffmpeg([
             "-f", "lavfi", "-i", f"testsrc2=size=1280x720:rate=30:duration={dur_s}",
             *inputs,
-            "-f", "lavfi", "-i", f"anoisesrc=color=brown:sample_rate=48000:duration={dur_s}",
+            "-f", "lavfi", "-i",
+            f"anoisesrc=color=brown:sample_rate=48000:duration={dur_s}:seed={NOISE_SEED}",
             "-f", "lavfi", "-i", f"anullsrc=r=48000:cl=mono:d={dur_s}",
             "-filter_complex", graph,
             "-map", "0:v", "-map", "[game]", "-map", "[mic]", "-map", "[vc]",

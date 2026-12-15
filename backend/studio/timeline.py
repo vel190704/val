@@ -204,6 +204,16 @@ def alt_replays(c: Composition, el: EditList) -> list[tuple[str, str, int, int]]
     return list(out.values())
 
 
+def music_span(c: Composition, el: EditList) -> tuple[int, int | None]:
+    """D-068: output (start, end) of the music; end None = to the end of the Short. Both are
+    clip times mapped like an overlay's (mirrors timeline.ts::musicSpan)."""
+    m = c.audio.music
+    if m is None:
+        return 0, None
+    a = el.map(m.start_ms)
+    return a, None if m.end_ms is None else max(a + 1, el.map(m.end_ms, "end"))
+
+
 def music_drop_ranges(c: Composition, el: EditList) -> list[tuple[int, int]]:
     """F6: output ranges where the music is silent (mirrors timeline.ts::musicDropRanges).
     Drops are clip time and play once, through the main pass (like an overlay)."""

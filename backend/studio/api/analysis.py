@@ -373,7 +373,8 @@ def moment_contexts(s: Session, project_id: str, c) -> tuple[list, list[str]]:  
 
 
 @router.post("/projects/{project_id}/memes/recommend")
-def recommend_memes(project_id: str, s: Session = Depends(get_session)) -> dict:
+def recommend_memes(project_id: str, variant_id: str | None = None,
+                    s: Session = Depends(get_session)) -> dict:
     """Memes that fit what the evidence says happened in the clip's moments. Read-only."""
     from sqlmodel import col
 
@@ -381,7 +382,10 @@ def recommend_memes(project_id: str, s: Session = Depends(get_session)) -> dict:
     from studio.db.models import Project
 
     p = services.get_project(s, project_id)
-    c = compose.get_composition(p)
+    try:  # D-068: suggestions for a variant are made on that variant
+        c = compose.composition_for(p, variant_id)
+    except KeyError as e:
+        raise HTTPException(404, f"no variant {variant_id!r}") from e
     if c is None:
         raise HTTPException(409, "pick a clip first")
     ctxs, notes = moment_contexts(s, project_id, c)
@@ -407,7 +411,8 @@ def recommend_memes(project_id: str, s: Session = Depends(get_session)) -> dict:
 
 
 @router.post("/projects/{project_id}/audio/recommend")
-def recommend_audio(project_id: str, s: Session = Depends(get_session)) -> dict:
+def recommend_audio(project_id: str, variant_id: str | None = None,
+                    s: Session = Depends(get_session)) -> dict:
     """F6: music / drops / SFX / level suggestions from the moments' context. Read-only."""
     from sqlmodel import col
 
@@ -416,7 +421,10 @@ def recommend_audio(project_id: str, s: Session = Depends(get_session)) -> dict:
     from studio.db.models import Project
 
     p = services.get_project(s, project_id)
-    c = compose.get_composition(p)
+    try:  # D-068: suggestions for a variant are made on that variant
+        c = compose.composition_for(p, variant_id)
+    except KeyError as e:
+        raise HTTPException(404, f"no variant {variant_id!r}") from e
     if c is None:
         raise HTTPException(409, "pick a clip first")
     ctxs, notes = moment_contexts(s, project_id, c)

@@ -57,6 +57,7 @@ from studio.timeline import (
     build_edit_list,
     ms_to_frame,
     music_drop_ranges,
+    music_span,
     pov_cut_segments,
     pov_window,
     switch_times,
@@ -272,9 +273,11 @@ def _mix_tracks(c: Composition, synced: dict[str, SyncedSource], resolver: Resol
     music = None
     if c.audio.music:
         m = c.audio.music
+        a, b = music_span(c, el)  # D-068: the end (clip time) bounds it like an sfx's end
         music = MixTrack(id="music", path=resolver.asset(m.asset_id, m.path), stream="a:0",
-                         seek_ms=m.source_offset_ms, start_ms=el.map(m.start_ms), kind="music",
-                         loop=m.loop, mute_ranges=tuple(music_drop_ranges(c, el)))
+                         seek_ms=m.source_offset_ms, start_ms=a, kind="music",
+                         loop=m.loop, mute_ranges=tuple(music_drop_ranges(c, el)),
+                         length_ms=None if b is None else max(1, b - a), fade_out_end_ms=b)
     return tracks, music
 
 
