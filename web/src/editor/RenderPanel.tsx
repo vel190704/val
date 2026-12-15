@@ -26,7 +26,7 @@ interface Credit { id: string; name: string; licence: string; attribution: strin
 export interface Render {
   id: string; project_id: string; status: string; output_url: string | null; created_at: string; job_id: string | null;
   variant_id: string | null; variant_name: string | null; batch_id: string | null;
-  report: { ok?: boolean; error?: string; encoder?: string; duration_ms?: number; timings_s?: Record<string, number>;
+  report: { ok?: boolean; error?: string; stage?: string; hint?: string; encoder?: string; duration_ms?: number; timings_s?: Record<string, number>;
     credits?: Credit[]; validation?: { checks: Check[] }; covers?: { ms: number; score: number; file: string | null }[] } | null;
 }
 interface Draft { title: string; description: string; tags: string[] }
@@ -152,7 +152,18 @@ function RenderDetails({ r, comp, update }: { r: Render; comp: Composition; upda
         {r.status === "succeeded" && <> · <Rating renderId={r.id} /></>}
       </p>
       {r.output_url && <video className="render-video" src={r.output_url} controls />}
-      {r.report?.error && <pre className="error small">{r.report.error}</pre>}
+      {r.report?.error && (
+        <>
+          {/* D-069A: where it stopped and, for the usual machine problems, what to do */}
+          {(r.report.stage || r.report.hint) && (
+            <p className="small">
+              {r.report.stage && <>Stopped during <b>{r.report.stage}</b>{r.report.encoder ? ` (encoder ${r.report.encoder})` : ""}. </>}
+              {r.report.hint}
+            </p>
+          )}
+          <pre className="error small">{r.report.error}</pre>
+        </>
+      )}
       {r.report?.validation && (
         <ul className="checks small">
           {r.report.validation.checks.map((c) => (

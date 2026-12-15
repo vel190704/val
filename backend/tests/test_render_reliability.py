@@ -98,3 +98,89 @@ def test_an_export_that_fails_before_starting_is_failed(storage):
     with session_scope() as s:
         e = s.get(Export, e.id)
         assert e.status == JobStatus.failed and "re-render" in (e.report or {}).get("error", "")
+
+
+# ---------------------------------------------------------------- scratch + failure report
+
+import pytest  # noqa: E402
+
+
+def _m1(tmp_path):
+    from pathlib import Path
+
+    from studio.render.pipeline import FileResolver, load_composition
+
+    proj = Path(__file__).parent / "fixtures" / "project_m1.json"
+    return load_composition(proj), FileResolver(proj.parent, tmp_path)
+
+
+@pytest.mark.ffmpeg
+def test_a_failed_render_leaves_no_scratch_and_says_where_it_stopped(storage, tmp_path,
+                                                                       monkeypatch):
+    from studio.render import pipeline
+    from studio.render.remotion_bridge import RemotionError
+    from studio.worker.runner import failure_report
+
+    def broken(props, out, work, **k):
+        (work / "video.mp4").write_bytes(b"half")  # as if the renderer died midway
+        raise RemotionError("remotion render failed (exit 1): Cannot allocate memory")
+
+    monkeypatch.setattr(pipeline, "run_remotion", broken)
+    c, res = _m1(tmp_path)
+    work, out = tmp_path / "render", tmp_path / "out" / "r.mp4"
+    with pytest.raises(RemotionError) as ei:
+        pipeline.render_composition(c, out, res, work)
+    assert ei.value.render_stage == "overlay"
+    assert ei.value.render_encoder in ("h264_nvenc", "libx264")
+    assert set(ei.value.render_timings) == {"extract", "base", "mix"}  # those that finished
+    assert list(work.iterdir()) == [] and not out.exists()  # base / mix / premix / video gone
+    rep = failure_report(ei.value)
+    assert rep["stage"] == "overlay" and rep["kind"] == "RemotionError"
+    assert "out of memory" in rep["hint"]
+
+
+@pytest.mark.ffmpeg
+def test_a_cancelled_render_leaves_no_scratch_and_keep_work_keeps_it(storage, tmp_path):
+    from studio.render import pipeline
+
+    class Cancel(BaseException):
+        pass
+
+    def stop_in(stage_name):
+        def cb(f, st):
+            if st == stage_name and f > 0:
+                raise Cancel()
+        return cb
+
+    c, res = _m1(tmp_path)
+    work = tmp_path / "render"  # extracts are cached under tmp_path / "work"
+    with pytest.raises(Cancel) as ei:
+        pipeline.render_composition(c, tmp_path / "r.mp4", res, work, on_progress=stop_in("mix"))
+    assert ei.value.render_stage == "mix" and list(work.iterdir()) == []
+    with pytest.raises(Cancel):  # --keep-work: the scratch is what the creator asked to keep
+        pipeline.render_composition(c, tmp_path / "r.mp4", res, work, keep_work=True,
+                                    on_progress=stop_in("mix"))
+    assert (work / "base.mp4").exists()
+
+
+def test_scratch_cleanup_touches_only_the_renders_own_files(tmp_path):
+    from studio.render.pipeline import clean_scratch
+
+    for n in ("base.mp4", "mix.wav", "premix.wav", "video.mp4", "replay_0.mp4", "ov_ab.png",
+              "logo.png", "notes.txt", "my_clip.mp4"):
+        (tmp_path / n).write_bytes(b"x" * 10)
+    assert clean_scratch(tmp_path) == 70
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["my_clip.mp4", "notes.txt"]
+
+
+@pytest.mark.parametrize("msg,expect", [
+    ("Error: OpenEncodeSessionEx failed: out of memory (10)", "NVENC"),
+    ("av_interleaved_write_frame(): No space left on device", "disk filled up"),
+    ("ffmpeg exited with -9", "out of memory"),
+    ("source /x.mkv changed since import", None),
+])
+def test_failure_hints(msg, expect):
+    from studio.render.pipeline import failure_hint
+
+    h = failure_hint(RuntimeError(msg))
+    assert (h is None) if expect is None else (expect in h)

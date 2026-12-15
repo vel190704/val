@@ -338,17 +338,80 @@ def _replay_bases(c: Composition, replays: list, synced: dict, main: SyncedSourc
     return out
 
 
+# D-069A: what a render writes into its work dir (never anything else there: `studio render
+# --work` may be a folder the creator chose). Extracts live elsewhere and are reused.
+SCRATCH_FILES = ("base.mp4", "video.mp4", "mix.wav", "premix.wav")
+SCRATCH_GLOBS = ("ov_*", "replay_*.mp4", "logo.*")
+
+
+def clean_scratch(work_dir: Path) -> int:
+    """Remove a render's own scratch files from `work_dir`; returns the bytes freed."""
+    freed = 0
+    files = [work_dir / n for n in SCRATCH_FILES]
+    for g in SCRATCH_GLOBS:
+        files += list(work_dir.glob(g))
+    for f in files:
+        try:
+            freed += f.stat().st_size
+            f.unlink()
+        except FileNotFoundError:
+            pass
+    return freed
+
+
+def failure_hint(e: BaseException) -> str | None:
+    """D-069A: one actionable line for the failures seen most on a creator's machine."""
+    text = str(e)
+    low = text.lower()
+    if "no space left" in low or "disk full" in low:
+        return "The disk filled up while rendering: free space (System → cleanup) and retry."
+    if "nvenc" in low or "openencodesession" in low or "cuda" in low:
+        return ("The GPU encoder (NVENC) failed: another app (OBS, Discord, a game) may hold its "
+                "sessions or the GPU memory. Close it and retry, or set "
+                "STUDIO_FORCE_ENCODER=libx264 to encode on the CPU.")
+    if "cannot allocate memory" in low or "out of memory" in low or "exit -9" in low \
+            or "exited with -9" in low or "sigkill" in low:
+        return ("The system ran out of memory: close other apps, or lower the renderer's "
+                "concurrency (STUDIO_RENDER_CONCURRENCY) and retry.")
+    return None
+
+
 def render_composition(
     c: Composition, out_path: Path, resolver: Resolver, work_dir: Path,
     on_progress: Progress | None = None, keep_work: bool = False,
 ) -> RenderReport:
+    """Render `c` to `out_path`. On any failure or cancel (D-069A): the render's scratch and the
+    partial output are removed (unless `keep_work`), and the exception carries
+    `render_stage` / `render_encoder` / `render_timings` for the report."""
+    state: dict = {"stage": "setup", "encoder": None, "timings": {}}
+    try:
+        return _render_composition(c, out_path, resolver, work_dir, on_progress, keep_work,
+                                   state)
+    except BaseException as e:
+        if not keep_work:
+            clean_scratch(work_dir)
+        out_path.with_name(out_path.stem + ".part.mp4").unlink(missing_ok=True)
+        try:
+            e.render_stage = state["stage"]  # type: ignore[attr-defined]
+            e.render_encoder = state["encoder"]  # type: ignore[attr-defined]
+            e.render_timings = dict(state["timings"])  # type: ignore[attr-defined]
+        except AttributeError:  # a built-in that takes no attributes
+            pass
+        raise
+
+
+def _render_composition(
+    c: Composition, out_path: Path, resolver: Resolver, work_dir: Path,
+    on_progress: Progress | None, keep_work: bool, state: dict,
+) -> RenderReport:
     work_dir.mkdir(parents=True, exist_ok=True)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    timings: dict[str, float] = {}
+    timings: dict[str, float] = state["timings"]
     done = 0.0
 
     def stage(name: str) -> Callable[[float], None]:
         nonlocal done
+        state["stage"] = name
         weight = dict(STAGES)[name]
         start = done
 
@@ -416,6 +479,7 @@ def render_composition(
 
     t0 = time.monotonic()
     enc = detect_h264_encoder()
+    state["encoder"] = enc
     base = work_dir / "base.mp4"
     run_ffmpeg(base_video_args(
         Path(ex.path), base, video_index=0, src_w=rs.info.video.width,
@@ -548,10 +612,7 @@ def render_composition(
         extract=ex.model_dump(), timings_s=timings, mix=mix_report, validation=validation)
     out_path.with_suffix(".report.json").write_text(report.model_dump_json(indent=2))
     if not keep_work:
-        for name in ("base.mp4", "video.mp4", "mix.wav"):
-            (work_dir / name).unlink(missing_ok=True)
-        for f in work_dir.glob("ov_*"):
-            f.unlink(missing_ok=True)
+        clean_scratch(work_dir)  # replay bases and the logo too (D-069A)
     return report
 
 

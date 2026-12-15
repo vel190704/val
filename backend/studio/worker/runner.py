@@ -659,6 +659,28 @@ def _record_final(s, r: Render, c, duration_ms: int) -> None:  # noqa: ANN001
         log.warning("couldn't record the render's choices: %s", e)
 
 
+def failure_report(e: BaseException) -> dict:
+    """D-069A: a failed render's report: the error, the stage it stopped in, the encoder, the
+    stage timings so far and, for the common machine problems, what to do."""
+    from studio.render.pipeline import failure_hint
+
+    rep: dict = {"error": str(e)[-4000:], "kind": type(e).__name__}
+    for key, attr in (("stage", "render_stage"), ("encoder", "render_encoder"),
+                      ("timings_s", "render_timings")):
+        if getattr(e, attr, None) is not None:
+            rep[key] = getattr(e, attr)
+    if (h := failure_hint(e)) is not None:
+        rep["hint"] = h
+    return rep
+
+
+def _rmdir_if_empty(d: Path) -> None:
+    try:
+        d.rmdir()
+    except OSError:  # missing, or keeps files someone asked to keep
+        pass
+
+
 @handler(JobType.render)
 def _render(ctx: JobContext) -> dict:
     from studio import services
@@ -676,17 +698,19 @@ def _render(ctx: JobContext) -> dict:
         s.commit()
         paths = ProjectPaths.for_project(r.project_id).ensure()
         out = paths.render(rid)
+        work = paths.root / "work" / f"render-{rid}"
         try:
             c = _load_composition(s, r.project_id).with_variant(r.variant_id)
-            rep = render_composition(c, out, DbResolver(s, r.project_id),
-                                     paths.root / "work" / f"render-{rid}",
+            rep = render_composition(c, out, DbResolver(s, r.project_id), work,
                                      on_progress=lambda f, st: ctx.progress(f, st))
         except Exception as e:
             r.status, r.finished_at = "failed", utcnow()
-            r.report = {"error": str(e)[-4000:]}
+            r.report = failure_report(e)
             s.add(r)
             s.commit()
             raise
+        finally:
+            _rmdir_if_empty(work)
         r.status = "succeeded" if rep.ok else "failed"
         r.output_path = services.storage_rel(out)
         from studio.compose import referenced_asset_ids
@@ -784,13 +808,16 @@ def _export(ctx: JobContext) -> dict:  # noqa: C901
             "project": p.title, "variant": r.variant_name, "render_id": r.id,
             "preset": e.preset, "settings": e.settings, "cover_ms": e.cover_ms,
             "credits": credits, **report}, indent=2, ensure_ascii=False))
-    except Exception:
+    except BaseException as err:  # a cancel too (D-069A): never leave half a file behind
         part.unlink(missing_ok=True)
-        with session_scope() as s:
-            e = s.get(Export, eid)
-            e.status, e.finished_at = "failed", utcnow()
-            s.add(e)
-            s.commit()
+        out.with_suffix(".fix.mp4").unlink(missing_ok=True)
+        if isinstance(err, Exception):
+            with session_scope() as s:
+                e = s.get(Export, eid)
+                e.status, e.finished_at = "failed", utcnow()
+                e.report = {**(e.report or {}), "error": str(err)[-4000:]}
+                s.add(e)
+                s.commit()
         raise
     with session_scope() as s:
         e = s.get(Export, eid)
