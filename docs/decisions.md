@@ -1408,4 +1408,18 @@ Until now a variant (M6, G5) changed only the hooks and the title. F7 asked for 
 - The result is validated for the project before saving.
 - Web: *promote* asks first and says what will change and how to go back. Variants show what they change ("POV: both (picture-in-picture …)", "own music", "no memes"); `variantChoice.ts` is pure and tested.
 
-**Not done.** The Variants list still edits only a variant's hooks in place (*edit* / *save from above*). To change a variant's POV or music by hand: promote it, edit, and promote "Previous main" back (or keep both).
+**Not done here** (done in D-067 for POV and music): the Variants list edited only a variant's hooks in place.
+
+## D-067 — Variants: POV and music edited directly (2026-12-15)
+
+D-066 left a variant's POV and music editable only by promoting it. Each variant row now has **POV & music**, which opens two selects. A change is one `update()` (one undo step) on that variant only; the Short is untouched.
+- **POV**: same as the Short · copy the layout above (whatever the Layout step has: switches, dual, crops) · your POV only · a teammate throughout · both POVs stacked / picture-in-picture with a teammate. A variant with its own switches shows them as "its own N switches".
+  - Only the POV part changes: crops, labels and HUD panels come from the variant's layout, or the Short's.
+  - "A teammate throughout" is disabled with the reason when the clip is too short for a POV piece (`povCutProblems`, the schema's own rule).
+- **Music**: same as the Short · copy the music above (track, timing, drops) · no music · any library track (licence shown, carried into `licence_note`).
+  - A library track starts at the file's beginning with its analysed beat grid.
+  - Picking the Short's own track keeps its timing and drops. Beat-aligning a different track stays in the Audio step (promote, align, promote back).
+- Pure and tested: `variantChoice.ts` (`povOptions / povValue / setVariantPov`, `musicOptions / musicValue / setVariantMusic`). The server validates the result as rendered (D-066).
+- Tags and the promote dialog use the editor's POV names (`povName`).
+
+Still promote-only: a variant's memes.
