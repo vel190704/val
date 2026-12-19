@@ -3,7 +3,7 @@
 D-069A stabilised what can be checked in a sandbox: no GPU, no OBS, synthetic recordings (see
 `docs/decisions.md`, D-069). This checklist covers everything that needs **real VALORANT
 recordings, a real NVIDIA GPU and real OBS files**. Run it on the creator's machine (HP OMEN
-Transcend 14: RTX 4060 Laptop 8 GB, 16 GB RAM, FFmpeg 8.0.1). Tick each box, and write the
+Transcend 14: RTX 4060 Laptop 8 GB, 16 GB RAM, FFmpeg 8.0.1). Tick each box (`[~]` = partial), and write the
 measured value where there's a blank. Anything that fails goes in *Findings* at the end, with
 its steps.
 
@@ -16,7 +16,8 @@ Nothing here uploads anything. YouTube stays disconnected for the whole run.
 **Setup.**
 - Hardware and software: HP OMEN Transcend 14, NVIDIA RTX 4060 Laptop GPU (8188 MiB VRAM), driver 595.112.07, FFmpeg 8.0.1, Ubuntu (Linux). 9.7 GB free disk before the run.
 - Code: branch `claude/festive-thompson-sukt3x` at D-069A (`91bdb55`), not yet merged to `main`.
-- Storage: every scenario ran on its own throwaway storage + database (`STUDIO_STORAGE_DIR` in the session scratchpad; the script refuses the real one), deleted afterwards. The real `studio.db` was opened read-only, once, to find the recordings.
+- Storage: every scenario ran on its own throwaway storage + database (`STUDIO_STORAGE_DIR` in the session scratchpad). Each was deleted after its scenario, except **test B's, which was kept on purpose** so its dual render could be watched. The real `studio.db` was opened **read-only, twice**, to find the recordings (`file:…?mode=ro`), and never written.
+- Isolation: during Run 1 the script only refused an unset `STUDIO_STORAGE_DIR` or exactly the repo's `storage/`; it didn't check the database location. That gap was found in review and closed afterwards (*Reproducing*). Run 1 wasn't affected: the real database's modification time never changed.
 - Recordings: no OBS MKVs were available. The run used three MP4s already on the machine:
 
 | | Size | Video | Audio | What it is |
@@ -25,7 +26,9 @@ Nothing here uploads anything. YouTube stays disconnected for the whole run.
 | **B** | 3.3 MB | 848×478, 30 fps CFR, 14.5 s | 1 stereo track, no title | the **same round** from a teammate's POV, also a replay capture (see test B) |
 | **C** | 7.3 MB | 1280×720, 30 fps CFR, 21.3 s | 1 stereo track, no title | another clip, messaging-app re-encode |
 
-The first render pass assumed A and B were unrelated; test B showed they are two POVs of one round, 317–320 ms apart. Everything was driven by `scripts/d069b_run.py`: in-process API, a real `studio worker` subprocess for recovery, real ffmpeg / Remotion / RapidOCR (see *Reproducing*).
+The first render pass assumed A and B were unrelated; test B showed they are two POVs of one round, 317–320 ms apart. Two drivers were used, both with the in-process API and real ffmpeg / Remotion / RapidOCR:
+- an **earlier scratch script** (not committed): the first NVENC / libx264 renders (41.2 / 54.2 s) and the three cancellation tests. Same steps, but its summary had the warnings mistake described below;
+- the **committed `scripts/d069b_run.py`** (a real `studio worker` subprocess for recovery): tests A and B, worker recovery, the second-NVENC-session proxy and the profiling. See *Reproducing*.
 
 ### Passed
 
@@ -106,10 +109,9 @@ The dual A+B output was also measured independently with ffmpeg, at stricter set
 
 **Second NVENC session (proxy for OBS, not OBS).** An OBS-like 1080p60 NVENC encode ran in real time (`ffmpeg -re`, 12 Mb/s, p5) during a dual render. Result: succeeded on **h264_nvenc**, no fallback, 46.3 s (41.2 s without it), peak VRAM 505 MB, no failed checks or warnings.
 
-**Integrity (§9)**, rechecked after every scenario above:
-- A, B and C have the same size, modification time and **full SHA-256** as before the run.
-- Nothing new appeared in their folder.
-- The real `studio.db` modification time is unchanged (2026-12-13 20:13:53), and no file in the real storage is newer than the run's start.
+**Integrity (§9)**, checked **three times**: after the first renders and cancels, after tests A / B, recovery, the contention proxy and profiling, and at the end.
+- **Recordings** (A, B, C): size, modification time and **full SHA-256** equal to the values taken before the run. Nothing new appeared in their folder.
+- **Real database**: by **modification time only**, unchanged (2026-12-13 20:13:53). At the second check, no file in the real storage was newer than the run's start.
 
 ### Performance (§6, profiled, nothing changed)
 
@@ -142,6 +144,12 @@ At the default (auto), CPU use during the frames averaged **67 %** of the 22 thr
 - **§5** cancelling an export.
 - **§6** phone viewing, preview vs render in the browser at 3 timestamps, captions / music / memes / variant checks.
 - **§7** the full production run and the J3 pipeline; **§8** diagnostics (forced failure message, redacted report, worker log).
+
+### Partial
+
+- Render of a 30 s dual-POV Short: done on a 13.5 s Short.
+- HUD evidence merged across POVs: the round-end banner merged; the killfeed rows didn't.
+- Recordings read in place: yes, but none of them was an OBS recording.
 
 ### Inconclusive
 
@@ -179,21 +187,35 @@ On Windows (VALORANT + OBS), then the app on the same files. Nothing here has be
 
 ### Reproducing
 
-From the repo root. Use a throwaway storage; the script refuses to run without `STUDIO_STORAGE_DIR`, or with the real `storage/`:
+From the repo root. **Use absolute paths:** `uv --directory backend` runs the script from `backend/`, so a relative recording path would resolve there (the script now stops with "recording not found" and the path it tried).
+
+**Isolation.** Before anything that can open a database, the script resolves the storage and database the app will use, through the app's own settings (process environment, then `.env`). It refuses unless:
+- `STUDIO_STORAGE_DIR` is set and is a **new or empty** folder;
+- that folder is not the repo's `storage/` or the storage the app would use without it, nor inside or around either;
+- the database (`STUDIO_DATABASE_URL`, or `<storage>/studio.db` when it's empty) is a SQLite **file inside that folder**, and not the app's normal database.
+
+Other database schemes, in-memory or `file:` URIs, query options and unparseable URLs are refused. Tested in `backend/tests/test_d069b_script.py`. So each scenario needs a fresh folder:
 
 ```bash
-export STUDIO_STORAGE_DIR=/tmp/d069b STUDIO_SOURCE_ROOTS=<folder with the recordings>
-R="uv --directory backend run python ../scripts/d069b_run.py"
-$R render A.mp4                       # single POV (test A)
-$R render A.mp4 B.mp4                 # dual POV, offset 0
-STUDIO_FORCE_ENCODER=libx264 $R render A.mp4 B.mp4
-$R cancel A.mp4 B.mp4 --stage extract # also: base, overlay
-$R sync   A.mp4 B.mp4                 # test B: audio + replay-clock sync, HUD, incidents, render
-$R recover A.mp4 B.mp4 --kill-stage overlay   # also: extract, base
-STUDIO_RENDER_CONCURRENCY=8 $R render A.mp4   # concurrency sweep
+REC=/absolute/path/to/recordings          # the folder holding A.mp4 / B.mp4
+export STUDIO_SOURCE_ROOTS="$REC" STUDIO_DATABASE_URL=   # empty = <storage>/studio.db
+run() { STUDIO_STORAGE_DIR="$(mktemp -d)" uv --directory backend run python ../scripts/d069b_run.py "$@"; }
+run render  "$REC/A.mp4"                              # single POV (test A)
+run render  "$REC/A.mp4" "$REC/B.mp4"                 # dual POV, offset 0
+STUDIO_FORCE_ENCODER=libx264 run render "$REC/A.mp4" "$REC/B.mp4"
+run cancel  "$REC/A.mp4" "$REC/B.mp4" --stage extract # also: base, overlay
+run sync    "$REC/A.mp4" "$REC/B.mp4"                 # test B: audio + replay-clock sync, HUD, incidents, render
+run recover "$REC/A.mp4" "$REC/B.mp4" --kill-stage overlay   # also: extract, base
+STUDIO_RENDER_CONCURRENCY=8 run render "$REC/A.mp4"   # concurrency sweep
 ```
 
-Each prints JSON (status, encoder, timings, every warning check's `ok` / `actual`, leftovers). Its stderr is a timestamped log with every ffmpeg / renderer command. Integrity: `stat -c '%s %y'` + `sha256sum` on each recording before and after.
+**Output.**
+- Each run prints JSON: status, encoder, timings, every warning check's `ok` / `actual`, leftovers. stderr is a timestamped log with every ffmpeg / renderer command.
+- Both can contain absolute local paths, in-game names read off the screen (incident titles) and the machine's hostname. **Review and redact before pasting them anywhere public.**
+- `recover` stops only the workers it started (and their children), even when it fails.
+- `mktemp -d` folders are left for inspection; delete them when done.
+
+**Integrity.** `stat -c '%s %y'` + `sha256sum` on each recording before and after; `stat -c '%y'` on the real `studio.db`.
 
 ---
 
@@ -201,10 +223,10 @@ Each prints JSON (status, encoder, timings, every warning check's `ok` / `actual
 
 - [x] `git pull` on `main`; `make setup`; `make test` passes (it can't reach your real storage: *(Run 1, on the branch)*
       every test runs on a throwaway one, D-069A).
-- [x] Use a **separate storage folder** for the whole run, never the real one: *(Run 1: script-enforced)*
+- [x] Use a **separate storage folder** for the whole run, never the real one: *(Run 1: throwaway storage per scenario; the database check was added after Run 1)*
       `export STUDIO_STORAGE_DIR=~/val-d069b` (or put it in a separate `.env`), then `make dev`.
       Check the System page shows that folder.
-- [x] Recordings stay where OBS wrote them (reference mode, the default: read in place, never *(Run 1: A–C, non-OBS)*
+- [~] **PARTIAL** — Recordings stay where OBS wrote them (reference mode, the default: read in place, never *(Run 1: read in place and unchanged, but A–C are not OBS recordings)*
       copied or written next to). Before starting, note for each recording you'll use:
       size ____ , modified time ____ , and `sha256sum` ____ (on Windows:
       `Get-FileHash`).
@@ -236,7 +258,7 @@ Two POVs of the same round, recorded on two PCs whose recordings started at diff
 - [ ] The teammate's recording starts **after** the clip starts, or ends **before** it ends:
       the preview and the render show black where it's missing (or hold its last frame), the
       same in both, and the Layout step warns about the gap.
-- [x] HUD evidence on both POVs (Clip step, evidence panel: analyse each recording), then incidents: the same round *(Run 1: round banner = one fact, both POVs)*
+- [~] **PARTIAL** — HUD evidence on both POVs (Clip step, evidence panel: analyse each recording), then incidents: the same round *(Run 1: the round-end banner merged into one fact seen by both POVs; the killfeed rows did not merge)*
       banner / killfeed row shows as **one** fact seen by both POVs, at one time.
 - [ ] Contradictions: none on a correctly synced pair. Set a deliberately wrong offset
       (+3 s): incidents now disagree or split. Restore the offset afterwards.
@@ -260,7 +282,7 @@ slightly different speeds, a long recording drifts. This was not measurable in t
 Watch `nvidia-smi -l 1` (or Task Manager → GPU) and the System page while rendering.
 
 - [ ] System page: GPU detected as ____ , VRAM ____ GB, encoder **h264_nvenc**.
-- [x] Render a 30 s dual-POV Short. Peak VRAM ____ MB, peak RAM ____ GB, render time ____ s, *(Run 1: 13.5 s Short — 290 MB, 9.95 GB system, 41.2 s)*
+- [~] **PARTIAL** — Render a 30 s dual-POV Short. Peak VRAM ____ MB, peak RAM ____ GB, render time ____ s, *(Run 1: a 13.5 s Short, not 30 s — 290 MB, 9.95 GB whole system, 41.2 s)*
       stage timings in the report (`timings_s`) ____.
 - [x] Render the same Short with `STUDIO_FORCE_ENCODER=libx264`: time ____ s. The output is *(Run 1: 54.2 s)*
       valid. CPU fallback works.
@@ -330,9 +352,9 @@ From fresh recordings to a publish package, as a creator would:
 
 ## 9. Integrity at the end
 
-- [x] Each recording's size, modified time and sha256 equal the values from section 0. *(Run 1)*
+- [x] Each recording's size, modified time and sha256 equal the values from section 0. *(Run 1: size, mtime and full SHA-256, three checks)*
 - [x] Nothing new next to the recordings (no `.part`, `.mkv` extracts, proxies or reports). *(Run 1)*
-- [x] The real storage folder (the one used before section 0) was not modified during the run *(Run 1)*
+- [x] The real storage folder (the one used before section 0) was not modified during the run *(Run 1: real `studio.db` by mtime only)*
       (check its `studio.db` modified time).
 
 ---

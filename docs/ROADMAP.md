@@ -104,7 +104,18 @@ The first real Short (two VALORANT *replay* recordings, dual POV) showed what hu
 - **Thumbnails:** a Short's cover is picked from a frame in the YouTube app; a *cover-frame suggestion* is useful, a designed thumbnail isn't used.
 - **Visual gameplay understanding (F9 / F1b) is still not built.** Seeing a missed shot or a wrong-way look needs a vision model. Nothing local has been benchmarked on the RTX 4060 (8 GB), and no cloud provider has been approved for sending frames. Until one is measured or approved, the evidence stays HUD text + audio + transcript, and every suggestion says so (D-044). The System page lists it as "none".
 - **D-069B (pending): real hardware and footage.** NVENC sessions / VRAM / cancelling an NVENC encode, sync drift over long recordings, real OBS files and the complete production run are checked by hand on the creator's machine: `docs/D-069B-manual-checklist.md`. D-069A only simulated the GPU cases.
-- **Real-footage validation of J1–J5** was done with fake files and stub jobs in a sandbox (no GPU, no OBS folder, no NTFS mount). **D-069B Run 1 (2026-12-19, creator's machine)** passed the GPU / NVENC / libx264 renders, cancellation, worker Ctrl-C / kill recovery, a genuine two-POV sync (audio and replay clock 3 ms apart) and the integrity checks; the OBS / two-PC / Windows items below are still open (Run 2, `docs/D-069B-manual-checklist.md`). On the creator's machine, still to check: watching the OBS folder during a real recording (settle time vs OBS's write pattern and remux), grouping two teammates' real recordings (file-time skew across PCs), a full pipeline run on a real match, `nvidia-smi` numbers, and cancelling a running NVENC render.
+- **Real-footage validation of J1–J5** was done with fake files and stub jobs in a sandbox (no GPU, no OBS folder, no NTFS mount). **D-069B Run 1 (2026-12-19, creator's machine)** passed:
+- the GPU / NVENC / libx264 renders, with `nvidia-smi` VRAM numbers;
+- cancellation, including during the NVENC encode;
+- worker Ctrl-C / kill recovery;
+- a genuine two-POV sync (audio and replay clock 3 ms apart);
+- the integrity checks.
+
+Still to check on the creator's machine (Run 2, `docs/D-069B-manual-checklist.md`):
+- watching the OBS folder during a real recording (settle time vs OBS's write pattern and remux);
+- grouping two teammates' real recordings (file-time skew across PCs) and drift over a long match;
+- rendering while OBS records with NVENC and while VALORANT runs (Windows);
+- a full pipeline run on a real match.
 
 ## Definition of done → checks
 | Rule | Enforced by |

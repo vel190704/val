@@ -1578,17 +1578,25 @@ POV / cuts / replay frame-parity tests.
 
 The full results, commands and the Run 2 (OBS) plan are in `docs/D-069B-manual-checklist.md`, *Run 1*.
 
-**Setup.** HP OMEN Transcend 14, RTX 4060 Laptop (8188 MiB), driver 595.112.07, FFmpeg 8.0.1, Linux. Three MP4s already on the machine; two of them turned out to be two POVs of one VALORANT round, both screen captures of replays. No OBS MKVs. Every scenario ran on a throwaway storage through `scripts/d069b_run.py`, which refuses the real one.
+**Setup.** HP OMEN Transcend 14, RTX 4060 Laptop (8188 MiB), driver 595.112.07, FFmpeg 8.0.1, Linux. Three MP4s already on the machine; two of them turned out to be two POVs of one VALORANT round, both screen captures of replays. No OBS MKVs. Every scenario ran on its own throwaway storage + database.
+- The first NVENC / libx264 renders and the three cancels came from an earlier, uncommitted scratch script.
+- Tests A / B, recovery, the contention proxy and the profiling came from the committed `scripts/d069b_run.py`.
+- The real `studio.db` was opened read-only twice, never written.
+- Test B's scratch storage was kept, to watch its render.
+
+**Isolation, fixed after review.** During Run 1 the script refused only an unset or exactly-the-repo storage; it didn't check where the database was. It now resolves the storage and database through the app's own settings (environment, then `.env`) before anything can open a database. It requires a new or empty storage away from the real one, and a SQLite file inside it; everything else fails closed (`tests/test_d069b_script.py`). A failed `recover` run stops only the workers it started. Run 1 wasn't affected: the real database's modification time never changed.
 
 **Passed:**
 - `make test` on the GPU machine: 587 + 1 skipped / 106 / 42.
+
+**Partial:** a 13.5 s Short instead of 30 s; the round banner merged across POVs, the killfeed rows didn't; the recordings were read in place but weren't OBS recordings.
 - NVENC render: 41.2 s on a 13.5 s dual Short, 290 MB VRAM peak.
 - libx264 forced: 54.2 s.
 - An OBS-like second NVENC session alongside: still NVENC, no fallback, 46.3 s.
 - Cancel at extract / base / overlay: 1.2 / 1.5 / 0.9 s, nothing left, VRAM back to idle.
 - Ctrl-C and SIGKILL of a real worker at extract / base / overlay: queued → succeeded, and failed / interrupted → retry → succeeded, with no orphaned ffmpeg / renderer.
 - Genuine dual POV: audio sync +320 ms vs replay clock +317 ms. The round banner became one fact seen by both POVs. In the render it resolves on the same frame in both halves.
-- Originals and the real `studio.db` unchanged: size, mtime, full SHA-256.
+- Integrity, checked three times. Recordings: size, mtime and full SHA-256 unchanged. Real `studio.db`: modification time unchanged (checked by mtime only).
 
 **Warnings.** The four "warnings" first reported for the dual render were never raised. The run's summary script listed every warning-*level* check (`Check.warning` = a failure that doesn't fail the render) instead of the failed ones. Single-POV renders of each clip, and the dual render at offset 0 and at +320 ms, pass audible / av_sync / black_frames / frozen_gameplay. An independent ffmpeg measurement at stricter settings agrees. No app change; no threshold changed.
 
