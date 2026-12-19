@@ -1573,3 +1573,25 @@ POV / cuts / replay frame-parity tests.
 - In this sandbox, three transcription tests can't download their model (network) and four
   tests depend on the container's ffmpeg 6.1 (one loudness floor, three POV-cut frame tests).
   They pass in CI.
+
+### D-069B Run 1 — on the creator's machine (2026-12-19)
+
+The full results, commands and the Run 2 (OBS) plan are in `docs/D-069B-manual-checklist.md`, *Run 1*.
+
+**Setup.** HP OMEN Transcend 14, RTX 4060 Laptop (8188 MiB), driver 595.112.07, FFmpeg 8.0.1, Linux. Three MP4s already on the machine; two of them turned out to be two POVs of one VALORANT round, both screen captures of replays. No OBS MKVs. Every scenario ran on a throwaway storage through `scripts/d069b_run.py`, which refuses the real one.
+
+**Passed:**
+- `make test` on the GPU machine: 587 + 1 skipped / 106 / 42.
+- NVENC render: 41.2 s on a 13.5 s dual Short, 290 MB VRAM peak.
+- libx264 forced: 54.2 s.
+- An OBS-like second NVENC session alongside: still NVENC, no fallback, 46.3 s.
+- Cancel at extract / base / overlay: 1.2 / 1.5 / 0.9 s, nothing left, VRAM back to idle.
+- Ctrl-C and SIGKILL of a real worker at extract / base / overlay: queued → succeeded, and failed / interrupted → retry → succeeded, with no orphaned ffmpeg / renderer.
+- Genuine dual POV: audio sync +320 ms vs replay clock +317 ms. The round banner became one fact seen by both POVs. In the render it resolves on the same frame in both halves.
+- Originals and the real `studio.db` unchanged: size, mtime, full SHA-256.
+
+**Warnings.** The four "warnings" first reported for the dual render were never raised. The run's summary script listed every warning-*level* check (`Check.warning` = a failure that doesn't fail the render) instead of the failed ones. Single-POV renders of each clip, and the dual render at offset 0 and at +320 ms, pass audible / av_sync / black_frames / frozen_gameplay. An independent ffmpeg measurement at stricter settings agrees. No app change; no threshold changed.
+
+**Profiled, not changed.** The overlay stage is ~75 % of a render. It plateaus at ~8 Remotion tabs (29 s for 405 frames), with the CPU 67 % busy, so a serial step is the likely limit. Optimising it is a later task, because it must keep preview / render parity.
+
+**Not tested (needs OBS / Windows / a person):** OBS MKV import and Watch while recording, two-PC clock skew and drift, contention with real OBS and with VALORANT, phone viewing, captions / music / memes, the full production and J3 runs, diagnostics. D-069B stays **open** until Run 2.
